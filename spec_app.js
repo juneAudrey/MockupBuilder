@@ -1586,7 +1586,7 @@ async function showBanner() {
 async function hydrate(root) {
   if (DEMO) { root.querySelectorAll('[data-ref]').forEach((el) => { const p = el.closest('.thumb,.mini-mock'); if (p) p.innerHTML = '<div class="ph">예시 — 미리보기 없음</div>'; }); return; }
   for (const el of root.querySelectorAll('iframe[data-ref],img[data-ref]')) {
-    try { el.src = await SF.blobUrl(el.dataset.ref, el.tagName === 'IFRAME' ? 'text/html;charset=utf-8' : undefined); }
+    try { el.src = el.tagName === 'IFRAME' ? await SF.thumbUrl(el.dataset.ref) : await SF.blobUrl(el.dataset.ref); }
     catch (e) { const p = el.closest('.thumb,.mini-mock'); if (p) { el.remove(); p.insertAdjacentHTML('afterbegin', '<div class="ph">폴더 허용이 필요합니다</div>'); } }
   }
 }
@@ -1596,6 +1596,8 @@ async function hydrate(root) {
  * 버전을 올리지 않고 css · js 만 고쳐도 ?v= 는 바꾼다(버전.1 · 버전.2 …) — 같은 주소면 옛 파일이 그대로 쓰인다.
  * 버전 = 날짜(yyyymmdd).번호(3자리) — 날짜가 바뀌면 번호는 001 부터 다시 센다. */
 const PATCH = [
+  { v: '20261130.004', at: '2026-11-30 13:41', sum: '검색 후 스크롤 · 같은 프로그램 사본 표시 · 새 파일 바로 받기',
+    items: ['검색하면 결과가 맨 위부터 — 미리보기 목업이 입력칸에 커서를 두며 화면을 끌어내리던 것 막음 (작은 목업만 · 크게 열면 원본 그대로)', '새 검색어는 맨 위부터 · 같은 검색 안에서 모듈 거르기는 보던 자리 유지 · 한글 입력 중 Enter 두 번 들어가던 것 막음', '이름 · 모듈이 같아 한 프로그램으로 묶인 다른 폴더 사본도 「같은 프로그램 · 다른 사양서」 · 검색 배지에 보임 — 「따로 보기」 로 뗌', '새 판을 올리면 브라우저가 옛 css · js 대신 새 파일을 받음'] },
   { v: '20261130.003', at: '2026-11-30 12:55', sum: '범위 콤보 정리 · 톱니바퀴 폴더 관리',
     items: ['검색 범위 콤보에는 전체 프로젝트 · 프로젝트(묶음)만 — 작업공간 하위 줄 · 묶기 · 이름 바꾸기 항목은 뺌', '콤보 오른쪽 톱니바퀴 = 폴더 관리 — 프로젝트 묶기 · 폴더 위치 · 이름 바꾸기 · 폴더 연결 · 설정', '예전에 작업공간 범위를 골라 두었으면 그 프로젝트 범위로 넓힘 — 작업공간으로 좁히려면 검색창에 @작업공간이름'] },
   { v: '20261130.002', at: '2026-11-30 11:51', sum: '프로젝트 묶기 · 실제 폴더 위치',

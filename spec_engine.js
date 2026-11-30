@@ -119,6 +119,20 @@
     const b = type ? new Blob([await f.arrayBuffer()], { type }) : f;
     const u = URL.createObjectURL(b); urlCache.set(ref, u); return u;
   };
+  /* 작은 미리보기(썸네일)용 목업 — 목업이 열리자마자 입력칸에 커서를 두면(focus) 브라우저가
+   * 바깥 화면을 그 칸까지 내려 버리고 키보드도 빼앗긴다. 맨 앞에 focus · scrollIntoView · 알림 창을 끄는
+   * 한 줄을 넣은 사본을 쓴다(그림은 그대로). 크게 여는 목업(openMock)은 원본 그대로. */
+  const MUTE = '<script>(function(){var n=function(){};try{HTMLElement.prototype.focus=n;SVGElement.prototype.focus=n;Element.prototype.scrollIntoView=n;Element.prototype.scrollIntoViewIfNeeded=n;window.scrollTo=window.scroll=window.scrollBy=n;window.alert=n;window.confirm=function(){return false};window.prompt=function(){return null};}catch(e){}})();<\/script>';
+  SF.thumbUrl = async (ref) => {
+    const k = 'thumb\u0001' + ref;
+    if (urlCache.has(k)) return urlCache.get(k);
+    const f = await (await SF.fileHandle(ref)).getFile();
+    let t = await f.text();
+    // <!doctype> 앞에 넣으면 문서 모드가 바뀌므로 <head> 바로 뒤(없으면 <html> 뒤 · 그것도 없으면 맨 앞)에 넣는다
+    const m = t.match(/<head(\s[^>]*)?>/i) || t.match(/<html(\s[^>]*)?>/i);   // <header> 는 안 걸리게
+    t = m ? t.slice(0, m.index + m[0].length) + MUTE + t.slice(m.index + m[0].length) : MUTE + t;
+    const u = URL.createObjectURL(new Blob([t], { type: 'text/html;charset=utf-8' })); urlCache.set(k, u); return u;
+  };
   SF.fullPath = (ref) => {
     const [rid, rel] = ref.split('|');
     const root = SF.roots.find((r) => r.id === rid);
