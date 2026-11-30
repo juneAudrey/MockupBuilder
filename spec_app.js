@@ -841,7 +841,8 @@ function bindQHelp(inp, box) {
   inp.addEventListener('input', draw); draw();
 }
 function bindSearch(inp) {
-  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && inp.value.trim()) { fSrc = fMod = fKind = null; selKey = null; lastQ = null; go(link('q', inp.value.trim())); window.scrollTo(0, 0); } });
+  // 한글 입력 중 Enter(조합 확정)는 건너뛴다 — 한 번 누른 Enter 가 두 번 들어오지 않게
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && inp.value.trim()) { fSrc = fMod = fKind = null; selKey = null; lastQ = null; go(link('q', inp.value.trim())); window.scrollTo(0, 0); } });
 }
 document.addEventListener('keydown', (e) => {
   const tag = document.activeElement.tagName;
@@ -1592,6 +1593,7 @@ async function hydrate(root) {
 /* ---------------- 패치 노트 ----------------
  * 새 판을 올릴 때 맨 위에 한 줄 추가한다. 위쪽 버전 표시는 맨 위 항목(PATCH[0].v)으로 바뀐다.
  * spec_index.html 의 (ver.…) 표시와 css · js 주소 끝 ?v=… 도 같은 버전으로 바꾼다 (옛 파일 캐시 방지).
+ * 버전을 올리지 않고 css · js 만 고쳐도 ?v= 는 바꾼다(버전.1 · 버전.2 …) — 같은 주소면 옛 파일이 그대로 쓰인다.
  * 버전 = 날짜(yyyymmdd).번호(3자리) — 날짜가 바뀌면 번호는 001 부터 다시 센다. */
 const PATCH = [
   { v: '20261130.003', at: '2026-11-30 12:55', sum: '범위 콤보 정리 · 톱니바퀴 폴더 관리',
