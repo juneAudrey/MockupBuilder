@@ -27,12 +27,24 @@ let IDX = null, S = [], L = [], BYKEY = {}, TBL = {}, OLDT = {}, PROJ = {}, DEMO
 // 보일 이름: { '프로젝트': '보일 이름', '프로젝트/작업공간': '보일 이름' } — 이 브라우저에만
 let PNAME = {}; try { PNAME = JSON.parse(ls.get('sf.pname') || '{}') || {}; } catch (e) { PNAME = {}; }
 const pName = (p) => (!DEMO && PNAME[p]) || p;
-const wName = (p, w) => { if (p && typeof p === 'object') { w = p.workspace; p = p.project; } return (!DEMO && PNAME[p + '/' + w]) || w; };
+// 프로젝트 묶음: { '원래 프로젝트': '묶음 이름' } — 여러 폴더(예: 목업빌더 시절 · AX사양서도구)를 한 프로젝트로 보고 찾는다 · 이 브라우저에만
+let PMERGE = {}; try { PMERGE = JSON.parse(ls.get('sf.pmerge') || '{}') || {}; } catch (e) { PMERGE = {}; }
+// 묶은 프로젝트의 작업공간 → [원래 프로젝트, 원래 작업공간] (이름 바꾸기 · 겹친 작업공간 이름 풀이용)
+let WRAW = {};
+const wName = (p, w) => {
+  if (p && typeof p === 'object') { w = p.workspace; p = p.project; }
+  if (DEMO) return w;
+  const r = WRAW[p + '/' + w];
+  if (PNAME[p + '/' + w] || !r) return PNAME[p + '/' + w] || w;
+  const base = PNAME[r[0] + '/' + r[1]] || r[1];
+  // 묶은 프로젝트들에 같은 이름의 작업공간이 있으면 어느 프로젝트 것인지 붙여 가른다
+  return r[2] ? `${base} · ${pName(r[0])}` : base;
+};
 // 같은 프로그램 연결을 사람이 고친 것 — cut = 떼어 놓은 짝 · add = 직접 이은 짝 (짝 = 사양서 자리 두 개) — 이 브라우저에만
 let PLINK = { cut: [], add: [] }; try { const v = JSON.parse(ls.get('sf.plink') || 'null'); if (v) PLINK = { cut: v.cut || [], add: v.add || [] }; } catch (e) {}
 const savePlink = () => ls.set('sf.plink', JSON.stringify(PLINK));
-// 사양서 자리 = 프로젝트 · 모듈 · 이름 · 작업공간 (판이 바뀌어도 그대로라 연결 고친 것이 동기화 뒤에도 남는다)
-const nidOf = (s) => [s.project, s.module, s.name.replace(/\s/g, ''), s.workspace].join('\u0001');
+// 사양서 자리 = 원래 프로젝트 · 모듈 · 이름 · 원래 작업공간 (판이 바뀌어도 · 프로젝트를 묶어도 그대로라 연결 고친 것이 남는다)
+const nidOf = (s) => [s.projectRaw || s.project, s.module, s.name.replace(/\s/g, ''), s.workspaceRaw ?? s.workspace].join('\u0001');
 const pairK = (a, b) => (a < b ? a + '\u0002' + b : b + '\u0002' + a);
 // 같은 프로그램으로 볼 이름: 빈칸 · 끝의 (S) · - _ · . 를 빼고 대소문자 무시
 const looseName = (n) => String(n || '').replace(/\s/g, '').replace(/\(S\)$/i, '').replace(/[-_·.]/g, '').toUpperCase();
@@ -61,9 +73,20 @@ function prepare(index) {
     s.i = i;
     ['columns', 'tables', 'mockups', 'sql', 'outputs', 'prompts', 'reviews', 'files', 'revisions', 'history', 'layout', 'same', 'services', 'combos', 'func', 'tech', 'tests', 'base', 'related', 'olds'].forEach((k) => (s[k] = s[k] || []));
     s.source = s.source || '도구'; s.workspace = s.workspace || ''; s.module = s.module || '?';
+    // 원래 프로젝트 · 작업공간은 처음 한 번 남겨 두고, 묶음이 있으면 묶음 이름으로 본다 (다시 준비해도 원래 값에서 시작)
+    if (s.projectRaw === undefined) { s.projectRaw = s.project || ''; s.workspaceRaw = s.workspace; }
+    s.project = (!DEMO && PMERGE[s.projectRaw]) || s.projectRaw; s.workspace = s.workspaceRaw;
     // 판 번호: 새 색인은 rev 를 담는다. 옛 색인의 도구 사양서 version 은 파일 번호(_n)라 판 수가 아니다 → 모름(0)
     if (!s.rev) s.rev = s.source === '수기' ? s.revisions.length || 1 : DEMO ? s.version || 1 : 0;
     s.revisions.forEach((r, k) => { if (!r.no) r.no = s.revisions.length - k; });
+  });
+  // 묶은 프로젝트들에 같은 이름의 작업공간이 있으면 자리를 가른다 (보일 때는 wName 이 프로젝트 이름을 붙임)
+  const wsRaws = {}; S.forEach((s) => { const k = s.project + '/' + s.workspaceRaw; (wsRaws[k] = wsRaws[k] || new Set()).add(s.projectRaw); });
+  WRAW = {};
+  S.forEach((s) => {
+    const clash = wsRaws[s.project + '/' + s.workspaceRaw].size > 1;
+    if (clash) s.workspace = s.workspaceRaw + ' · ' + s.projectRaw;
+    if (s.project !== s.projectRaw || clash) WRAW[s.project + '/' + s.workspace] = [s.projectRaw, s.workspaceRaw, clash];
   });
   BYKEY = {}; S.forEach((s) => (BYKEY[s.key] = s));
   // 같은 프로그램(프로젝트 · 모듈 · 이름이 같은 사양서 — 다른 폴더의 사본 · 옛 판)은 하나로 묶고 최신 판 하나를 대표로 보인다
@@ -341,16 +364,86 @@ function scopeSelect(id) {
   let o = `<option value="">전체 프로젝트 (${L.length})</option>`;
   ps.forEach((p) => {
     const ws = PROJ[p]; const n = Object.values(ws).reduce((a, b) => a + b, 0);
-    o += `<option value="p:${esc(p)}">${esc(pName(p))} (${n})</option>`;
+    const mf = mergedFrom(p);
+    o += `<option value="p:${esc(p)}"${mf.length > 1 ? ` title="묶음 — ${esc(mf.map(pName).join(' + '))}"` : ''}>${esc(pName(p))} (${n})${mf.length > 1 ? ` ⧉ 묶음 ${mf.length}` : ''}</option>`;
     if (Object.keys(ws).length > 1) Object.keys(ws).sort().forEach((w) => (o += `<option value="w:${esc(p + '/' + w)}">　└ ${esc(wName(p, w))} (${ws[w]})</option>`));
   });
-  if (!DEMO) o += `<option value="__edit">✎ 이름 바꾸기…</option>`;
-  return `<select class="scope" id="${id}" title="찾을 범위">${o}</select>`;
+  if (!DEMO) o += `<option value="__merge">⧉ 프로젝트 묶기…</option><option value="__edit">✎ 이름 바꾸기…</option>`;
+  return `<select class="scope" id="${id}" title="찾을 범위 — 고른 프로젝트 · 작업공간 안에서만 찾습니다">${o}</select>`;
 }
 function bindScope(id) {
   const el = $(id); if (!el) return; el.value = scope;
-  el.onchange = () => { if (el.value === '__edit') { el.value = scope; openNames(); return; } setScope(el.value); };
+  el.onchange = () => {
+    if (el.value === '__edit') { el.value = scope; openNames(); return; }
+    if (el.value === '__merge') { el.value = scope; openMerge(); return; }
+    setScope(el.value);
+  };
 }
+/* 묶은 프로젝트에 든 원래 프로젝트들 */
+const mergedFrom = (p) => [...new Set(S.filter((s) => s.project === p).map((s) => s.projectRaw))].sort();
+
+/* ---------------- 실제 폴더 위치 ----------------
+ * 브라우저는 PC 의 전체 경로를 알 수 없다 — 연결한 폴더 이름 + 그 안 경로를 보이고,
+ * 폴더 · 설정에 「이 폴더의 PC 경로」를 적었으면 전체 경로(D:\…)를 보인다. */
+function folderTxt(ref) {
+  if (!ref || DEMO) return '';
+  const full = SF.fullPath(ref).replace(/[\\/]+$/, '');
+  return full.replace(/\//g, ' › ');
+}
+// 작업공간(원래 프로젝트 · 원래 작업공간) 폴더: 그 안 사양서 폴더들의 공통 앞부분 (연결 폴더마다 하나)
+function wsFolders(raw, ws) {
+  const by = {};
+  S.forEach((s) => { if (s.projectRaw === raw && s.workspaceRaw === ws && s.folder) { const [rid, rel] = s.folder.split('|'); (by[rid] = by[rid] || []).push(rel.split('/')); } });
+  return Object.entries(by).map(([rid, list]) => {
+    let segs = list[0].slice(0, list.length > 1 ? undefined : -1);
+    list.forEach((p) => { let i = 0; while (i < segs.length && segs[i] === p[i]) i++; segs = segs.slice(0, i); });
+    return rid + '|' + segs.join('/');
+  });
+}
+const hasAbs = (ref) => { const r = SF.roots.find((x) => x.id === String(ref).split('|')[0]); return !!(r && r.absPath); };
+const fpathHtml = (ref, cls) => (ref && !DEMO ? `<span class="fpath ${cls || ''}" onclick="event.stopPropagation();copyPath('${esc(ref)}')" title="실제 폴더 위치 — 누르면 경로 복사${hasAbs(ref) ? '' : ' (폴더 · 설정에 「이 폴더의 PC 경로」를 적으면 D:\\… 전체 경로가 보입니다)'}"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>${esc(folderTxt(ref))}</span></span>` : '');
+
+/* 프로젝트 묶기 — 이름이 다른 여러 프로젝트(폴더)를 하나로 보고 그 안에서 찾는다 · 이 브라우저에만 저장 */
+function openMerge() {
+  const raws = [...new Set(S.map((s) => s.projectRaw))].sort();
+  if (!raws.length || DEMO) { toast('먼저 사양서 폴더를 연결하세요'); return; }
+  const cnt = {}; S.forEach((s) => (cnt[s.projectRaw] = (cnt[s.projectRaw] || 0) + 1));
+  const groups = {}; Object.entries(PMERGE).forEach(([r, g]) => { if (raws.includes(r)) (groups[g] = groups[g] || []).push(r); });
+  const wsOf = (r) => [...new Set(S.filter((s) => s.projectRaw === r).map((s) => s.workspaceRaw))].sort();
+  const prow = (r) => `<div class="pmrow"><label class="pmh"><input type="checkbox" data-raw="${esc(r)}"><b>${esc(pName(r))}</b>${pName(r) !== r ? `<span class="muted small">원래 이름 ${esc(r)}</span>` : ''}<span class="muted small">사양서 ${cnt[r]}</span>${PMERGE[r] ? `<span class="chip pmg" title="이 묶음으로 보입니다">묶음 ${esc(PMERGE[r])}</span>` : ''}</label>
+    <ul class="pmws">${wsOf(r).map((w) => `<li><span class="w">${esc(PNAME[r + '/' + w] || w)}</span>${wsFolders(r, w).map((f) => fpathHtml(f)).join('')}</li>`).join('')}</ul></div>`;
+  const h = `<div class="pm"><div class="muted small">같은 고객 프로젝트인데 폴더(예: 목업빌더 시절 폴더 · AX사양서도구 폴더)가 나뉘어 따로 나오면, 고른 프로젝트를 한 프로젝트로 묶습니다. 묶으면 콤보에 하나로 나오고 그 안에서 찾으며, 이름이 같은 사양서는 같은 프로그램으로 이어집니다. 폴더 · 파일은 그대로이고 이 브라우저에만 저장됩니다.</div>
+    ${Object.keys(groups).length ? `<div class="sec">지금 묶음</div>${Object.entries(groups).map(([g, rs]) => `<div class="pmgrp"><b>${esc(g)}</b><span class="muted small">← ${rs.map((r) => esc(pName(r))).join(' + ')}</span><button class="btn ghost sm" data-unmerge="${esc(g)}">풀기</button></div>`).join('')}` : ''}
+    <div class="sec">프로젝트 · 실제 폴더 위치</div>${raws.map(prow).join('')}
+    <div class="pmact"><input id="pmName" placeholder="묶음 이름 (예: 동아일렉콤)" maxlength="60"><button class="btn pri" id="pmGo">고른 프로젝트 묶기</button><button class="btn ghost" onclick="closeModal()">닫기</button></div></div>`;
+  openModal('프로젝트 묶기', h); $('modal').classList.add('sm');
+  const name = $('pmName');
+  document.querySelectorAll('#mBody [data-raw]').forEach((c) => (c.onchange = () => {
+    const on = [...document.querySelectorAll('#mBody [data-raw]:checked')].map((x) => x.dataset.raw);
+    // 이름 칸이 비어 있으면 [구] · (구) · 옛 같은 꼬리를 뗀 첫 이름을 넣어 준다
+    if (on.length && !name.dataset.typed) name.value = PMERGE[on[0]] || pName(on.find((r) => !/[[(（]\s*구\s*[\])）]|옛|old/i.test(pName(r))) || on[0]).replace(/\s*[[(（]\s*구\s*[\])）]\s*/g, '').trim();
+  }));
+  name.oninput = () => (name.dataset.typed = name.value ? '1' : '');
+  $('pmGo').onclick = () => {
+    const on = [...document.querySelectorAll('#mBody [data-raw]:checked')].map((x) => x.dataset.raw);
+    const g = name.value.trim().replace(/\//g, '·');
+    if (on.length < 2 && !(on.length === 1 && Object.values(PMERGE).includes(g))) { toast('묶을 프로젝트를 둘 이상 고르세요 (있는 묶음에 더할 때는 하나도 됨)'); return; }
+    if (!g) { toast('묶음 이름을 적으세요'); name.focus(); return; }
+    // 묶음 이름이 묶지 않은 다른 프로젝트 이름과 같으면 그 프로젝트도 함께 묶인다 — 미리 알린다
+    const extra = raws.filter((r) => !on.includes(r) && !PMERGE[r] && r === g);
+    if (extra.length && !confirm(`「${g}」 이름의 프로젝트가 이미 있어 그 프로젝트도 함께 묶입니다. 계속할까요?`)) return;
+    [...on, ...extra].forEach((r) => (PMERGE[r] = g));
+    ls.set('sf.pmerge', JSON.stringify(PMERGE)); closeModal(); scope = 'p:' + g; ls.set('sf.scope', scope);
+    rePrepare(`${on.length + extra.length}개 프로젝트를 「${g}」 로 묶었습니다 — 이 범위 안에서 찾습니다`);
+  };
+  document.querySelectorAll('#mBody [data-unmerge]').forEach((b) => (b.onclick = () => {
+    const g = b.dataset.unmerge; Object.keys(PMERGE).forEach((r) => { if (PMERGE[r] === g) delete PMERGE[r]; });
+    ls.set('sf.pmerge', JSON.stringify(PMERGE));
+    // 묶음 이름과 같은 원래 프로젝트가 없으면 그 범위는 사라진다 — 전체로 되돌린다
+    if (!raws.includes(g) && (scope === 'p:' + g || scope.startsWith('w:' + g + '/'))) { scope = ''; ls.set('sf.scope', ''); } rePrepare(`「${g}」 묶음을 풀었습니다`); openMerge();
+  }));
+}
+window.openMerge = openMerge;
 
 /* 콤보 · 화면에 보일 프로젝트 · 작업공간 이름 — 이 브라우저에만 저장 · 폴더 · 색인은 그대로(원래 이름으로 묶고 찾음) */
 function openNames() {
@@ -418,7 +511,7 @@ function parseQuery(q) {
     if (t.startsWith('@') && t.length > 1) {
       const n = t.slice(1).toLowerCase();
       const hit = (orig, shown) => orig.toLowerCase().includes(n) || shown.toLowerCase().includes(n);
-      const p = Object.keys(PROJ).find((x) => hit(x, pName(x)));
+      const p = Object.keys(PROJ).find((x) => hit(x, pName(x))) || Object.keys(PROJ).find((x) => mergedFrom(x).some((r) => hit(r, pName(r))));
       if (p) { sc = 'p:' + p; return; }
       for (const pp of Object.keys(PROJ)) { const w = Object.keys(PROJ[pp]).find((x) => hit(x, wName(pp, x))); if (w) { sc = 'w:' + pp + '/' + w; return; } }
     }
@@ -979,6 +1072,7 @@ function preview(r, toks) {
   const nRel = relList(s).length;
   return `<div class="ph">${staleNote(s, r)}<h3>${modTag(s.module)}${hl(s.name, toks)}</h3>
     <div class="chips"><span class="chip id">${esc(pidTxt(s))}</span>${s.reqId ? `<span class="chip id">${esc(s.reqId)}</span>` : ''}${srcChip(s)}${revTag(s)}${s.base.map((b) => `<span class="chip id" title="기준 화면">기준 ${esc(b)}</span>`).join('')}<span class="chip">${esc(wName(s))}</span>${s.parsed ? '' : '<span class="chip warn">구조 미해석</span>'}</div>
+    ${s.folder && !DEMO ? `<div class="fprow">${fpathHtml(s.folder, 'sm')}</div>` : ''}
     ${spBar(s, true)}
     ${s.overview ? `<div class="ov">${sent(hl(s.overview, toks))}</div>` : ''}
     <div class="acts"><button class="btn pri" onclick="go('${link('s', s.key)}')">사양서 열기</button>${s.excel && !DEMO ? `<button class="btn" onclick="openExcel('${esc(s.key)}')">엑셀 미리보기</button>` : ''}${s.sql.length ? `<button class="btn" onclick="openSql('${esc(s.key)}', null, ${esc(JSON.stringify(sqlTok(r)))})">쿼리 ${s.sql.length}</button>` : ''}${nRel ? `<button class="btn" onclick="go('${link('s', s.key, 'rel')}')">연관 프로그램 ${nRel}</button>` : ''}</div>
@@ -1051,6 +1145,7 @@ function renderSpec(key, tab) {
       ${s.base.map((b) => `<span class="chip id" title="기준 화면">기준 ${esc(b)}</span>`).join('')}
       ${s.parsed ? `<span class="chip ok" title="읽은 방식">${esc(s.adapter)}</span>` : s.adapter === '자료만' ? '<span class="chip">엑셀 없음 · 자료만</span>' : '<span class="chip warn">구조 미해석 · 본문만</span>'}
       ${s.programType ? `<span class="chip">${esc(s.programType.split('(')[0])}</span>` : ''}</div>
+    ${s.folder && !DEMO ? `<div class="fprow"><span class="muted small">폴더 위치</span>${fpathHtml(s.folder)}</div>` : ''}
     ${spBar(s)}
     <div class="ov">${sent(esc(s.overview || '요약이 없습니다 (1.개요를 읽지 못함).'))}</div>
     <div class="acts">${s.excel && !DEMO ? `<button class="btn" onclick="openExcel('${esc(s.key)}')"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8l8 8M16 8l-8 8"/></svg>엑셀 미리보기</button>` : ''}
@@ -1392,6 +1487,7 @@ async function renderSettings() {
       <div style="display:flex;gap:6px">${ok ? '' : `<button class="btn" data-grant="${r.id}">허용</button>`}<button class="btn ghost" data-rm="${r.id}">연결 끊기</button></div></div>`).join('') || '<div class="card empty">연결한 폴더가 없습니다.</div>'}
   </div>
   ${Object.keys(PROJ).length && !DEMO ? `<div class="card" style="margin-top:14px"><div class="ch">콤보에 보일 프로젝트 이름 <span class="muted">${Object.keys(PNAME).length ? `바꾼 이름 ${Object.keys(PNAME).length}개` : '원래 이름'}</span></div><div class="cb"><span class="muted small">프로젝트 · 작업공간이 콤보와 화면에 보일 이름을 바꿉니다. 이 브라우저에만 저장되고 다시 동기화해도 그대로입니다.</span> <button class="btn" style="margin-left:8px" onclick="openNames()">이름 바꾸기</button></div></div>` : ''}
+  ${IDX && !DEMO ? `<div class="card" style="margin-top:14px"><div class="ch">프로젝트 묶기 <span class="muted">${(() => { const g = new Set(Object.values(PMERGE)); return g.size ? `묶음 ${g.size}개 · ${[...g].map((x) => esc(x)).join(', ')}` : '묶음 없음'; })()}</span></div><div class="cb"><span class="muted small">폴더가 나뉘어 같은 고객 프로젝트가 따로 나오면(예: 목업빌더 시절 · AX사양서도구) 하나로 묶어 그 안에서 찾습니다. 프로젝트마다 실제 폴더 위치도 보입니다. 이 브라우저에만 저장 · 동기화해도 그대로.</span> <button class="btn" style="margin-left:8px" onclick="openMerge()">프로젝트 묶기</button></div></div>` : ''}
   ${IDX ? `<div class="card" style="margin-top:14px"><div class="ch">같은 프로그램 연결 고친 것 <span class="muted">떼어 놓은 짝 ${PLINK.cut.length} · 직접 이은 짝 ${PLINK.add.length}</span></div><div class="cb"><span class="muted small">이름이 같은 사양서는 다른 폴더 · 다른 도구라도 같은 프로그램으로 잇습니다. 사양서 화면 「같은 프로그램 · 다른 사양서」 에서 연결 해제 · 직접 잇기 · 다시 잇기를 하고, 이 브라우저에만 저장됩니다(다시 동기화해도 그대로).</span>${PLINK.cut.length || PLINK.add.length ? ` <button class="btn ghost" id="plReset" style="margin-left:8px">모두 처음대로</button>` : ''}</div></div>` : ''}
   ${IDX ? `<div class="card" style="margin-top:14px"><div class="ch">읽기 품질 리포트 <span class="muted">${(IDX.warnings || []).length}건 · 마지막 동기화 ${esc(fmtTime(IDX.builtAt))}</span></div><div class="cb"><ul class="list">${(IDX.warnings || []).map((w) => `<li>${esc(w)}</li>`).join('') || '<li class="muted">문제 없음</li>'}</ul></div></div>` : ''}
   <div class="card" style="margin-top:14px"><div class="ch">이 브라우저의 색인 지우기</div><div class="cb"><span class="muted small">만든 색인과 폴더 연결을 모두 지웁니다. 사양서 파일은 건드리지 않습니다.</span> <button class="btn ghost" id="wipe" style="margin-left:8px">모두 지우기</button></div></div>`;
@@ -1454,6 +1550,8 @@ async function hydrate(root) {
  * 새 판을 올릴 때 맨 위에 한 줄 추가한다. 위쪽 버전 표시는 맨 위 항목(PATCH[0].v)으로 바뀐다.
  * 버전 = 날짜(yyyymmdd).번호(3자리) — 날짜가 바뀌면 번호는 001 부터 다시 센다. */
 const PATCH = [
+  { v: '20261130.002', at: '2026-11-30 11:51', sum: '프로젝트 묶기 · 실제 폴더 위치',
+    items: ['폴더가 나뉘어 따로 나오던 프로젝트(예: 동아일렉콤 [구] · 동아일렉콤)를 하나로 묶음 — 범위 콤보 「⧉ 프로젝트 묶기…」 또는 폴더 · 설정', '묶으면 콤보에 한 프로젝트로 나오고 그 안에서 찾음 · 이름이 같은 사양서는 프로젝트가 달라도 같은 프로그램으로 이어짐', '양쪽에 같은 이름 작업공간이 있으면 원래 프로젝트 이름을 붙여 구분', '「풀기」 로 되돌림 — 폴더 · 파일은 그대로 · 이 브라우저에만 저장', '사양서 머리 · 미리보기 · 묶기 창에 실제 폴더 위치 — 누르면 경로 복사 (폴더 · 설정에 PC 경로를 적으면 D:\\… 전체 경로)'] },
   { v: '20261130.001', at: '2026-11-30 11:34', sum: '같은 프로그램 · 다른 사양서 잇기 · 연결 해제',
     items: ['프로그램 이름이 같으면(빈칸 · 끝의 (S) 무시) 폴더 · 도구/수기 · 모듈이 달라도 같은 프로그램으로 이어 보임 — 검색 결과 「같은 프로그램 사양서 +N」 · 미리보기와 사양서 머리 줄에서 바로 이동 · 연관 탭 「같은 프로그램」', '잘못 이어진 것은 「연결 해제」 — 「떼어 놓은 것」 에서 「다시 잇기」 로 되돌림', '이미 한 프로그램으로 묶인 다른 폴더 사본은 「따로 보기」 로 떼어 냄', '이름이 달라 못 찾은 것은 「+ 직접 잇기」 로 골라 이음', '고친 것은 이 브라우저에만 저장 · 동기화해도 유지 — 폴더 · 설정에서 「모두 처음대로」'] },
   { v: '20261126.004', at: '2026-11-26 17:30', sum: '줄 맞춤 · 메뉴가 누른 자리에서 열림',
