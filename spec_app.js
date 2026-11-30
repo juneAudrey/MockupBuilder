@@ -28,6 +28,14 @@ let IDX = null, S = [], L = [], BYKEY = {}, TBL = {}, OLDT = {}, PROJ = {}, DEMO
 let PNAME = {}; try { PNAME = JSON.parse(ls.get('sf.pname') || '{}') || {}; } catch (e) { PNAME = {}; }
 const pName = (p) => (!DEMO && PNAME[p]) || p;
 const wName = (p, w) => { if (p && typeof p === 'object') { w = p.workspace; p = p.project; } return (!DEMO && PNAME[p + '/' + w]) || w; };
+// 같은 프로그램 연결을 사람이 고친 것 — cut = 떼어 놓은 짝 · add = 직접 이은 짝 (짝 = 사양서 자리 두 개) — 이 브라우저에만
+let PLINK = { cut: [], add: [] }; try { const v = JSON.parse(ls.get('sf.plink') || 'null'); if (v) PLINK = { cut: v.cut || [], add: v.add || [] }; } catch (e) {}
+const savePlink = () => ls.set('sf.plink', JSON.stringify(PLINK));
+// 사양서 자리 = 프로젝트 · 모듈 · 이름 · 작업공간 (판이 바뀌어도 그대로라 연결 고친 것이 동기화 뒤에도 남는다)
+const nidOf = (s) => [s.project, s.module, s.name.replace(/\s/g, ''), s.workspace].join('\u0001');
+const pairK = (a, b) => (a < b ? a + '\u0002' + b : b + '\u0002' + a);
+// 같은 프로그램으로 볼 이름: 빈칸 · 끝의 (S) · - _ · . 를 빼고 대소문자 무시
+const looseName = (n) => String(n || '').replace(/\s/g, '').replace(/\(S\)$/i, '').replace(/[-_·.]/g, '').toUpperCase();
 let scope = ls.get('sf.scope') || '';
 const KIND = { name: '화면 이름', col: '컬럼', tbl: '테이블', sql: '쿼리', logic: '로직', svc: '서비스', cmb: '콤보', ov: '요약', memo: '결정 메모', req: '요청 글', rev: '검토', hist: '변경 이력', full: '본문', old: '옛 판에만' };
 const KC = { col: 'var(--k-col)', tbl: 'var(--k-tbl)', sql: 'var(--k-sql)', logic: 'var(--k-logic)', svc: 'var(--k-svc)', cmb: 'var(--k-cmb)', old: 'var(--warn)' };
@@ -61,9 +69,19 @@ function prepare(index) {
   // 같은 프로그램(프로젝트 · 모듈 · 이름이 같은 사양서 — 다른 폴더의 사본 · 옛 판)은 하나로 묶고 최신 판 하나를 대표로 보인다
   const newer = (a, b) => (b.confirmedAt || '').localeCompare(a.confirmedAt || '') || (b.rev || 0) - (a.rev || 0)
     || (b.parsed ? 1 : 0) - (a.parsed ? 1 : 0) || (b.mtime || 0) - (a.mtime || 0) || b.workspace.localeCompare(a.workspace) || a.key.localeCompare(b.key);
-  const G = new Map();
-  S.forEach((s) => { const k = s.project + '\u0001' + s.module + '\u0001' + s.name.replace(/\s/g, ''); if (!G.has(k)) G.set(k, []); G.get(k).push(s); });
+  const G = new Map(), cut = new Set(PLINK.cut), subs = [];
+  S.forEach((s) => { s.nid = nidOf(s); const k = s.project + '\u0001' + s.module + '\u0001' + s.name.replace(/\s/g, ''); if (!G.has(k)) G.set(k, []); G.get(k).push(s); });
+  // 사람이 「따로 보기」로 떼어 놓은 폴더 사본은 다른 프로그램으로 나눈다
   G.forEach((list) => {
+    const nodes = [...new Set(list.map((s) => s.nid))];
+    if (!nodes.some((a, i) => nodes.slice(i + 1).some((b) => cut.has(pairK(a, b))))) { subs.push(list); return; }
+    const up = {}; nodes.forEach((n) => (up[n] = n));
+    const top = (x) => (up[x] === x ? x : (up[x] = top(up[x])));
+    nodes.forEach((a, i) => nodes.slice(i + 1).forEach((b) => { if (!cut.has(pairK(a, b))) up[top(a)] = top(b); }));
+    const m = new Map(); list.forEach((s) => { const r = top(s.nid); if (!m.has(r)) m.set(r, []); m.get(r).push(s); });
+    subs.push(...m.values());
+  });
+  subs.forEach((list) => {
     const sorted = [...list].sort(newer), rep = sorted[0];
     list.forEach((s) => {
       s.latest = rep.key; s.isLatest = s === rep; s.copies = sorted.filter((o) => o !== s).map((o) => o.key);
@@ -72,6 +90,7 @@ function prepare(index) {
     });
   });
   L = S.filter((s) => s.isLatest);
+  buildSameProg();
   // 사양서에 이름이 빠진 테이블은 다른 사양서에 적힌 이름을 빌려 쓴다 (빌린 이름은 nameFrom 에 출처를 남긴다)
   const TN = {}; S.forEach((s) => s.tables.forEach((t) => { if (t.id && t.name && !t.nameFrom && !TN[t.id]) TN[t.id] = { name: t.name, from: s.name }; }));
   S.forEach((s) => s.tables.forEach((t) => { if (t.id && !t.name && TN[t.id]) { t.name = TN[t.id].name; t.nameFrom = TN[t.id].from; } }));
@@ -98,6 +117,94 @@ function prepare(index) {
   rebuild();
 }
 
+/* ---------------- 같은 프로그램 · 다른 사양서 ----------------
+ * 프로그램ID 는 개발 단계에서야 나오므로 같은 프로그램인지는 이름으로 가린다.
+ * 프로젝트가 같고 이름(빈칸 · 끝의 (S) · - _ · . 뺌)이 같으면 같은 프로그램 — 모듈 · 폴더 · 도구/수기(목업빌더 · AX사양서도구)가 달라도.
+ * (모듈까지 같은 것은 위에서 이미 한 프로그램으로 묶였다 — 여기는 그래도 따로 남은 것)
+ * 잘못 이은 것은 「연결 해제」(cut) · 이름이 달라 못 찾은 것은 「직접 잇기」(add) — 이 브라우저에만 저장 */
+function buildSameProg() {
+  const cut = new Set(PLINK.cut);
+  const nodesOf = {}; S.forEach((s) => (nodesOf[s.latest] = nodesOf[s.latest] || new Set()).add(s.nid));
+  L.forEach((r) => { r.nodes = [...(nodesOf[r.key] || [r.nid])]; r.sameProg = []; });
+  const isCut = (a, b) => a.nodes.some((x) => b.nodes.some((y) => cut.has(pairK(x, y))));
+  const put = (a, b, how) => { if (a === b || a.project !== b.project) return; const e = a.sameProg.find((x) => x.key === b.key); if (e) { if (how === '직접') e.how = how; } else a.sameProg.push({ key: b.key, how }); };
+  const byLoose = new Map();
+  L.forEach((r) => { const k = r.project + '\u0001' + looseName(r.name); if (!byLoose.has(k)) byLoose.set(k, []); byLoose.get(k).push(r); });
+  byLoose.forEach((list) => list.forEach((a) => list.forEach((b) => { if (a !== b && !isCut(a, b)) put(a, b, '이름'); })));
+  PLINK.add.forEach((p) => { const [x, y] = p.split('\u0002'); const a = repOfNid(x), b = repOfNid(y); if (a && b && a !== b) { put(a, b, '직접'); put(b, a, '직접'); } });
+  L.forEach((r) => r.sameProg.sort((p, q) => (BYKEY[q.key].confirmedAt || '').localeCompare(BYKEY[p.key].confirmedAt || '') || BYKEY[p.key].name.localeCompare(BYKEY[q.key].name)));
+  S.forEach((s) => { if (!s.isLatest) { const r = BYKEY[s.latest]; s.sameProg = r ? r.sameProg : []; s.nodes = r ? r.nodes : [s.nid]; } });
+}
+function repOfNid(n) { const s = S.find((o) => o.nid === n); return s ? BYKEY[s.latest] : null; }
+const spList = (s) => (s.sameProg || []).map((e) => ({ ...e, t: BYKEY[e.key] })).filter((e) => e.t);
+/* 이 프로그램과 떼어 놓은 상대 — 상대 자리마다 하나 (상대 사양서가 지금 없으면 자리 이름만) */
+function spCutList(s) {
+  const mine = new Set(s.nodes || [s.nid]), m = new Map();
+  PLINK.cut.forEach((p) => {
+    const [x, y] = p.split('\u0002'), other = mine.has(x) ? y : mine.has(y) ? x : null;
+    if (!other || mine.has(other)) return;
+    const r = repOfNid(other), k = r ? r.key : other;
+    if (!m.has(k)) { const [, mod, nm, ws] = other.split('\u0001'); m.set(k, { k, r, nid: other, mod, nm, ws }); }
+  });
+  return [...m.values()];
+}
+// 고친 뒤 다시 그려도 보던 자리를 지킨다
+function rePrepare(msg) { const y = window.scrollY; prepare(IDX); render(); window.scrollTo(0, y); if (msg) toast(msg); }
+const progOfKey = (k) => BYKEY[(BYKEY[k] || {}).latest] || BYKEY[k];
+// 연결 해제: 두 프로그램의 자리끼리 모두 떼어 놓는다 (직접 이은 것도 지움)
+window.spUnlink = (aKey, bKey) => {
+  const a = progOfKey(aKey), b = progOfKey(bKey); if (!a || !b) return;
+  const pairs = new Set(); a.nodes.forEach((x) => b.nodes.forEach((y) => pairs.add(pairK(x, y))));
+  PLINK.add = PLINK.add.filter((p) => !pairs.has(p));
+  // 직접 이은 것(이름이 다름)은 이은 것만 지우면 끝 — 이름이 같아 자동으로 이어진 것만 떼어 놓은 짝으로 남긴다
+  const byName = a.project === b.project && looseName(a.name) === looseName(b.name);
+  if (byName) pairs.forEach((p) => { if (!PLINK.cut.includes(p)) PLINK.cut.push(p); });
+  savePlink(); rePrepare(byName ? `「${b.name}」 연결을 해제했습니다 — 「떼어 놓은 것」에서 되돌릴 수 있습니다` : `「${b.name}」 직접 이은 것을 풀었습니다`);
+};
+// 따로 보기: 같은 프로그램으로 묶인 다른 폴더 사본을 떼어 다른 프로그램으로
+window.spSplit = (key) => {
+  const s = BYKEY[key]; if (!s) return;
+  const others = [...new Set(S.filter((o) => o.latest === s.latest && o.nid !== s.nid).map((o) => o.nid))];
+  others.forEach((y) => { const p = pairK(s.nid, y); if (!PLINK.cut.includes(p)) PLINK.cut.push(p); });
+  PLINK.add = PLINK.add.filter((p) => !others.some((y) => p === pairK(s.nid, y)));
+  savePlink(); rePrepare(`「${wName(s)}」 사양서를 따로 떼어 보입니다 — 「떼어 놓은 것」에서 되돌릴 수 있습니다`);
+};
+// 다시 잇기: 떼어 놓은 짝을 지운다 (이름이 같으면 다시 같은 프로그램으로 보임)
+// (자리 이름에는 구분 글자가 들어 있어 화면에서는 「떼어 놓은 것」 목록의 순번만 넘긴다)
+window.spRelink = (key, i) => {
+  const a = progOfKey(key), c = BYKEY[key] && spCutList(BYKEY[key])[i]; if (!a || !c) return;
+  const otherNid = c.nid;
+  const r = repOfNid(otherNid), on = new Set([otherNid, ...(r ? r.nodes : [])]);
+  PLINK.cut = PLINK.cut.filter((p) => { const [x, y] = p.split('\u0002'); return !((a.nodes.includes(x) && on.has(y)) || (a.nodes.includes(y) && on.has(x))); });
+  savePlink(); rePrepare('다시 이었습니다');
+};
+window.spLink = (aKey, bKey) => {
+  const a = progOfKey(aKey), b = progOfKey(bKey); if (!a || !b || a === b) return;
+  const pairs = new Set(); a.nodes.forEach((x) => b.nodes.forEach((y) => pairs.add(pairK(x, y))));
+  PLINK.cut = PLINK.cut.filter((p) => !pairs.has(p));
+  const p = pairK(a.nid, b.nid); if (!PLINK.add.includes(p)) PLINK.add.push(p);
+  savePlink(); closeModal(); rePrepare(`「${b.name}」 을(를) 같은 프로그램으로 이었습니다`);
+};
+// 직접 잇기 고르기 창: 같은 프로젝트의 다른 프로그램(최신 판)
+window.spPick = (key) => {
+  const s = progOfKey(key); if (!s) return;
+  const have = new Set([s.key, ...spList(s).map((e) => e.key)]);
+  const cand = L.filter((o) => o.project === s.project && !have.has(o.key)).sort((a, b) => a.name.localeCompare(b.name));
+  const row = (o) => `<li data-k="${esc(o.key)}" data-q="${esc((o.name + ' ' + o.module + ' ' + pidTxt(o) + ' ' + wName(o)).toLowerCase())}">${modTag(o.module)}<a onclick="spLink('${esc(s.key)}','${esc(o.key)}')">${esc(o.name)}</a><span class="r">${srcChip(o)}<span class="muted small">${esc(wName(o))} · ${esc(dateTxt(o))}</span></span></li>`;
+  openModal('같은 프로그램 직접 잇기', `<div class="sppick"><div class="muted small">「${esc(s.name)}」 과(와) 같은 프로그램인 사양서를 고르세요. 이름이 달라 자동으로 못 찾은 것을 잇습니다 (이 브라우저에만 저장).</div>
+    <input id="spq" placeholder="이름 · 모듈 · 프로그램ID · 폴더로 좁히기" autocomplete="off" spellcheck="false"><ul class="list" id="spl">${cand.map(row).join('') || '<li class="muted">이을 사양서가 없습니다</li>'}</ul></div>`);
+  $('modal').classList.add('sm');
+  const q = $('spq'); q.focus();
+  q.oninput = () => { const v = q.value.trim().toLowerCase(); document.querySelectorAll('#spl li[data-q]').forEach((li) => (li.style.display = !v || v.split(/\s+/).every((w) => li.dataset.q.includes(w)) ? '' : 'none')); };
+};
+const spHow = (h) => (h === '직접' ? '<span class="chip sphow d" title="사람이 직접 이음">직접 이음</span>' : '<span class="chip sphow" title="이름이 같아 같은 프로그램으로 봄 (빈칸 · 끝의 (S) 무시)">이름 같음</span>');
+const spMeta = (o) => `${srcChip(o)}<span class="muted small">${esc(wName(o))} · ${esc(dateTxt(o))}</span>`;
+/* 사양서 · 미리보기 위 한 줄: 같은 프로그램의 다른 사양서로 바로 */
+function spBar(s, compact) {
+  const sp = spList(s); if (!sp.length) return '';
+  return `<div class="spbar"><span class="spl" title="프로그램 이름이 같은(또는 직접 이은) 다른 폴더 · 다른 도구의 사양서">같은 프로그램 · 다른 사양서 ${sp.length}</span>${sp.map((e) => `<a class="spi" onclick="event.stopPropagation();go('${link('s', e.t.key)}')" title="${esc(e.t.name)} — ${esc(e.t.source)} · ${esc(wName(e.t))} · ${esc(dateTxt(e.t))}${e.how === '직접' ? ' · 직접 이음' : ''}">${modTag(e.t.module)}<b>${esc(e.t.name)}</b><span>${esc(e.t.source)} · ${esc(trim(wName(e.t), 14))} · ${esc(e.t.confirmedAt || '날짜 없음')}</span></a>`).join('')}${compact ? '' : `<a class="spm small" onclick="document.getElementById('spcard')?.scrollIntoView({block:'center'})">관리</a>`}</div>`;
+}
+
 /* ---------------- 연관 프로그램 ----------------
  * 사양서 글(요약 · 로직 · 컬럼 설명 · 서비스 · 메모 · 연관 프로그램 · 이력 · 요청 글)에 다른 사양서의
  * 화면 이름 · 프로그램ID · 요구ID 가 나오면 연관으로 본다. 그 줄의 말로 어떤 연관인지 가른다.
@@ -110,8 +217,8 @@ const RTYPES = [
   ['호출', /호출|팝업|열기|열어|열림|열린|엽니다|연다|띄우|띄움|이동|링크|누르면|클릭|더블/],
   ['연계', /연동|연계|전달|넘겨|넘김|넘어|가져와|가져온|받아\s*온|이어/],
 ];
-const RORDER = ['재사용', '기준', '참조', '참고', '호출', '연계', '같은 기준 화면', '연관', '언급'];
-const RCOL = { 재사용: 'var(--ok)', 기준: 'var(--brand)', 참조: 'var(--k-svc)', 참고: 'var(--k-cmb)', 호출: 'var(--k-col)', 연계: 'var(--k-tbl)', '같은 기준 화면': 'var(--k-logic)', 연관: 'var(--k-sql)', 언급: 'var(--k-etc)' };
+const RORDER = ['같은 프로그램', '재사용', '기준', '참조', '참고', '호출', '연계', '같은 기준 화면', '연관', '언급'];
+const RCOL = { '같은 프로그램': 'var(--sp)', 재사용: 'var(--ok)', 기준: 'var(--brand)', 참조: 'var(--k-svc)', 참고: 'var(--k-cmb)', 호출: 'var(--k-col)', 연계: 'var(--k-tbl)', '같은 기준 화면': 'var(--k-logic)', 연관: 'var(--k-sql)', 언급: 'var(--k-etc)' };
 const relTag = (t) => `<span class="rt" style="--rc:${RCOL[t] || 'var(--k-etc)'}">${esc(t)}</span>`;
 const WORDCH = /[0-9A-Za-z_가-힣]/;
 const PARTICLE = /^(?:에서|에게|에는|에도|에|의|을|를|과|와|으로|로|은|는|이|가|도|만|화면|팝업|프로그램|사양서)/;
@@ -195,6 +302,7 @@ function relList(s) {
   s.relOut.forEach((r) => { const e = get(r.key); r.types.forEach((x) => e.types.add(x)); e.out.push(...r.ev); });
   rep.relIn.forEach((r) => { if (r.key === s.key) return; const e = get(r.key); r.types.forEach((x) => e.types.add(x)); e.in.push(...r.ev); });
   (rep.sameBase || []).forEach((r) => { if (r.key === s.key) return; const e = get(r.key); e.types.add('같은 기준 화면'); e.base = r.base; });
+  (rep.sameProg || []).forEach((r) => { if (r.key === s.key) return; const e = get(r.key); e.types.add('같은 프로그램'); e.how = r.how; });
   const rank = (e) => Math.min(...[...e.types].map((x) => RORDER.indexOf(x)));
   return [...m.values()].filter((e) => e.t).map((e) => ({ ...e, types: RORDER.filter((x) => e.types.has(x)) }))
     .sort((a, b) => rank(a) - rank(b) || (b.out.length + b.in.length) - (a.out.length + a.in.length) || a.t.name.localeCompare(b.t.name));
@@ -760,6 +868,8 @@ function staleBadges(s, r) {
   const b = [];
   if (r && r.oldRev) b.push(`<span class="chip stale" title="검색어가 지금 판에는 없고 옛 판에만 있습니다">옛 판(${esc(revName(r.oldRev.no))})에만 있음</span>`);
   if (!s.isLatest) b.push(s.stale === 'old' ? '<span class="chip stale" title="같은 프로그램의 더 새 판이 있습니다">최신 판 아님</span>' : '<span class="chip" title="같은 날짜 · 같은 판의 같은 프로그램 사양서가 다른 폴더에도 있어 그쪽을 대표로 보입니다">같은 판 · 다른 폴더</span>');
+  const sp = spList(s);
+  if (sp.length) b.push(`<span class="chip spc" title="같은 프로그램 · 다른 사양서: ${esc(sp.map((e) => `${e.t.name} (${e.t.source} · ${wName(e.t)} · ${e.t.confirmedAt || '날짜 없음'})`).join(', '))}">같은 프로그램 사양서 +${sp.length}</span>`);
   if (!b.length) return '';
   const L1 = BYKEY[s.latest];
   return `<div class="l2s">${b.join('')}${!s.isLatest && L1 ? `<a class="small" onclick="event.stopPropagation();go('${link('s', L1.key)}')">최신 판으로 →</a>` : ''}${r && r.oldRev && s.isLatest ? `<a class="small" onclick="event.stopPropagation();go('${link('s', s.key)}')">최신 판 열기 →</a>` : ''}</div>`;
@@ -869,6 +979,7 @@ function preview(r, toks) {
   const nRel = relList(s).length;
   return `<div class="ph">${staleNote(s, r)}<h3>${modTag(s.module)}${hl(s.name, toks)}</h3>
     <div class="chips"><span class="chip id">${esc(pidTxt(s))}</span>${s.reqId ? `<span class="chip id">${esc(s.reqId)}</span>` : ''}${srcChip(s)}${revTag(s)}${s.base.map((b) => `<span class="chip id" title="기준 화면">기준 ${esc(b)}</span>`).join('')}<span class="chip">${esc(wName(s))}</span>${s.parsed ? '' : '<span class="chip warn">구조 미해석</span>'}</div>
+    ${spBar(s, true)}
     ${s.overview ? `<div class="ov">${sent(hl(s.overview, toks))}</div>` : ''}
     <div class="acts"><button class="btn pri" onclick="go('${link('s', s.key)}')">사양서 열기</button>${s.excel && !DEMO ? `<button class="btn" onclick="openExcel('${esc(s.key)}')">엑셀 미리보기</button>` : ''}${s.sql.length ? `<button class="btn" onclick="openSql('${esc(s.key)}', null, ${esc(JSON.stringify(sqlTok(r)))})">쿼리 ${s.sql.length}</button>` : ''}${nRel ? `<button class="btn" onclick="go('${link('s', s.key, 'rel')}')">연관 프로그램 ${nRel}</button>` : ''}</div>
     ${r.others && r.others.length ? `<div class="muted small" style="margin-top:8px">같은 프로그램의 ${r.others.map((k) => { const o = BYKEY[k]; return o ? `<a onclick="go('${link('s', k)}')">${esc(wName(o))} · ${esc(dateTxt(o))}</a>` : ''; }).join(', ')} 에서도 찾았습니다 (최신 기준으로 하나만 보임)</div>` : ''}
@@ -928,7 +1039,9 @@ function renderSpec(key, tab) {
   const par = s.parent && BYKEY[s.parent], kids = s.children.map((k) => S[k]);
   // 같은 프로그램의 다른 판 · 사본 / 이름만 같은 다른 모듈 사양서
   const copies = s.copies.map((k) => BYKEY[k]).filter(Boolean);
-  const same = s.same.map((k) => BYKEY[k]).filter((o) => o && !s.copies.includes(o.key) && o.latest !== s.latest);
+  const sp = spList(s), spCut = spCutList(s);
+  // 옆 「연관 프로그램」 카드는 같은 프로그램만인 것을 빼고 (바로 위 카드에 따로 보임)
+  const relsO = rels.filter((e) => e.types.some((t) => t !== '같은 프로그램'));
   $('app').innerHTML = `
   <div class="crumb"><a onclick="go('#/')">홈</a>›<a onclick="setScope('p:${esc(s.project)}')">${esc(pName(s.project))}</a><span>(${esc(wName(s))})</span>›<a onclick="fMod='${esc(s.module)}';fSrc=fKind=null;go('${link('q', '*')}')">${esc(MODN[s.module] || s.module)}</a>›<span>${esc(s.name)}</span></div>
   ${staleNote(s, null)}
@@ -938,6 +1051,7 @@ function renderSpec(key, tab) {
       ${s.base.map((b) => `<span class="chip id" title="기준 화면">기준 ${esc(b)}</span>`).join('')}
       ${s.parsed ? `<span class="chip ok" title="읽은 방식">${esc(s.adapter)}</span>` : s.adapter === '자료만' ? '<span class="chip">엑셀 없음 · 자료만</span>' : '<span class="chip warn">구조 미해석 · 본문만</span>'}
       ${s.programType ? `<span class="chip">${esc(s.programType.split('(')[0])}</span>` : ''}</div>
+    ${spBar(s)}
     <div class="ov">${sent(esc(s.overview || '요약이 없습니다 (1.개요를 읽지 못함).'))}</div>
     <div class="acts">${s.excel && !DEMO ? `<button class="btn" onclick="openExcel('${esc(s.key)}')"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8l8 8M16 8l-8 8"/></svg>엑셀 미리보기</button>` : ''}
       ${s.sql.length ? `<button class="btn" onclick="openSql('${esc(s.key)}')"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>쿼리 미리보기 ${s.sql.length}</button>` : ''}
@@ -957,16 +1071,19 @@ function renderSpec(key, tab) {
     <div class="side">
       <div class="card"><div class="ch">목업 <span class="muted">${s.mockups.length}개</span></div><div class="cb">
         ${s.mockups.length ? s.mockups.map((m, k) => `<div class="thumb" style="${k ? 'margin-top:8px;height:110px' : ''}" onclick="openMock('${esc(m)}')"><iframe data-ref="${esc(m)}" tabindex="-1"></iframe><span class="cap">${esc(fileName(m))}</span></div>`).join('') : '<div class="muted small">목업 없음</div>'}</div></div>
-      ${copies.length ? `<div class="card"><div class="ch">같은 프로그램의 판 · 사본 <span class="muted">${copies.length + 1}곳</span></div><div class="cb"><ul class="list">
-        ${[s, ...copies].sort((a, b) => (b.isLatest ? 1 : 0) - (a.isLatest ? 1 : 0) || (b.confirmedAt || '').localeCompare(a.confirmedAt || '')).map((o) => `<li><span class="chip ${o.isLatest ? 'ok' : o.stale === 'old' ? 'stale' : ''}" style="height:20px">${o.isLatest ? '최신' : o.stale === 'old' ? '옛 판' : '사본'}</span>${o === s ? `<b>${esc(wName(o))}</b><span class="muted small">지금 보는 것</span>` : `<a onclick="go('${link('s', o.key)}')">${esc(wName(o))}</a>`}<span class="r">${esc(dateTxt(o))}</span></li>`).join('')}</ul></div></div>` : ''}
-      ${par || kids.length || same.length ? `<div class="card"><div class="ch">본 화면 · 팝업${same.length ? ' · 이름이 같은 사양서' : ''}</div><div class="cb"><ul class="list">
+      ${copies.length ? `<div class="card"><div class="ch">같은 프로그램의 판 · 사본 <span class="muted">${copies.length + 1}곳</span></div><div class="cb"><ul class="list cp">
+        ${[s, ...copies].sort((a, b) => (b.isLatest ? 1 : 0) - (a.isLatest ? 1 : 0) || (b.confirmedAt || '').localeCompare(a.confirmedAt || '')).map((o) => `<li><span class="chip ${o.isLatest ? 'ok' : o.stale === 'old' ? 'stale' : ''}" style="height:20px">${o.isLatest ? '최신' : o.stale === 'old' ? '옛 판' : '사본'}</span>${o === s ? `<b>${esc(wName(o))}</b><span class="muted small">지금 보는 것</span>` : `<a onclick="go('${link('s', o.key)}')">${esc(wName(o))}</a>`}<span class="r">${esc(dateTxt(o))}${o.nid !== s.nid ? `<button class="spx" onclick="spSplit('${esc(o.key)}')" title="같은 프로그램이 아니면 이 폴더의 사양서를 따로 떼어 보입니다 (되돌릴 수 있음)">따로 보기</button>` : ''}</span></li>`).join('')}</ul></div></div>` : ''}
+      <div class="card" id="spcard"><div class="ch">같은 프로그램 · 다른 사양서 <span class="muted">${sp.length}</span><a class="r small" onclick="spPick('${esc(s.key)}')" title="이름이 달라 자동으로 못 찾은 같은 프로그램 사양서를 잇습니다">+ 직접 잇기</a></div><div class="cb">
+        ${sp.length ? `<ul class="list sp">${sp.map((e) => `<li>${modTag(e.t.module)}<a onclick="go('${link('s', e.t.key)}')" title="${esc(e.t.name)}">${esc(e.t.name)}</a><span class="r"><button class="spx" onclick="spUnlink('${esc(s.key)}','${esc(e.t.key)}')" title="같은 프로그램이 아니면 연결을 풉니다 (되돌릴 수 있음)">연결 해제</button></span><div class="spm2">${spHow(e.how)}${spMeta(e.t)}</div></li>`).join('')}</ul>`
+          : '<div class="muted small">이름이 같은 다른 폴더 · 다른 도구의 사양서가 없습니다. 이름이 다른데 같은 프로그램이면 「+ 직접 잇기」.</div>'}
+        ${spCut.length ? `<details class="spcut"><summary>떼어 놓은 것 ${spCut.length}</summary><ul class="list">${spCut.map((c, ci) => `<li>${modTag(c.r ? c.r.module : c.mod)}${c.r ? `<a onclick="go('${link('s', c.r.key)}')">${esc(c.r.name)}</a>` : `<span>${esc(c.nm)}</span>`}<span class="r"><button class="spx" onclick="spRelink('${esc(s.key)}',${ci})">다시 잇기</button></span><div class="spm2"><span class="muted small">${esc(c.r ? wName(c.r) : c.ws)}${c.r ? ' · ' + esc(dateTxt(c.r)) : ' · 지금 색인에 없음'}</span></div></li>`).join('')}</ul></details>` : ''}</div></div>
+      ${par || kids.length ? `<div class="card"><div class="ch">본 화면 · 팝업</div><div class="cb"><ul class="list">
         ${par ? `<li><span class="muted small">본 화면</span><a onclick="go('${link('s', par.key)}')">${esc(par.name)}</a></li>` : ''}
-        ${kids.map((k) => `<li><span class="muted small">${k.name.includes('_출력물') || (!k.excel && (k.outputs || []).length) ? '출력물' : '팝업'}</span><a onclick="go('${link('s', k.key)}')">${esc(k.name.replace(s.name + '_', ''))}</a></li>`).join('')}
-        ${same.map((o) => `<li><span class="muted small" title="이름만 같고 모듈이 다른 사양서 — 다른 프로그램입니다">${esc(o.module)} 모듈</span><a onclick="go('${link('s', o.key)}')">${esc(o.name)}</a><span class="r">${esc(wName(o))}</span></li>`).join('')}</ul></div></div>` : ''}
-      ${rels.length || s.related.length ? `<div class="card"><div class="ch">연관 프로그램 <span class="muted">${rels.length}</span>${rels.length ? `<a class="r small" onclick="go('${link('s', s.key, 'rel')}')">전체 보기</a>` : ''}</div><div class="cb"><ul class="list">
-        ${rels.slice(0, 7).map((e) => `<li>${modTag(e.t.module)}<a onclick="go('${link('s', e.t.key)}')" title="${esc(e.t.name)}">${esc(e.t.name)}</a><span class="r">${e.types.slice(0, 2).map(relTag).join('')}</span></li>`).join('')}
-        ${rels.length > 7 ? `<li><a onclick="go('${link('s', s.key, 'rel')}')">${rels.length - 7}개 더 →</a></li>` : ''}
-        ${!rels.length ? s.related.map((r) => `<li style="display:block">${linkify(r.replace('연관 프로그램: ', ''))}</li>`).join('') : ''}</ul></div></div>` : ''}
+        ${kids.map((k) => `<li><span class="muted small">${k.name.includes('_출력물') || (!k.excel && (k.outputs || []).length) ? '출력물' : '팝업'}</span><a onclick="go('${link('s', k.key)}')">${esc(k.name.replace(s.name + '_', ''))}</a></li>`).join('')}</ul></div></div>` : ''}
+      ${relsO.length || s.related.length ? `<div class="card"><div class="ch">연관 프로그램 <span class="muted">${relsO.length}</span>${relsO.length ? `<a class="r small" onclick="go('${link('s', s.key, 'rel')}')">전체 보기</a>` : ''}</div><div class="cb"><ul class="list">
+        ${relsO.slice(0, 7).map((e) => `<li>${modTag(e.t.module)}<a onclick="go('${link('s', e.t.key)}')" title="${esc(e.t.name)}">${esc(e.t.name)}</a><span class="r">${e.types.slice(0, 2).map(relTag).join('')}</span></li>`).join('')}
+        ${relsO.length > 7 ? `<li><a onclick="go('${link('s', s.key, 'rel')}')">${relsO.length - 7}개 더 →</a></li>` : ''}
+        ${!relsO.length ? s.related.map((r) => `<li style="display:block">${linkify(r.replace('연관 프로그램: ', ''))}</li>`).join('') : ''}</ul></div></div>` : ''}
       <div class="card"><div class="ch">흐름 <a class="r small" onclick="go('${link('s', s.key, 'flow')}')">크게</a></div><div class="cb flowsvg">${flowSvg(s, true)}</div></div>
     </div>
   </div>`;
@@ -1178,13 +1295,14 @@ function tabRel(s, rels) {
     return `<div class="ev"><span class="dir ${dir}" title="${dir === 'out' ? '이 사양서에 적힌 글' : '「' + esc(t.name) + '」 사양서에 적힌 글'}">${dir === 'out' ? '→' : '←'}</span><span class="loc">${esc(ev.loc)}</span>${relTag(ev.type)}<span class="tx">${hl(trim(line, 220), ev.term ? [ev.term] : [])}</span></div>`;
   };
   $('tb').innerHTML = `
-    <div class="muted small" style="margin-bottom:10px">사양서 글(요약 · 로직 · 컬럼 설명 · 서비스 · 메모 · 연관 프로그램 · 이력 · 요청 글)에 나온 다른 화면 이름 · 프로그램ID · 요구ID 로 찾았습니다. 종류는 그 줄의 말(재사용 · 기준 · 참조 · 참고 · 호출 · 연계)로 가릅니다. 같은 프로젝트 · 최신 판 기준.</div>
+    <div class="muted small" style="margin-bottom:10px">사양서 글(요약 · 로직 · 컬럼 설명 · 서비스 · 메모 · 연관 프로그램 · 이력 · 요청 글)에 나온 다른 화면 이름 · 프로그램ID · 요구ID 로 찾았습니다. 종류는 그 줄의 말(재사용 · 기준 · 참조 · 참고 · 호출 · 연계)로 가릅니다. 「같은 프로그램」 = 이름이 같은(또는 직접 이은) 다른 폴더 · 다른 도구의 사양서. 같은 프로젝트 · 최신 판 기준.</div>
     ${rels.length ? `<div class="seg relseg"><button class="${relType ? '' : 'on'}" data-rt="">전체 <em>${rels.length}</em></button>${RORDER.filter((t) => cnt[t]).map((t) => `<button class="${relType === t ? 'on' : ''}" data-rt="${esc(t)}">${esc(t)} <em>${cnt[t]}</em></button>`).join('')}</div>` : ''}
     ${shown.length ? `<div class="rels">${shown.map((e) => {
       const ev = [...e.out.map((x) => ['out', x]), ...e.in.map((x) => ['in', x])];
       return `<div class="relrow"><div class="rh">${modTag(e.t.module)}<a onclick="go('${link('s', e.t.key)}')">${esc(e.t.name)}</a><span class="muted small">${esc(pidTxt(e.t))} · ${esc(dateTxt(e.t))}</span>
           <span class="rts">${e.types.map(relTag).join('')}</span>
-          <span class="dirs">${e.out.length ? `<span title="이 사양서가 저 프로그램을 말함">→ 말함 ${e.out.length}</span>` : ''}${e.in.length ? `<span title="저 프로그램 사양서가 이 사양서를 말함">← 말해짐 ${e.in.length}</span>` : ''}${e.base ? `<span title="둘 다 같은 표준 화면을 기준으로 함">기준 ${esc(e.base)}</span>` : ''}</span></div>
+          <span class="dirs">${e.out.length ? `<span title="이 사양서가 저 프로그램을 말함">→ 말함 ${e.out.length}</span>` : ''}${e.in.length ? `<span title="저 프로그램 사양서가 이 사양서를 말함">← 말해짐 ${e.in.length}</span>` : ''}${e.base ? `<span title="둘 다 같은 표준 화면을 기준으로 함">기준 ${esc(e.base)}</span>` : ''}${e.types.includes('같은 프로그램') ? `<span>${esc(e.t.source)} · ${esc(wName(e.t))}</span>` : ''}</span>
+          ${e.types.includes('같은 프로그램') ? `${spHow(e.how)}<button class="spx" onclick="spUnlink('${esc(s.key)}','${esc(e.t.key)}')" title="같은 프로그램이 아니면 연결을 풉니다 (되돌릴 수 있음)">연결 해제</button>` : ''}</div>
         ${e.t.overview ? `<div class="rov">${esc(trim(e.t.overview, 160))}</div>` : ''}
         ${ev.slice(0, 3).map(([d, x]) => evHtml(x, d, e.t)).join('')}
         ${ev.length > 3 ? `<details class="evmore"><summary>근거 ${ev.length - 3}줄 더</summary>${ev.slice(3).map(([d, x]) => evHtml(x, d, e.t)).join('')}</details>` : ''}</div>`;
@@ -1274,9 +1392,11 @@ async function renderSettings() {
       <div style="display:flex;gap:6px">${ok ? '' : `<button class="btn" data-grant="${r.id}">허용</button>`}<button class="btn ghost" data-rm="${r.id}">연결 끊기</button></div></div>`).join('') || '<div class="card empty">연결한 폴더가 없습니다.</div>'}
   </div>
   ${Object.keys(PROJ).length && !DEMO ? `<div class="card" style="margin-top:14px"><div class="ch">콤보에 보일 프로젝트 이름 <span class="muted">${Object.keys(PNAME).length ? `바꾼 이름 ${Object.keys(PNAME).length}개` : '원래 이름'}</span></div><div class="cb"><span class="muted small">프로젝트 · 작업공간이 콤보와 화면에 보일 이름을 바꿉니다. 이 브라우저에만 저장되고 다시 동기화해도 그대로입니다.</span> <button class="btn" style="margin-left:8px" onclick="openNames()">이름 바꾸기</button></div></div>` : ''}
+  ${IDX ? `<div class="card" style="margin-top:14px"><div class="ch">같은 프로그램 연결 고친 것 <span class="muted">떼어 놓은 짝 ${PLINK.cut.length} · 직접 이은 짝 ${PLINK.add.length}</span></div><div class="cb"><span class="muted small">이름이 같은 사양서는 다른 폴더 · 다른 도구라도 같은 프로그램으로 잇습니다. 사양서 화면 「같은 프로그램 · 다른 사양서」 에서 연결 해제 · 직접 잇기 · 다시 잇기를 하고, 이 브라우저에만 저장됩니다(다시 동기화해도 그대로).</span>${PLINK.cut.length || PLINK.add.length ? ` <button class="btn ghost" id="plReset" style="margin-left:8px">모두 처음대로</button>` : ''}</div></div>` : ''}
   ${IDX ? `<div class="card" style="margin-top:14px"><div class="ch">읽기 품질 리포트 <span class="muted">${(IDX.warnings || []).length}건 · 마지막 동기화 ${esc(fmtTime(IDX.builtAt))}</span></div><div class="cb"><ul class="list">${(IDX.warnings || []).map((w) => `<li>${esc(w)}</li>`).join('') || '<li class="muted">문제 없음</li>'}</ul></div></div>` : ''}
   <div class="card" style="margin-top:14px"><div class="ch">이 브라우저의 색인 지우기</div><div class="cb"><span class="muted small">만든 색인과 폴더 연결을 모두 지웁니다. 사양서 파일은 건드리지 않습니다.</span> <button class="btn ghost" id="wipe" style="margin-left:8px">모두 지우기</button></div></div>`;
   if ($('addRoot')) $('addRoot').onclick = addRootFlow;
+  if ($('plReset')) $('plReset').onclick = () => { if (!confirm('연결 해제 · 직접 잇기로 고친 것을 모두 지우고 이름으로 판단한 처음 상태로 돌릴까요?')) return; PLINK = { cut: [], add: [] }; savePlink(); rePrepare('같은 프로그램 연결을 처음대로 돌렸습니다'); };
   $('syncNow').onclick = () => runSync(true);
   document.querySelectorAll('.root input').forEach((i) => (i.onchange = async () => { const r = SF.roots.find((x) => x.id === i.dataset.id); r[i.dataset.k] = i.value.trim(); await SF.saveRoots(); toast('저장했습니다 — 프로젝트 이름은 다음 동기화부터 반영됩니다'); }));
   document.querySelectorAll('[data-grant]').forEach((b) => (b.onclick = async () => { const r = SF.roots.find((x) => x.id === b.dataset.grant); if (await SF.perm(r.handle, true)) { showBanner(); renderSettings(); } }));
@@ -1334,6 +1454,8 @@ async function hydrate(root) {
  * 새 판을 올릴 때 맨 위에 한 줄 추가한다. 위쪽 버전 표시는 맨 위 항목(PATCH[0].v)으로 바뀐다.
  * 버전 = 날짜(yyyymmdd).번호(3자리) — 날짜가 바뀌면 번호는 001 부터 다시 센다. */
 const PATCH = [
+  { v: '20261130.001', at: '2026-11-30 11:34', sum: '같은 프로그램 · 다른 사양서 잇기 · 연결 해제',
+    items: ['프로그램 이름이 같으면(빈칸 · 끝의 (S) 무시) 폴더 · 도구/수기 · 모듈이 달라도 같은 프로그램으로 이어 보임 — 검색 결과 「같은 프로그램 사양서 +N」 · 미리보기와 사양서 머리 줄에서 바로 이동 · 연관 탭 「같은 프로그램」', '잘못 이어진 것은 「연결 해제」 — 「떼어 놓은 것」 에서 「다시 잇기」 로 되돌림', '이미 한 프로그램으로 묶인 다른 폴더 사본은 「따로 보기」 로 떼어 냄', '이름이 달라 못 찾은 것은 「+ 직접 잇기」 로 골라 이음', '고친 것은 이 브라우저에만 저장 · 동기화해도 유지 — 폴더 · 설정에서 「모두 처음대로」'] },
   { v: '20261126.004', at: '2026-11-26 17:30', sum: '줄 맞춤 · 메뉴가 누른 자리에서 열림',
     items: ['테이블 · 컬럼 매핑 — 화살표 · 테이블 이름 · 컬럼 이름이 모든 줄에서 같은 열에 섬 (컬럼 이름은 잘리지 않음)', '검색 결과 위 테이블 안내의 쓰는 사양서 · 쿼리 탭의 쓰는 테이블을 같은 너비 칸으로 — 이름 · CRUD 자리 맞춤', '화면 배율이 100% 가 아닐 때 복사 메뉴가 멀리 열리던 것 — 누른 자리에서 열림'] },
   { v: '20261126.003', at: '2026-11-26 17:07', sum: '테이블 이름 · 컬럼 누르면 복사 메뉴 · 헤더 뒤로 버튼 정리',
@@ -1365,7 +1487,7 @@ window.openPatch = openPatch;
 function openLegend() {
   const C = (cls, t, st) => `<span class="chip ${cls}"${st ? ` style="${st}"` : ''}>${esc(t)}</span>`;
   const KD = { name: '검색어가 화면(프로그램) 이름에 있음', col: '화면 컬럼 라벨 · 테이블 컬럼에 있음', tbl: '쓰는 테이블 이름에 있음', sql: '쿼리 · SQL 파일에 있음', logic: '처리 로직 · 동작 설명에 있음', svc: '서비스 · API 이름에 있음', cmb: '콤보 · 코드 정의에 있음', ov: '개요 · 요약에 있음', memo: '결정 메모(_대화메모.md)에 있음', req: '요청 글(컨설턴트 요청 원문)에 있음', rev: '검토 기록에 있음', hist: '변경 이력 시트에 있음', full: '위 구역이 아닌 엑셀 본문 어딘가에 있음', old: '지금 판에는 없고 옛 판에만 있음' };
-  const RD = { 재사용: '저 화면 · 기능을 그대로 다시 씀', 기준: '저 화면을 기준(기반)으로 만듦', 참조: '저 화면 · 자료를 참조함', 참고: '저 화면과 같은 방식 · 동일하게 처리', 호출: '저 화면을 팝업 · 이동 · 클릭으로 엶', 연계: '저 화면과 값을 주고받음(전달 · 가져옴)', '같은 기준 화면': '둘 다 같은 표준 화면을 기준으로 함', 연관: '「연관 프로그램」 칸에 적혀 있음', 언급: '글에 이름만 나옴(종류를 가를 말이 없음)' };
+  const RD = { '같은 프로그램': '이름이 같은(또는 직접 이은) 다른 폴더 · 다른 도구의 사양서 — 연결 해제 · 직접 잇기 가능', 재사용: '저 화면 · 기능을 그대로 다시 씀', 기준: '저 화면을 기준(기반)으로 만듦', 참조: '저 화면 · 자료를 참조함', 참고: '저 화면과 같은 방식 · 동일하게 처리', 호출: '저 화면을 팝업 · 이동 · 클릭으로 엶', 연계: '저 화면과 값을 주고받음(전달 · 가져옴)', '같은 기준 화면': '둘 다 같은 표준 화면을 기준으로 함', 연관: '「연관 프로그램」 칸에 적혀 있음', 언급: '글에 이름만 나옴(종류를 가를 말이 없음)' };
   const row = (b, d) => `<div class="lgr"><div class="lgb">${b}</div><div class="lgd">${d}</div></div>`;
   const grp = (t, rows, note) => `<section class="lgg"><h4>${t}</h4>${note ? `<div class="lgn">${note}</div>` : ''}${rows.join('')}</section>`;
   const mods = Object.keys(MODC);
@@ -1397,6 +1519,8 @@ function openLegend() {
   ${grp('연관 종류 — 다른 프로그램과의 관계', [
     ...RORDER.map((t) => row(relTag(t), RD[t])),
     row('<span class="lgdir">→</span><span class="lgdir">←</span>', '→ 이 사양서가 저 프로그램을 말함 · ← 저 프로그램 사양서가 이 사양서를 말함'),
+    row(C('spc', '같은 프로그램 사양서 +1'), '검색 결과 — 이름이 같은 사양서가 다른 폴더 · 다른 도구에도 있음 (사양서 머리 줄에서 바로 이동)'),
+    row(spHow('이름') + spHow('직접'), '같은 프로그램으로 본 까닭 — 이름이 같음(빈칸 · 끝의 (S) 무시) · 사람이 직접 이음'),
   ], '사양서 글에 다른 화면 이름 · 프로그램ID · 요구ID 가 나오면 그 문장의 말로 종류를 가릅니다(같은 프로젝트 · 최신 판).')}
   ${grp('테이블 · 컬럼', [
     row(`<span class="tbl">S_SO_HDR</span>`, '테이블 이름 — 누르면 그 테이블을 쓰는 사양서 · 컬럼 매핑'),

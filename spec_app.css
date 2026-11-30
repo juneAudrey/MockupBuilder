@@ -5,7 +5,7 @@
   --ink:#0b1220; --ink2:#2f3b4e; --ink3:#56627a;
   --brand:#4338ca; --brand2:#7c3aed; --brand-ink:#2e2a85; --brand-soft:#eceeff; --brand-line:#bfc5f6;
   --ok:#047857; --ok-soft:#e3f6ec; --warn:#9a4a06; --warn-soft:#fff1dc; --bad:#c81e1e;
-  --k-col:#1d4ed8; --k-tbl:#0f766e; --k-sql:#6d28d9; --k-logic:#a34d04; --k-svc:#0e7490; --k-cmb:#be185d; --k-etc:#475569;
+  --k-col:#1d4ed8; --k-tbl:#0f766e; --k-sql:#6d28d9; --k-logic:#a34d04; --k-svc:#0e7490; --k-cmb:#be185d; --k-etc:#475569; --sp:#0369a1;
   --mark:#ffe27a; --mark-ink:#2b1f00;
   --code-bg:#0f1420; --code-ink:#dde5f2;
   --shadow:0 1px 2px rgba(15,23,42,.05),0 4px 16px rgba(15,23,42,.06);
@@ -18,7 +18,7 @@
   --ink:#f3f6fc; --ink2:#d2d9e6; --ink3:#a9b3c7;
   --brand:#8f97ff; --brand2:#b597ff; --brand-ink:#e1e5ff; --brand-soft:#262b55; --brand-line:#4e56a6;
   --ok:#4ade80; --ok-soft:#14321f; --warn:#fcd34d; --warn-soft:#352a0f; --bad:#f87171;
-  --k-col:#82b8ff; --k-tbl:#52e3cb; --k-sql:#d6aaff; --k-logic:#fcd34d; --k-svc:#5ad9f0; --k-cmb:#ff92cb; --k-etc:#b9c3d5;
+  --k-col:#82b8ff; --k-tbl:#52e3cb; --k-sql:#d6aaff; --k-logic:#fcd34d; --k-svc:#5ad9f0; --k-cmb:#ff92cb; --k-etc:#b9c3d5; --sp:#7dd3fc;
   --mark:#8a6a00; --mark-ink:#fff8d6; --code-bg:#0a0e15; --code-ink:#e2e9f5;
   --shadow:0 1px 2px rgba(0,0,0,.35),0 4px 16px rgba(0,0,0,.3); --shadow2:0 10px 40px rgba(0,0,0,.55);
   color-scheme:dark;
@@ -28,7 +28,7 @@
   --ink:#f3f6fc; --ink2:#d2d9e6; --ink3:#a9b3c7;
   --brand:#8f97ff; --brand2:#b597ff; --brand-ink:#e1e5ff; --brand-soft:#262b55; --brand-line:#4e56a6;
   --ok:#4ade80; --ok-soft:#14321f; --warn:#fcd34d; --warn-soft:#352a0f; --bad:#f87171;
-  --k-col:#82b8ff; --k-tbl:#52e3cb; --k-sql:#d6aaff; --k-logic:#fcd34d; --k-svc:#5ad9f0; --k-cmb:#ff92cb; --k-etc:#b9c3d5;
+  --k-col:#82b8ff; --k-tbl:#52e3cb; --k-sql:#d6aaff; --k-logic:#fcd34d; --k-svc:#5ad9f0; --k-cmb:#ff92cb; --k-etc:#b9c3d5; --sp:#7dd3fc;
   --mark:#8a6a00; --mark-ink:#fff8d6; --code-bg:#0a0e15; --code-ink:#e2e9f5;
   --shadow:0 1px 2px rgba(0,0,0,.35),0 4px 16px rgba(0,0,0,.3); --shadow2:0 10px 40px rgba(0,0,0,.55);
   color-scheme:dark;
@@ -158,6 +158,33 @@ main{max-width:1440px;margin:0 auto;padding:22px 22px 80px}
 .relrow .ev .loc{flex:none;font-size:calc(12px*var(--fz));color:var(--ink3);min-width:62px}
 .relrow .ev .rt{flex:none}
 .relrow .ev .tx{color:var(--ink2);min-width:0;overflow-wrap:anywhere}
+/* 같은 프로그램 · 다른 사양서 */
+.chip.spc,.chip.sphow{background:color-mix(in srgb,var(--sp) 12%,transparent);color:var(--sp);border-color:color-mix(in srgb,var(--sp) 32%,transparent)}
+.chip.sphow{height:20px;padding:0 7px;font-size:calc(11.5px*var(--fz))}
+.chip.sphow.d{background:var(--sp);color:#fff;border-color:transparent}
+:root[data-theme="dark"] .chip.sphow.d{color:#0b1220}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .chip.sphow.d{color:#0b1220}}
+.spbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px;padding:7px 10px;border-radius:10px;background:color-mix(in srgb,var(--sp) 7%,transparent);border:1px solid color-mix(in srgb,var(--sp) 25%,transparent)}
+.spbar .spl{font-size:calc(12.5px*var(--fz));font-weight:700;color:var(--sp);margin-right:2px;white-space:nowrap}
+.spbar .spi{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;padding:3px 9px 3px 4px;border-radius:8px;background:var(--surface);border:1px solid var(--line);cursor:pointer;color:var(--ink)}
+.spbar .spi:hover{border-color:var(--sp)}
+.spbar .spi b{font-weight:700;font-size:calc(13.5px*var(--fz));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.spbar .spi>span:last-child{font-size:calc(12px*var(--fz));color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
+.spbar .spi .mod{flex:none}
+.spbar .spm{margin-left:auto;color:var(--sp);cursor:pointer;white-space:nowrap}
+.spx{height:22px;padding:0 8px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink2);font:inherit;font-size:calc(12px*var(--fz));font-weight:600;cursor:pointer;white-space:nowrap}
+.spx:hover{border-color:var(--warn);color:var(--warn)}
+.relrow .rh .spx{margin-left:0}
+.list.sp li,.spcut li,.list.cp li{flex-wrap:wrap;row-gap:3px}
+.list.cp li>a,.list.cp li>b{white-space:nowrap}
+.list.sp li>a,.spcut li>a{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 0}
+.spm2{flex-basis:100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-left:2px}
+.spm2 .chip{height:20px;font-size:calc(11.5px*var(--fz))}
+.spcut{margin-top:8px}.spcut summary{cursor:pointer;font-size:calc(12.5px*var(--fz));color:var(--ink3);font-weight:600}
+.list li .r .spx{margin-left:4px}
+.sppick input{width:100%;margin:10px 0 6px;height:36px;padding:0 12px;border-radius:9px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);font:inherit}
+.sppick .list{max-height:56vh;overflow:auto}
+@media print{.spx,.spm{display:none}}
 .evmore summary{cursor:pointer;margin-top:6px;font-size:calc(12.5px*var(--fz));color:var(--brand)}
 .mod{display:inline-grid;place-items:center;min-width:34px;height:22px;padding:0 6px;border-radius:6px;font:700 calc(12px*var(--fz)) var(--mono);color:#fff;background:var(--mc,#64748b);letter-spacing:.02em}
 .tbl{display:inline-flex;align-items:center;font:600 calc(12.5px*var(--fz)) var(--mono);color:var(--k-tbl);background:color-mix(in srgb,var(--k-tbl) 11%,transparent);border-radius:6px;padding:1px 7px;cursor:pointer;white-space:nowrap}
