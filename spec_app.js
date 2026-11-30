@@ -222,12 +222,19 @@ window.spPick = (key) => {
   const q = $('spq'); q.focus();
   q.oninput = () => { const v = q.value.trim().toLowerCase(); document.querySelectorAll('#spl li[data-q]').forEach((li) => (li.style.display = !v || v.split(/\s+/).every((w) => li.dataset.q.includes(w)) ? '' : 'none')); };
 };
-const spHow = (h) => (h === '직접' ? '<span class="chip sphow d" title="사람이 직접 이음">직접 이음</span>' : '<span class="chip sphow" title="이름이 같아 같은 프로그램으로 봄 (빈칸 · 끝의 (S) 무시)">이름 같음</span>');
+const spHow = (h) => (h === '직접' ? '<span class="chip sphow d" title="사람이 직접 이음">직접 이음</span>'
+  : h === '사본' ? '<span class="chip sphow" title="프로젝트 · 모듈 · 이름이 같아 한 프로그램의 다른 폴더 사본으로 묶임 — 떼려면 「따로 보기」">한 프로그램 · 다른 폴더</span>'
+  : '<span class="chip sphow" title="이름이 같아 같은 프로그램으로 봄 (빈칸 · 끝의 (S) 무시)">이름 같음</span>');
+/* 한 프로그램으로 묶인 다른 폴더 사본 (같은 폴더의 옛 판은 뺌) — 「같은 프로그램」 표시에 함께 센다 */
+const cpOther = (s) => s.copies.map((k) => BYKEY[k]).filter((o) => o && o.nid !== s.nid)
+  .filter((o, i, a) => a.findIndex((x) => x.nid === o.nid) === i)          // 폴더마다 하나(가장 새 판)
+  .map((o) => ({ t: o, how: '사본' }));
+const spAll = (s) => [...spList(s), ...cpOther(s)];
 const spMeta = (o) => `${srcChip(o)}<span class="muted small">${esc(wName(o))} · ${esc(dateTxt(o))}</span>`;
 /* 사양서 · 미리보기 위 한 줄: 같은 프로그램의 다른 사양서로 바로 */
 function spBar(s, compact) {
-  const sp = spList(s); if (!sp.length) return '';
-  return `<div class="spbar"><span class="spl" title="프로그램 이름이 같은(또는 직접 이은) 다른 폴더 · 다른 도구의 사양서">같은 프로그램 · 다른 사양서 ${sp.length}</span>${sp.map((e) => `<a class="spi" onclick="event.stopPropagation();go('${link('s', e.t.key)}')" title="${esc(e.t.name)} — ${esc(e.t.source)} · ${esc(wName(e.t))} · ${esc(dateTxt(e.t))}${e.how === '직접' ? ' · 직접 이음' : ''}">${modTag(e.t.module)}<b>${esc(e.t.name)}</b><span>${esc(e.t.source)} · ${esc(trim(wName(e.t), 14))} · ${esc(e.t.confirmedAt || '날짜 없음')}</span></a>`).join('')}${compact ? '' : `<a class="spm small" onclick="document.getElementById('spcard')?.scrollIntoView({block:'center'})">관리</a>`}</div>`;
+  const sp = spAll(s); if (!sp.length) return '';
+  return `<div class="spbar"><span class="spl" title="프로그램 이름이 같은(또는 직접 이은) 다른 폴더 · 다른 도구의 사양서">같은 프로그램 · 다른 사양서 ${sp.length}</span>${sp.map((e) => `<a class="spi" onclick="event.stopPropagation();go('${link('s', e.t.key)}')" title="${esc(e.t.name)} — ${esc(e.t.source)} · ${esc(wName(e.t))} · ${esc(dateTxt(e.t))}${e.how === '직접' ? ' · 직접 이음' : e.how === '사본' ? ' · 한 프로그램 · 다른 폴더' : ''}">${modTag(e.t.module)}<b>${esc(e.t.name)}</b><span>${esc(e.t.source)} · ${esc(trim(wName(e.t), 14))} · ${esc(e.t.confirmedAt || '날짜 없음')}</span></a>`).join('')}${compact ? '' : `<a class="spm small" onclick="document.getElementById('spcard')?.scrollIntoView({block:'center'})">관리</a>`}</div>`;
 }
 
 /* ---------------- 연관 프로그램 ----------------
@@ -780,13 +787,22 @@ function updateFab() {
   q('bot').disabled = !(max > 4 && y < max - 4);
 }
 function route() { const segs = location.hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch (e) { return x; } }); return segs; }
+let lastQ = null; // 지금 보이는 검색 결과의 검색어 (다른 화면이면 null)
 function render() {
   const [r, a, b] = route();
   const hasData = !!IDX;
   updateBack();
   $('tsearch').style.visibility = hasData && r ? 'visible' : 'hidden';
   $('scopeTop').innerHTML = hasData && r && r !== 'settings' ? scopeSelect('scTop') : ''; bindScope('scTop');
-  if (r === 'q') { if (!hasData) return renderOnboard(); $('q2').value = a === '*' ? '' : a || ''; return renderResults(a || ''); }
+  if (r === 'q') {
+    if (!hasData) return renderOnboard();
+    // 새 검색어(또는 다른 화면에서 온 검색)는 맨 위부터 — 같은 검색 안에서 거르기만 바꿀 때는 자리 유지
+    const fresh = lastQ !== a; lastQ = a;
+    $('q2').value = a === '*' ? '' : a || ''; renderResults(a || '');
+    if (fresh) window.scrollTo(0, 0);
+    return;
+  }
+  lastQ = null;
   window.scrollTo(0, 0);
   if (r === 'settings') return renderSettings();
   if (!hasData) return renderOnboard();
@@ -825,7 +841,7 @@ function bindQHelp(inp, box) {
   inp.addEventListener('input', draw); draw();
 }
 function bindSearch(inp) {
-  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && inp.value.trim()) { fSrc = fMod = fKind = null; selKey = null; go(link('q', inp.value.trim())); } });
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && inp.value.trim()) { fSrc = fMod = fKind = null; selKey = null; lastQ = null; go(link('q', inp.value.trim())); window.scrollTo(0, 0); } });
 }
 document.addEventListener('keydown', (e) => {
   const tag = document.activeElement.tagName;
@@ -988,7 +1004,7 @@ function staleBadges(s, r) {
   const b = [];
   if (r && r.oldRev) b.push(`<span class="chip stale" title="검색어가 지금 판에는 없고 옛 판에만 있습니다">옛 판(${esc(revName(r.oldRev.no))})에만 있음</span>`);
   if (!s.isLatest) b.push(s.stale === 'old' ? '<span class="chip stale" title="같은 프로그램의 더 새 판이 있습니다">최신 판 아님</span>' : '<span class="chip" title="같은 날짜 · 같은 판의 같은 프로그램 사양서가 다른 폴더에도 있어 그쪽을 대표로 보입니다">같은 판 · 다른 폴더</span>');
-  const sp = spList(s);
+  const sp = spAll(s);
   if (sp.length) b.push(`<span class="chip spc" title="같은 프로그램 · 다른 사양서: ${esc(sp.map((e) => `${e.t.name} (${e.t.source} · ${wName(e.t)} · ${e.t.confirmedAt || '날짜 없음'})`).join(', '))}">같은 프로그램 사양서 +${sp.length}</span>`);
   if (!b.length) return '';
   const L1 = BYKEY[s.latest];
@@ -1160,7 +1176,7 @@ function renderSpec(key, tab) {
   const par = s.parent && BYKEY[s.parent], kids = s.children.map((k) => S[k]);
   // 같은 프로그램의 다른 판 · 사본 / 이름만 같은 다른 모듈 사양서
   const copies = s.copies.map((k) => BYKEY[k]).filter(Boolean);
-  const sp = spList(s), spCut = spCutList(s);
+  const sp = spList(s), spCut = spCutList(s), spA = spAll(s);
   // 옆 「연관 프로그램」 카드는 같은 프로그램만인 것을 빼고 (바로 위 카드에 따로 보임)
   const relsO = rels.filter((e) => e.types.some((t) => t !== '같은 프로그램'));
   $('app').innerHTML = `
@@ -1195,8 +1211,8 @@ function renderSpec(key, tab) {
         ${s.mockups.length ? s.mockups.map((m, k) => `<div class="thumb" style="${k ? 'margin-top:8px;height:110px' : ''}" onclick="openMock('${esc(m)}')"><iframe data-ref="${esc(m)}" tabindex="-1"></iframe><span class="cap">${esc(fileName(m))}</span></div>`).join('') : '<div class="muted small">목업 없음</div>'}</div></div>
       ${copies.length ? `<div class="card"><div class="ch">같은 프로그램의 판 · 사본 <span class="muted">${copies.length + 1}곳</span></div><div class="cb"><ul class="list cp">
         ${[s, ...copies].sort((a, b) => (b.isLatest ? 1 : 0) - (a.isLatest ? 1 : 0) || (b.confirmedAt || '').localeCompare(a.confirmedAt || '')).map((o) => `<li><span class="chip ${o.isLatest ? 'ok' : o.stale === 'old' ? 'stale' : ''}" style="height:20px">${o.isLatest ? '최신' : o.stale === 'old' ? '옛 판' : '사본'}</span>${o === s ? `<b>${esc(wName(o))}</b><span class="muted small">지금 보는 것</span>` : `<a onclick="go('${link('s', o.key)}')">${esc(wName(o))}</a>`}<span class="r">${esc(dateTxt(o))}${o.nid !== s.nid ? `<button class="spx" onclick="spSplit('${esc(o.key)}')" title="같은 프로그램이 아니면 이 폴더의 사양서를 따로 떼어 보입니다 (되돌릴 수 있음)">따로 보기</button>` : ''}</span></li>`).join('')}</ul></div></div>` : ''}
-      <div class="card" id="spcard"><div class="ch">같은 프로그램 · 다른 사양서 <span class="muted">${sp.length}</span><a class="r small" onclick="spPick('${esc(s.key)}')" title="이름이 달라 자동으로 못 찾은 같은 프로그램 사양서를 잇습니다">+ 직접 잇기</a></div><div class="cb">
-        ${sp.length ? `<ul class="list sp">${sp.map((e) => `<li>${modTag(e.t.module)}<a onclick="go('${link('s', e.t.key)}')" title="${esc(e.t.name)}">${esc(e.t.name)}</a><span class="r"><button class="spx" onclick="spUnlink('${esc(s.key)}','${esc(e.t.key)}')" title="같은 프로그램이 아니면 연결을 풉니다 (되돌릴 수 있음)">연결 해제</button></span><div class="spm2">${spHow(e.how)}${spMeta(e.t)}</div></li>`).join('')}</ul>`
+      <div class="card" id="spcard"><div class="ch">같은 프로그램 · 다른 사양서 <span class="muted">${spA.length}</span><a class="r small" onclick="spPick('${esc(s.key)}')" title="이름이 달라 자동으로 못 찾은 같은 프로그램 사양서를 잇습니다">+ 직접 잇기</a></div><div class="cb">
+        ${spA.length ? `<ul class="list sp">${spA.map((e) => `<li>${modTag(e.t.module)}<a onclick="go('${link('s', e.t.key)}')" title="${esc(e.t.name)}">${esc(e.t.name)}</a><span class="r">${e.how === '사본' ? `<button class="spx" onclick="spSplit('${esc(e.t.key)}')" title="같은 프로그램이 아니면 이 폴더의 사양서를 따로 떼어 보입니다 (되돌릴 수 있음)">따로 보기</button>` : `<button class="spx" onclick="spUnlink('${esc(s.key)}','${esc(e.t.key)}')" title="같은 프로그램이 아니면 연결을 풉니다 (되돌릴 수 있음)">연결 해제</button>`}</span><div class="spm2">${spHow(e.how)}${spMeta(e.t)}</div></li>`).join('')}</ul>`
           : '<div class="muted small">이름이 같은 다른 폴더 · 다른 도구의 사양서가 없습니다. 이름이 다른데 같은 프로그램이면 「+ 직접 잇기」.</div>'}
         ${spCut.length ? `<details class="spcut"><summary>떼어 놓은 것 ${spCut.length}</summary><ul class="list">${spCut.map((c, ci) => `<li>${modTag(c.r ? c.r.module : c.mod)}${c.r ? `<a onclick="go('${link('s', c.r.key)}')">${esc(c.r.name)}</a>` : `<span>${esc(c.nm)}</span>`}<span class="r"><button class="spx" onclick="spRelink('${esc(s.key)}',${ci})">다시 잇기</button></span><div class="spm2"><span class="muted small">${esc(c.r ? wName(c.r) : c.ws)}${c.r ? ' · ' + esc(dateTxt(c.r)) : ' · 지금 색인에 없음'}</span></div></li>`).join('')}</ul></details>` : ''}</div></div>
       ${par || kids.length ? `<div class="card"><div class="ch">본 화면 · 팝업</div><div class="cb"><ul class="list">
