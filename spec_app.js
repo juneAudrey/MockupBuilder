@@ -135,6 +135,8 @@ function prepare(index) {
   });
   PROJ = {}; // 개수는 최신 판만 센다 (옛 판 · 사본만 있는 작업공간도 범위로 고를 수 있게 0 으로 둔다)
   S.forEach((s) => { const p = (PROJ[s.project] = PROJ[s.project] || {}); p[s.workspace] = (p[s.workspace] || 0) + (s.isLatest ? 1 : 0); });
+  // 콤보에는 프로젝트만 나온다 — 예전에 고른 작업공간 범위는 그 프로젝트 범위로 넓힌다
+  if (scope && scope.startsWith('w:')) { scope = 'p:' + scope.slice(2).split('/')[0]; ls.set('sf.scope', scope); }
   if (!scopeValid(scope)) scope = '';
   buildRelations();
   rebuild();
@@ -366,19 +368,44 @@ function scopeSelect(id) {
     const ws = PROJ[p]; const n = Object.values(ws).reduce((a, b) => a + b, 0);
     const mf = mergedFrom(p);
     o += `<option value="p:${esc(p)}"${mf.length > 1 ? ` title="묶음 — ${esc(mf.map(pName).join(' + '))}"` : ''}>${esc(pName(p))} (${n})${mf.length > 1 ? ` ⧉ 묶음 ${mf.length}` : ''}</option>`;
-    if (Object.keys(ws).length > 1) Object.keys(ws).sort().forEach((w) => (o += `<option value="w:${esc(p + '/' + w)}">　└ ${esc(wName(p, w))} (${ws[w]})</option>`));
   });
-  if (!DEMO) o += `<option value="__merge">⧉ 프로젝트 묶기…</option><option value="__edit">✎ 이름 바꾸기…</option>`;
-  return `<select class="scope" id="${id}" title="찾을 범위 — 고른 프로젝트 · 작업공간 안에서만 찾습니다">${o}</select>`;
+  const gear = DEMO ? '' : `<button type="button" class="icon scg" title="폴더 관리 — 프로젝트 묶기 · 이름 바꾸기 · 폴더 위치" onmousedown="this._open=!!document.querySelector('#ctxm[data-fm]')" onclick="openFolderMenu(this)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>`;
+  return `<span class="scwrap"><select class="scope" id="${id}" title="찾을 범위 — 고른 프로젝트 안에서만 찾습니다">${o}</select>${gear}</span>`;
 }
 function bindScope(id) {
   const el = $(id); if (!el) return; el.value = scope;
-  el.onchange = () => {
-    if (el.value === '__edit') { el.value = scope; openNames(); return; }
-    if (el.value === '__merge') { el.value = scope; openMerge(); return; }
-    setScope(el.value);
-  };
+  el.onchange = () => setScope(el.value);
 }
+/* 범위 콤보 옆 톱니바퀴 — 폴더 관련 기능을 따로 모은 메뉴 (메뉴 모양 · 닫기는 복사 메뉴와 같다) */
+function openFolderMenu(btn) {
+  if (btn._open) { btn._open = false; return; }      // 열려 있을 때 다시 누르면 닫기만
+  closeCtx();
+  const I = (p) => `<svg viewBox="0 0 24 24">${p}</svg>`;
+  const cur = scope.startsWith('p:') ? scope.slice(2) : '';
+  const mf = cur ? mergedFrom(cur) : [];
+  const items = [
+    ['merge', I('<rect x="3" y="3" width="12" height="12" rx="2"/><rect x="9" y="9" width="12" height="12" rx="2"/>'), '프로젝트 묶기 · 폴더 위치', Object.keys(PMERGE).length ? `묶음 ${new Set(Object.values(PMERGE)).size}` : ''],
+    ['names', I('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'), '이름 바꾸기', ''],
+    ['set', I('<path d="M3 7h6l2 2h10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'), '폴더 연결 · 설정', ''],
+  ];
+  const m = document.createElement('div'); m.id = 'ctxm'; m.className = 'ctxm'; m.dataset.fm = '1'; m.setAttribute('role', 'menu');
+  m.innerHTML = `<div class="ctxh"><code>폴더 관리</code><span>${cur ? `지금 범위 ${esc(pName(cur))}${mf.length > 1 ? ` — ${esc(mf.map(pName).join(' + '))}` : ''}` : '지금 범위 전체 프로젝트'}</span></div>` +
+    items.map(([k, ic, t, note]) => `<button type="button" role="menuitem" data-k="${k}">${ic}<span>${t}</span>${note ? `<em>${note}</em>` : ''}</button>`).join('');
+  document.body.appendChild(m);
+  const b = btn.getBoundingClientRect();
+  m.style.left = '100px'; m.style.top = '0px';
+  const rc = m.getBoundingClientRect(), z = rc.left > 0 ? rc.left / 100 : 1;   // 화면 배율 보정 (복사 메뉴와 같은 방법)
+  const vw = document.documentElement.clientWidth;
+  m.style.left = Math.max(8, Math.min(b.right - rc.width, vw - rc.width - 8)) / z + 'px';
+  m.style.top = (b.bottom + 6) / z + 'px';
+  m.onclick = (e) => {
+    const t = e.target.closest('button[data-k]'); if (!t) return;
+    closeCtx();
+    if (t.dataset.k === 'merge') openMerge(); else if (t.dataset.k === 'names') openNames(); else go('#/settings');
+  };
+  m.querySelector('button')?.focus({ preventScroll: true });
+}
+window.openFolderMenu = openFolderMenu;
 /* 묶은 프로젝트에 든 원래 프로젝트들 */
 const mergedFrom = (p) => [...new Set(S.filter((s) => s.project === p).map((s) => s.projectRaw))].sort();
 
@@ -1550,6 +1577,8 @@ async function hydrate(root) {
  * 새 판을 올릴 때 맨 위에 한 줄 추가한다. 위쪽 버전 표시는 맨 위 항목(PATCH[0].v)으로 바뀐다.
  * 버전 = 날짜(yyyymmdd).번호(3자리) — 날짜가 바뀌면 번호는 001 부터 다시 센다. */
 const PATCH = [
+  { v: '20261130.003', at: '2026-11-30 12:55', sum: '범위 콤보 정리 · 톱니바퀴 폴더 관리',
+    items: ['검색 범위 콤보에는 전체 프로젝트 · 프로젝트(묶음)만 — 작업공간 하위 줄 · 묶기 · 이름 바꾸기 항목은 뺌', '콤보 오른쪽 톱니바퀴 = 폴더 관리 — 프로젝트 묶기 · 폴더 위치 · 이름 바꾸기 · 폴더 연결 · 설정', '예전에 작업공간 범위를 골라 두었으면 그 프로젝트 범위로 넓힘 — 작업공간으로 좁히려면 검색창에 @작업공간이름'] },
   { v: '20261130.002', at: '2026-11-30 11:51', sum: '프로젝트 묶기 · 실제 폴더 위치',
     items: ['폴더가 나뉘어 따로 나오던 프로젝트(예: 동아일렉콤 [구] · 동아일렉콤)를 하나로 묶음 — 범위 콤보 「⧉ 프로젝트 묶기…」 또는 폴더 · 설정', '묶으면 콤보에 한 프로젝트로 나오고 그 안에서 찾음 · 이름이 같은 사양서는 프로젝트가 달라도 같은 프로그램으로 이어짐', '양쪽에 같은 이름 작업공간이 있으면 원래 프로젝트 이름을 붙여 구분', '「풀기」 로 되돌림 — 폴더 · 파일은 그대로 · 이 브라우저에만 저장', '사양서 머리 · 미리보기 · 묶기 창에 실제 폴더 위치 — 누르면 경로 복사 (폴더 · 설정에 PC 경로를 적으면 D:\\… 전체 경로)'] },
   { v: '20261130.001', at: '2026-11-30 11:34', sum: '같은 프로그램 · 다른 사양서 잇기 · 연결 해제',

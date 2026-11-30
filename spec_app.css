@@ -108,6 +108,13 @@ select.scope{height:34px;border:1px solid var(--line);border-radius:9px;backgrou
 /* 프로젝트 콤보는 옆 검색창과 같은 높이 · 모서리 · 그림자 */
 #scopeTop select.scope{height:38px;border-radius:10px;font-size:calc(14px*var(--fz));max-width:260px}
 .bigsearch select.scope{height:58px;border-radius:16px;border-color:var(--line2);padding:0 34px 0 16px;font-size:calc(16px*var(--fz));min-width:220px;max-width:320px;box-shadow:var(--shadow);outline:none}
+.scwrap{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.scwrap select.scope{min-width:0}
+.scwrap .scg{flex:none;width:34px;height:34px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink3)}
+.scwrap .scg:hover{color:var(--brand);border-color:var(--brand)}
+#scopeTop .scg{width:38px;height:38px;border-radius:10px}
+.bigsearch .scg{width:58px;height:58px;border-radius:16px;border-color:var(--line2);box-shadow:var(--shadow)}
+.bigsearch .scwrap{gap:10px}
 .bigsearch select.scope:focus{border-color:var(--brand);box-shadow:0 0 0 5px color-mix(in srgb,var(--brand) 16%,transparent),var(--shadow)}
 
 #banner .bn{display:flex;gap:12px;align-items:center;padding:10px 22px;background:var(--warn-soft);color:var(--warn);border-bottom:1px solid var(--line);font-size:calc(14px*var(--fz))}
@@ -489,7 +496,7 @@ code:not(pre code),.mc:not(.none),.chip.id{cursor:pointer}
 .progress{height:3px;background:linear-gradient(90deg,var(--brand),var(--brand2));position:fixed;top:0;left:0;z-index:40;transition:width .3s}
 
 @media (max-width:1100px){.split{grid-template-columns:1fr}.pv{display:none}.dlay{grid-template-columns:1fr}.stats{grid-template-columns:repeat(3,1fr)}.grid2{grid-template-columns:1fr}.dhero .acts{position:static;margin-top:14px}}
-@media (max-width:720px){main{padding:14px 16px 60px}.top{padding:8px 16px;gap:10px}.wm{display:none}.tsearch kbd,#scopeTop{display:none}.hero{padding:26px 20px}.hero h1{font-size:calc(24px*var(--fz))}.onb h1{font-size:calc(29px*var(--fz))}.steps{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.sqlwrap{grid-template-columns:1fr}.root{grid-template-columns:1fr}.root input{width:100%}.bigsearch{flex-direction:column;align-items:stretch}}
+@media (max-width:720px){main{padding:14px 16px 60px}.top{padding:8px 16px;gap:10px}.wm{display:none}.tsearch kbd,#scopeTop{display:none}.hero{padding:26px 20px}.hero h1{font-size:calc(24px*var(--fz))}.onb h1{font-size:calc(29px*var(--fz))}.steps{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.sqlwrap{grid-template-columns:1fr}.root{grid-template-columns:1fr}.root input{width:100%}.bigsearch{flex-direction:column;align-items:stretch}.bigsearch .scwrap{display:flex}.bigsearch .scwrap select.scope{flex:1;max-width:none}}
 
 /* ---------- 보기 설정 (글자 크기 · 화면 배율) ---------- */
 .dwrap{position:relative}
