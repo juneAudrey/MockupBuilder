@@ -374,7 +374,7 @@ function scopeSelect(id) {
   ps.forEach((p) => {
     const ws = PROJ[p]; const n = Object.values(ws).reduce((a, b) => a + b, 0);
     const mf = mergedFrom(p);
-    o += `<option value="p:${esc(p)}"${mf.length > 1 ? ` title="묶음 — ${esc(mf.map(pName).join(' + '))}"` : ''}>${esc(pName(p))} (${n})${mf.length > 1 ? ` ⧉ 묶음 ${mf.length}` : ''}</option>`;
+    o += `<option value="p:${esc(p)}"${mf.length > 1 ? ` title="묶음 — ${esc(mf.map(pName).join(' + '))}"` : ''}>${esc(pName(p))} (${n})${mf.length > 1 ? ' ⧉' : ''}</option>`;
   });
   const gear = DEMO ? '' : `<button type="button" class="icon scg" title="폴더 관리 — 프로젝트 묶기 · 이름 바꾸기 · 폴더 위치" onmousedown="this._open=!!document.querySelector('#ctxm[data-fm]')" onclick="openFolderMenu(this)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>`;
   return `<span class="scwrap"><select class="scope" id="${id}" title="찾을 범위 — 고른 프로젝트 안에서만 찾습니다">${o}</select>${gear}</span>`;
@@ -1596,6 +1596,8 @@ async function hydrate(root) {
  * 버전을 올리지 않고 css · js 만 고쳐도 ?v= 는 바꾼다(버전.1 · 버전.2 …) — 같은 주소면 옛 파일이 그대로 쓰인다.
  * 버전 = 날짜(yyyymmdd).번호(3자리) — 날짜가 바뀌면 번호는 001 부터 다시 센다. */
 const PATCH = [
+  { v: '20261130.006', at: '2026-11-30 14:08', sum: '묶음 표시 간단히 · 좁은 화면 가로 넘침 고침',
+    items: ['범위 콤보의 묶은 프로젝트는 「묶음 N」 글자 없이 ⧉ 아이콘만 — 마우스를 올리면 묶은 프로젝트 이름', '화면 폭이 좁을 때(1100px 이하) 검색 결과가 화면보다 넓어져 가로 스크롤이 생기던 것 고침 — 긴 쿼리 줄은 자기 칸 안에서 잘림', '휴대폰에서 사양서 상세 화면이 탭 줄 때문에 넓어지던 것 고침 — 탭 줄만 옆으로 밀어 봄'] },
   { v: '20261130.005', at: '2026-11-30 13:54', sum: '범위 콤보 크기 · 모양 정리',
     items: ['범위 콤보 화살표를 크게 — 기본 작은 화살표 대신 꺾쇠 · 앞에 세로 구분선(칸 나눔)', '처음 화면 콤보 폭 넓힘 · 톱니바퀴 아이콘 크게 — 검색창 · 콤보 · 톱니 크기를 맞춤', '위쪽 막대 콤보도 같은 모양 · 밝게 · 어둡게 모두 꺾쇠 색 맞춤'] },
   { v: '20261130.004', at: '2026-11-30 13:41', sum: '검색 후 스크롤 · 같은 프로그램 사본 표시 · 새 파일 바로 받기',
