@@ -7716,6 +7716,9 @@ let tmplTab='reg';
 // Newest first. Add a new entry at the top on each release and bump PATCH_VER;
 // older ones stay available as history tabs.
 const PATCH_NOTES=[
+  {ver:'20261201.001', date:'2026년 12월 1일', items:[
+    {t:'📋 사양서 프롬프트 — 작성 기준을 DB로 관리 · 대화형 작성 (씬모드)', d:'① 관리자 <b>「목업관리 → 📋 사양서 프롬프트」</b> 탭이 추가되었습니다. <b>① 규칙 추출 프롬프트</b>를 복사해 AX사양서도구 새 판 파일과 함께 Claude에 넣으면 사양서 <b>「작성 기준」</b>이 만들어지고, 그 결과를 <b>② 작성 기준 · Thin</b>에 붙여 넣고 저장하면 바로 모든 사용자에게 적용됩니다(목업빌더를 다시 배포하지 않아도 됩니다).<br>② 5.완성의 <b>「프롬프트 복사」</b>는 DB의 최신 작성 기준으로 프롬프트를 만들고, 화면에 <b>「적용 작성 기준」</b>(DB 저장본 / 내장 기본 기준)을 보여 줍니다.<br>③ AI는 사양서를 한 번에 만들지 않고 <b>정할 것(Q)·받을 자료(D)를 먼저 묻고 멈춥니다</b>. 프로그램 소스·테이블·메시지 같은 자료가 필요하면 프로그램명이나 <b>바로 실행할 SELECT 쿼리</b>를 주므로, 실행 결과를 붙여 주면 됩니다. 이어서 초안 → 수정(새 판) → "확정" 순서로 진행합니다.<br>④ 메시지코드는 조회로 확인된 것만 쓰고(없으면 적지 않음), SQL은 사양서에 넣지 않고 늘 별도 .sql 파일로 받습니다. 너비는 명시가 없으면 「자동」입니다.<br>⑤ 출력 옵션에서 <b>구사양서(PPT)·질문 먼저·DB 확인 쿼리·스킬 없을 때 대비·참고 SQL 받기</b>를 없앴습니다(늘 묻고, 참고 SQL은 항상 받습니다).<br>⑥ AX사양서도구의 빌더·DB 접속과 API 키는 쓰지 않습니다. 작성 기준·추출 프롬프트에 API 키·토큰·비밀번호로 보이는 내용이 있으면 저장하지 않습니다.'}
+  ]},
   {ver:'20261028.001', date:'2026년 10월 28일', items:[
     {t:'📋 사양서 프롬프트 관련 수정 (씬모드)', d:'① 프롬프트 맨 앞에 <b>「작성 도구 선택」</b>이 들어갑니다 — Claude Code에서는 사양서도구로, 그 밖(Cowork·claude.ai)에서는 설치된 사양서 스킬로(없으면 직접) 작성하고, 응답 첫 줄에 작성 방식을 알려 줍니다.<br>② 출력 옵션에 <b>「참고 SQL 파일(.sql) 받기」</b>(기본 켬)가 추가되었습니다. SQL은 사양서에 넣지 않고 설계자 확인용 별도 파일로 받습니다.<br>③ 작성 원칙을 정리했습니다 — 사양서 도구 엑셀 서식(9시트), 시트 간 중복 삭제·충돌 확인, 개요 번호 체계(1. → 1-1. → 1) → ·), 규칙 ID 표기 금지, 너비 「-」, 0.변경이력 「최초 작성」, 목업 링크 없음, 메시지 문구가 없으면 「메시지 안내 후」, 「확인 필요 사항」 답변 칸.<br>④ 그리드 컬럼에 <b>데이터 정렬</b>(헤더 정렬과 별개)이 추가되었고, 왼쪽(기본) 정렬은 사양서에 쓰지 않습니다. 이미지 변환도 데이터 정렬을 인식합니다.<br>⑤ 그리드 컬럼 <b>일괄 변경</b>(전체 선택·전체 필수/읽기전용, 여러 컬럼 선택 후 유형·정렬·필수·읽기전용·변경상태·상위헤더·삭제)이 추가되었습니다.<br>⑥ <b>「테이블 정보 조회 쿼리 복사」</b>가 Oracle·MySQL·MSSQL 모두 뷰·PK·FK·UNIQUE·인덱스·참조 FK·Identity·계산 컬럼·뷰 정의까지 조회하도록 바뀌었습니다.<br>⑦ 그리드 <b>엑셀 다운로드</b>는 기본 기능이라 사양서 프롬프트의 그리드 표준 버튼에 표시·기술하지 않습니다.<br>⑧ 그리드 데이터 정렬을 가운데·우측으로 바꾸면 캔버스의 견본 값(123)도 그 정렬로 보입니다(왼쪽은 기본이라 견본을 표시하지 않음).'},
   ]},
@@ -9124,6 +9127,7 @@ window.openSpecBuilder=function(step,itemKey){
   sp={step:Math.min(LAST,Math.max(1,step||1)),item:itemKey||(items.find(i=>itemState(i)!=='done'&&i.kind!=='global')||items[0]).key,tab:'raw',more:false,prof:false};
   document.getElementById('spBg').classList.add('on');
   spRender();
+  spRuleLoad(); // 「작성 기준」(DB) - 5.완성 미리보기·저장 파일에 들어갈 프롬프트용
 };
 window.closeSpecBuilder=function(){ const bg=document.getElementById('spBg'); if(bg) bg.classList.remove('on'); const fd=document.getElementById('spFreeDrw'); if(fd) fd.remove(); sp=null; mbSpecUpdateMark(); };
 window.spGo=function(n,item){ if(!sp) return; sp.step=Math.min(LAST,Math.max(1,n)); if(item) sp.item=item; spRender(); };
@@ -9663,24 +9667,26 @@ function spStep4(){
   // 확인필요 개수는 입력 부분(1절~)에서만 센다 - 작성 원칙 문장 속의 「[확인필요]」 설명은 빼고
   const S=ensure(), o=S.opts, txt=spBuildPrompt(), ib=txt.indexOf('\n## 1. 기본정보'), ie=txt.indexOf('\n## 부록 A'), qn=(txt.slice(ib<0?0:ib,ie<0?txt.length:ie).match(/\[확인필요\]/g)||[]).length;
   // 출력 옵션 체크 개수(접혀 있을 때 머리줄에 표시) - 아래 체크박스 8개와 같은 목록
-  const optCnt=[o.sqlFile,o.trace,o.askFirst,o.summary,o.mockup,o.ppt,o.fallback,o.dbq,S.proc.aiFill].filter(Boolean).length;
+  // (2026-12-01) 참고 SQL 파일은 항상 · 질문 먼저는 늘 대화형 진행 · 구사양서(PPT)·부록 A·DB 확인 쿼리 옵션은 없앴다(예전 저장값은 무시)
+  const optCnt=[o.trace,o.summary,o.mockup,S.proc.aiFill].filter(Boolean).length;
   const T=(k,t,d)=>`<label class="sp-opt"><input type="checkbox" ${o[k]?'checked':''} onchange="spSet('opts.${k}',this.checked,true)"><span><b>${t}</b>${d?`<small>${d}</small>`:''}</span></label>`;
   const code=H(txt).replace(/^(#{1,3} .*|\[사양서 작성 요청\])$/gm,'<span class="h">$1</span>').replace(/\[확인필요\]/g,'<span class="q">[확인필요]</span>').replace(/\b([RP]\d{2})\b/g,'<span class="id">$1</span>');
   return `<div class="sp-fin">
    <div class="sp-fin-l">
     <div id="spChecks">${spChecksHTML()}</div>
-    <div class="sp-fold-h sp-opt-head ${sp.opts?'open':''}" onclick="spToggle('opts')"><span class="sp-oh-ic" aria-hidden="true">⚙</span><span class="sp-oh-t">출력 옵션</span><em class="sp-oh-cnt ${optCnt?'':'zero'}">${optCnt}개 선택</em><b>${[o.sqlFile?'참고 SQL 파일':'',o.trace?'규칙 반영표':'',o.askFirst?'질문 먼저':'',o.summary?'요약 시트':'',o.mockup?'html 목업':'',o.ppt?'엑셀+PPT':'',o.dbq?'DB 확인 쿼리':'',S.proc.aiFill?'AI 보완':'',o.fallback?'스킬 없을 때 대비':'',mbSpecFreeAny(S)?(FREE_PRI.find(x=>x[0]===S.freePri)||FREE_PRI[0])[1].replace(/^\S+\s/,''):''].filter(Boolean).join(' · ')}</b><u>${sp.opts?'접기 ▲':'펼치기 ▼'}</u></div>
-    ${sp.opts?`<div class="sp-opts">${T('sqlFile','참고 SQL 파일(.sql) 받기','설계자 확인용 SQL을 별도 파일로 받아요 · 사양서에는 SQL을 넣지 않아요 (Claude Code에서는 사양서 도구 방식)')}${T('trace','규칙 반영표 받기','규칙이 사양서 어디에 들어갔는지 응답에서 표로 확인 · 사양서에는 규칙 번호를 쓰지 않아요')}${T('askFirst','질문 먼저 받기','확인 필요 사항을 먼저 묻고 답한 뒤 파일 생성')}${T('summary','요약 시트 넣기 (7.요약사양)','엑셀 사양서에 넣어요')}${T('mockup','html 목업도 만들기','')}${T('ppt','구사양서(PPT)도 함께 만들기','엑셀 사양서와 함께 pptx도 만들어요 · Claude Code(사양서 도구)에서는 만들지 않아요')}${T('fallback','스킬 없을 때 작성 기준 넣기','Claude Code가 아니고 사양서 스킬도 없는 AI가 같은 9시트 양식의 xlsx를 만들도록 시트 구성·작성 규칙을 프롬프트 끝(부록 A)에 붙여요'+(o.ppt?' · 구사양서(PPT)는 스킬이 있어야 만들어요':''))}${T('dbq','DB 확인 쿼리 받기','개발 DB에서 직접 돌려볼 확인용 SELECT(길이 비교·값별 건수·메시지 검색 등)를 응답 끝에 받아요 · 사양서에는 넣지 않아요')}<label class="sp-opt"><input type="checkbox" ${S.proc.aiFill?'checked':''} onchange="spSet('proc.aiFill',this.checked,true)"><span><b>AI 보완</b><small>부족한 업무 처리를 모듈 가이드로 제안하고 「확인 필요 사항」에만 올려요</small></span></label>
+    <div class="sp-fold-h sp-opt-head ${sp.opts?'open':''}" onclick="spToggle('opts')"><span class="sp-oh-ic" aria-hidden="true">⚙</span><span class="sp-oh-t">출력 옵션</span><em class="sp-oh-cnt ${optCnt?'':'zero'}">${optCnt}개 선택</em><b>${[o.trace?'규칙 반영표':'',o.summary?'요약 시트':'',o.mockup?'html 목업':'',S.proc.aiFill?'AI 보완':'',mbSpecFreeAny(S)?(FREE_PRI.find(x=>x[0]===S.freePri)||FREE_PRI[0])[1].replace(/^\S+\s/,''):''].filter(Boolean).join(' · ')}</b><u>${sp.opts?'접기 ▲':'펼치기 ▼'}</u></div>
+    ${sp.opts?`<div class="sp-opts"><div class="sp-opt sp-opt-fixed"><span><b>항상 적용</b><small>AI가 정할 것·받을 자료를 먼저 묻고 멈춰요(쿼리를 주면 직접 실행해 결과를 붙여 주세요) · 참고 SQL은 별도 .sql 파일로 받고 사양서에는 SQL을 넣지 않아요</small></span></div>${T('trace','규칙 반영표 받기','규칙이 사양서 어디에 들어갔는지 초안 보고에서 표로 확인 · 사양서에는 규칙 번호를 쓰지 않아요')}${T('summary','요약 시트 넣기 (7.요약사양)','엑셀 사양서에 넣어요')}${T('mockup','html 목업도 만들기','')}<label class="sp-opt"><input type="checkbox" ${S.proc.aiFill?'checked':''} onchange="spSet('proc.aiFill',this.checked,true)"><span><b>AI 보완</b><small>부족한 업무 처리를 모듈 가이드로 제안해 질문 단계에서 고르게 해요 · 고른 것만 사양서에 넣어요</small></span></label>
       ${mbSpecFreeAny(S)?`<div class="sp-opt sp-opt-pri"><span><b>항목 입력과 붙여 넣은 텍스트가 다를 때</b><small>${H((FREE_PRI.find(x=>x[0]===S.freePri)||FREE_PRI[0])[2])}</small></span><span class="sp-free-pri">${FREE_PRI.map(([x,l])=>`<button type="button" class="${S.freePri===x?'on':''}" onclick="spSet('freePri','${x}',true)">${l}</button>`).join('')}</span></div>`:''}
       <textarea class="sp-ta" rows="2" placeholder="(선택) 이 화면에만 적용할 추가 지침" oninput="spSet('policyExtra',this.value)">${H(S.policyExtra)}</textarea></div>`:''}
    </div>
    <div class="sp-fin-r">
+    ${spRuleInfoHTML()}
     <div class="sp-copybar">
-      <button type="button" class="sp-big" onclick="spCopy()" title="Claude가 업무 로직·SQL·단위테스트까지 상세하게 작성하는 사양서 (권장)"><span class="sp-bt"><span class="t">📋 프롬프트 복사</span><small>AI 상세 작성</small></span><i class="sp-rec">권장</i></button>
+      <button type="button" class="sp-big" onclick="spCopy()" title="DB의 최신 작성 기준으로 프롬프트를 만들어 복사해요 · Claude가 질문 → 초안 → 수정 순서로 대화하며 사양서와 참고 SQL을 만들어요 (권장)"><span class="sp-bt"><span class="t">📋 프롬프트 복사</span><small>AI 대화형 작성</small></span><i class="sp-rec">권장</i></button>
       <button type="button" class="sp-big2" onclick="exportHTML()" title="목업 + 입력값 + 프롬프트를 html 한 파일로 저장 (프롬프트와 함께 Claude에 첨부)"><span class="sp-bt"><span class="t">⬇ 목업 파일 저장</span><small>프롬프트와 함께 첨부</small></span></button>
       <button type="button" class="sp-big3" onclick="spSaveTemplate(this)" title="AI 없이, 입력한 내용만 표준 사양서 양식(xlsx)에 바로 옮겨 담아요 · 업무 로직·SQL 등은 입력한 만큼만 채워져요"><span class="sp-bt"><span class="t">📊 사양서 템플릿 저장</span><small>AI 없이 · 기본 양식</small></span></button>
     </div>
-    <div class="sp-how">① 프롬프트 복사 → ② Claude 새 대화에 <b>목업 html 파일 첨부</b> + 붙여 넣기 → ③ 사양서 xlsx 받기 <span class="sp-cnt">${txt.length.toLocaleString()}자${qn?` · <em>확인필요 ${qn}</em>`:''}</span>
+    <div class="sp-how">① 프롬프트 복사 → ② Claude 새 대화에 <b>목업 html 파일 첨부</b> + 붙여 넣기 → ③ AI 질문에 답하고 요청한 쿼리 결과를 붙여 주기 → ④ 초안 확인·수정 → ⑤ "확정" <span class="sp-cnt">${txt.length.toLocaleString()}자${qn?` · <em>확인필요 ${qn}</em>`:''}</span>
       <div class="sp-how2">💡 바로 초안이 필요하면 <b>사양서 템플릿 저장</b> — AI 없이 입력한 내용만 양식에 담아요. 완성도 높은 사양서는 <b>프롬프트 복사</b>로 받으세요.</div></div>
     <div class="sp-ptab"><button type="button" class="${sp.tab==='doc'?'':'on'}" onclick="spTab('raw')">프롬프트</button><button type="button" class="${sp.tab==='doc'?'on':''}" onclick="spTab('doc')">한눈에 보기</button></div>
     ${sp.tab==='doc'?`<div class="sp-doc">${spBuildSummary()}</div>`:`<pre class="sp-code">${code}</pre>`}
@@ -9771,8 +9777,7 @@ function srcLine(owner,fallback){
   return [R_.length?'조회 '+R_.join(' + ')+(R_.length>1?' JOIN'+(j?' ('+j+')':''):''):'', W.length?'저장 '+W.join(', '):''].filter(Boolean).join(' / ');
 }
 function colTbl(L,t){ return t||(L.length===1?L[0].t:(L.length?'(자동)':'')); }
-// 사양서 작성 스킬이 없는 환경(Claude Code가 아닐 때)에서도 사양서 도구 템플릿과 같은 9시트 양식의 xlsx가 나오도록 시트 구성·서식·작성 규칙을 압축해 프롬프트 끝(부록 A)에 붙인다.
-// (스킬 unierp-workflow-spec-writer v3 = 사양서 도구 템플릿 기준. 스킬이나 Claude Code면 AI는 이 부록을 무시한다)
+// (2026-12-01) 예전 「부록 A(스킬 없을 때)」는 내장 기본 작성 기준(SP_RULE_BUILTIN)의 「11. 서식」으로 옮겼다.
 // 엑셀 SQL 맨 앞줄 참고문 주석(문구를 바꾸지 않는다) - mb-topbar-runtime.js MBS_SQL_REF_NOTE 와 같아야 한다
 const SQL_REF_NOTE='해당 SQL 은 참고문이며, 실제 개발에 필요한 부분은 사양서를 기반으로  Code & Sql 을 사용하여 Logic을 개발한다.';
 // SQL 작성 및 주석 지침(2026-10-14)의 두 주석 문구 - 문구를 바꾸지 않는다. mb-topbar-runtime.js MBS_SQL_TECH_NOTE·MBS_SQL_RULE_NOTE 와 같아야 한다
@@ -9793,230 +9798,435 @@ function devGuideHeightText(){
   return out.join(' · ');
 }
 const DEV_GUIDE_TINT='0.7999816888943144';
-function spFallbackSpec(o,hasProc,hasAlign){
-  const L=[], P=s=>L.push(s);
-  const sheets=['0.변경이력','1.개요','2.화면LO','2.1.Selection Layout','2.2.Display Layout','3.기능사양','4.기술사양','5.테이블 레이아웃','6.단위테스트'].concat(o.summary?['7.요약사양']:[]);
-  const S=ensure(), isMod=mbSpecDevType((S.basic||{}).devType)==='mod';
-  P('## 부록 A. 사양서 스킬이 없을 때의 작성 기준 (Claude Code가 아닐 때)');
-  P('사양서 작성 스킬을 쓸 수 있거나 Claude Code(사양서도구)이면 이 부록은 무시한다(위 「작성 원칙」은 스킬로 만들 때도 그대로 따른다). 스킬이 없으면 아래 기준으로 Python(openpyxl)으로 xlsx 파일을 직접 만든다. 표를 채팅에만 출력하고 끝내지 않는다. 이 부록과 위 본문이 다르면 시트 작성에 관해서는 이 부록을 따른다(단, 본문의 1순위 「사양서 내용 간 무모순」과 「반드시 지킨다」 원칙은 본문을 따른다).');
-  P('');
-  P('### A-1. 파일 · 시트 · 빈 값');
-  P('- 파일명: 프로그램ID가 없으면 `_ID미정_{프로그램명}_excel_{작성일 YYYYMMDD}_1.xlsx`, 있으면 `{프로그램ID}_{프로그램명}_excel_{작성일}_1.xlsx`. 시트 안 프로그램ID 칸은 정해지지 않았으면 공란.'+(o.sqlFile?' 참고 SQL 파일은 `{프로그램명}_참고SQL.sql`.':''));
-  P(`- 시트(순서·개수 고정 — 사양서 도구 템플릿 FIAAMUI0011 판과 같다): ${sheets.join(' / ')}`);
-  P('- 모든 시트를 실제 내용으로 채운다. 「별도 파일 참조」 같은 위임·빈 틀 금지.');
-  if(isMod) P('- 개발 방식이 수정(표준 복사)이므로 위 「작성 원칙」의 「변경분만 기술」이 이 부록의 「전부·모두·항목마다」 규칙보다 우선한다(3.기능사양의 두 업무 흐름 절은 본문 「업무 흐름」 원칙대로 전체). 변경 행은 노란 칸(#FFF2CC).');
-  P('- 빈 값 규칙: 1) 값을 모르거나 정해지지 않은 셀·문장 → 값을 지어내지 않고 「확인 필요 Qn」으로 가리키고, 내용은 4.기술사양 맨 끝 「확인 필요 사항」 표에 모은다. 2) 사람이 나중에 채우는 칸(프로그램ID·요청자·개발자 등)은 「-」 또는 공란. 3) 절·표 전체에 내용이 아예 없을 때만 「없음」을 쓴다.');
-  P('- 입력끼리 상충하면 한쪽으로 정하지 않는다. 셀에는 값 대신 「확인 필요 Qn」을 쓰고, 상충 내용은 「확인 필요 사항」에 올린다.');
-  P('- 예외 상황의 「(미입력 - 표준 처리)」는 "UNIERP 표준 메시지·처리를 따른다"로 쓴다. 화면에 해당하지 않는 질문이면 쓰지 않는다.');
-  P('- 표·절·테스트 항목은 "해당하는 것만" 쓴다.');
-  P('- 목업 html의 내장 데이터(spec·specPrompt)는 이 프롬프트와 같은 내용이므로 따로 참고하지 않는다. 화면 구성(라벨·컬럼 순서·필수·읽기전용·정렬)만 목업에서 확인한다.');
-  P('');
-  P('### A-2. 서식 (모든 시트 공통)');
-  P('- 글꼴 맑은 고딕 9~10pt, 눈금선 숨김. 1행 = 제목바(시트 폭 병합 · 배경 #4C84C8 · 흰색 굵게 12pt · 가운데), 머리 영역 = 라벨/값 표(라벨 회색 #D9D9D9 굵게 10pt, 값 왼쪽), 그 아래 본문 틀(바깥 테두리 얇은 실선).');
-  P('- 시트 폭: 0.변경이력 A~D · 1.개요 A~Z · 2.화면LO·2.1 A~BH · 2.2 A~BG(가는 열 · 열 너비 약 2.8) · 3.기능사양 A~AD · 4.기술사양 A~Z · 5.테이블 레이아웃 A~K · 6.단위테스트 A~M. 모든 행을 시트 폭에 맞추고(마지막 칸을 시트 폭 끝까지 병합), 바깥 틀 테두리가 끊기지 않게 한다.');
-  P('- 머리 영역(2.화면LO·2.1·2.2·3·4): 「모듈 | 값 | 서브모듈 | 값」 · 「프로그램ID | 값 | 작성자 | 값」 · 「프로그램명 | 값 | 작성일 | 값」 · 2.화면LO는 「화면설명 | 값」, 3·4는 「프로그램 목적 | (비움)」, 2.1·2.2의 화면설명 값도 비운다(중복 삭제).');
-  P('- 표 머리글: 회색 #D9D9D9 9pt, 얇은 실선. 표 본문: 9pt, 왼쪽(숫자·너비 칸은 오른쪽, 필수 칸은 가운데), 세로 가운데, 줄바꿈, 얇은 실선. 2.1·2.2 절 제목(「1. [조회조건파트] 영역」 등)은 10pt 테두리 없음, 4.기술사양 절 제목(「1. Table정보」 등)은 회색 배경 굵게 10pt.');
-  P('- 행 높이: 줄바꿈 셀마다 접히는 줄 수를 세어(한글·전각 2칸, 그 밖 1칸, 병합된 열 너비 합의 85%를 한 줄로) 「줄 수 × 글자 크기 × 1.45 + 4」pt(최대 409). 글자가 잘리면 안 된다.');
-  P('- 빨간 글자: 「확인 필요 Qn」 문구와 「확인 필요 사항」 표의 No 칸은 빨간 글자(#FF0000, openpyxl CellRichText).');
-  P('');
-  P('### A-3. 시트별 구성');
-  P('- **0.변경이력**: 표 `변경 일자 | 변경 내용 | 담당자 | 요청자` — 한 행만: 작성일 | 최초 작성 | 작성자 | (공란). 아래는 빈 행 틀(테두리)만 27행.');
-  P('- **1.개요**: 라벨/값 표(순서 고정) — 프로젝트 명 · 모듈 / 서브모듈 · 프로그램ID / 프로세스ID · 프로그램명 · 프로그램 개요(개요 번호 체계) · 요청자 / 요청일 · 예상 개발기간 / 완료희망일 · 개발자 / 개발완료일 · 우선순위(A/B/C) / 난이도(H/M/L) · 프로그램 유형 / 재사용 PGM-ID · 수행빈도 → 「기타 특성」 머리 아래 한 줄 = 한 행: 개발 방식 · 기준·참고·이동 대상 프로그램(없으면 「없음」) · 화면 범위(없는 기능 명시) · 메뉴 위치 등.');
-  P('  - 1절 대응: 화면 종류 → 프로그램 유형(등록 / 조회 + 괄호에 실제 동작, 예: "등록 (바코드 스캔 → 검증 → 단건 등록)") · 수정 개발이면 기준 표준 프로그램 → 재사용 PGM-ID(신규·이관이면 "-") · 모듈·서브모듈은 1절 「메뉴 위치」(첫 단계 = 모듈, 나머지 = 서브모듈).');
-  P('- **2.화면LO**: 머리 → 근거 행 표 `항목 | 내용`: 「유사화면(DaaF)」 · 「화면 배치(무스크롤)」(탭·버튼줄·영역 배치) · 「목업」(파일명 — 아래 그림 · 링크 없음) → 목업 그림(목업 html의 화면 영역 `.mockup`만 캡처해 틀 폭에 맞춰 넣고, 그림 높이만큼 빈 행을 확보) → 바닥 틀. 현행 화면 캡처를 받았으면 「■ 현행 화면(…)」 제목 줄과 그림을 목업 앞에 넣는다.'+(isMod?' 화면설명 마지막 줄 "※ 변경되지 않은 부분은 표준 프로그램(기준 표준 프로그램명)을 따른다."':''));
-  P('- **2.1.Selection Layout**: 「1. [조회조건파트] 영역 - 버튼」 표 → 「2. [조회조건파트] 영역」 표. 머리글 `칼럼 | 설명 | 표시타입 | 너비 | 필수 | 자리수 | 관련 정보`. 조회조건이 없으면 「조회조건 없음」 한 행. 너비는 「-」.');
-  P('- **2.2.Display Layout**: 「3. [입력조건파트] 영역 - 버튼」(화면 버튼) 표 → 「4. …」부터 영역마다 표(그리드 = `n. [Grid 그리드명] · 높이 …(테이블: …)`, 그리드 없는 폼 = `n. [입력 영역] (저장 테이블: …)`, 그리드 툴바 = `n. [그리드명] 그리드 툴바 - 버튼`). 머리글 `칼럼 | 영문컬럼ID | 필드ID | 저장 테이블 | 기본값 등 설명 | 표시타입 | 너비 | 필수 | 자리수 | 관련 정보`. 저장 테이블 = 저장하면 테이블ID, 조회만 = 「테이블ID (R)」, 저장 안 함 = 「저장안함」. 너비는 「-」. 칸 속성(Enter 이동·글자 크기·기본값·편집 가능 여부)은 「기본값 등 설명」에.'+(hasAlign?' 서식(정렬)도 이 칸에 대상 이름을 붙여 쓴다(왼쪽이면 쓰지 않음).':''));
-  P('  - 표시타입(한글 기본어 · 괄호 = 세부): 텍스트(여러 줄·표시전용) · 숫자(금액·수량·정수) · 날짜(일시·기간·연월) · 콤보(Filter·General·Autocomplete·Multi) · 라디오 · 체크박스 · 버튼 · 팝업 · 트리 · 그리드 · 파일업로드 · HTML. 필수: 필수 · 선택 · 불가 · 숨김(조건부면 조건을 설명에).');
-  P(`- **3.기능사양**: 머리 → 본문 한 줄 = 한 행(시트 폭 병합, 테두리 없음, 「1.」 줄은 굵게) — 1. 업무 흐름 - 프로세스 및 배경 → 2. 업무 흐름 - 프로그램 → ${hasProc?'3. 업무 규칙 → 4. 예외 처리':'(업무 규칙·예외 처리가 있으면 이어서)'}. 개요 번호 체계(1. → 1-1. → 1) → ·)와 사용자 매뉴얼 문체. 화면 개요 절은 쓰지 않는다.`);
-  P('- **4.기술사양**: 머리 → 절(굵은 제목 + 표/본문): 1. Table정보 `Table 명 | Table ID | CRUD | 비고` → 서비스(Workflow) `serviceUid | 서비스ID | 이름 | 쓰임 | 비고`(확인된 것만) → 콤보·팝업 출처 `ID | 쓰는 칸 | 이름 | serviceUid`(항상) → 기타(기술 메모가 있을 때만) → 확인 필요 사항 `No | 확인 내용 / 현재 사양서 | 결정 주체 | 선택지 · 근거 | 답변`(답변 칸 비움). SQL·바인드 변수·Display 매핑·사용자 종합코드·개발지침은 넣지 않는다.');
-  P('- **5.테이블 레이아웃**: 첫 줄 「* 테이블 디자인시 컨설턴트와 협의 요망」 → 테이블마다 제목 줄 `T01. 테이블ID — 테이블명` → 머리 `No. | Table Name | …` / `Table ID | …` / 컬럼 머리글 `Column ID | Column Name | Type | Length | Key | Null | Default | Remark` → 컬럼 행(번호 1부터) → PK 2행(`PK명 | PK 컬럼`). 대상이 없으면 「신규·변경 테이블 없음 — 기존 AX 테이블만 쓴다」 한 줄.');
-  P('- **6.단위테스트**: 머리(프로젝트명·모듈·작성자 / 프로그램ID·프로그램 명·작성일 / 테스트 개요(비움)) → 표 `순번 | (기호 A·B·C…) | 테스트 절차 | 테스트 데이터 | 테스트 예상결과 | 결과 | 오류내역 | 조치 예정일 | 조치내역`(뒤 4칸 빈칸) → Remark 행 → 화면 캡쳐 / 공통 체크리스트(메시지 1~3 · 컨트롤 4~5 · 커서 6 · 화면세팅 7~11 · 리포트 12~14 · 컨텐츠검토 15~18) 블록. 열 너비 A 8.89 · B 4 · C 10.5 · D 10.5 · E 12 · F 10.8 · G 10.8 · H 7.68 · I~K 5 · L 8.89 · M 8.89, 인쇄 가로 1쪽 맞춤.');
-  if(o.summary) P('- **7.요약사양**(4.기술사양과 같은 틀): 개발자용 압축 — 기본정보 · 화면구성(구분 | 한글명 | 컬럼ID | 테이블 | 표시타입 | 필수/수정 | 비고) · 관련 테이블 · 주요 테이블 레이아웃(신규·변경 시) · serviceUid · 검증 로직 · 특이사항(확인 필요 Qn·상충). 명사형, 반복 필드는 한 행(예: ALT_ITEM_CD1~4). 기능 설명 문장·단위테스트·SQL은 옮기지 않는다.');
-  P('');
-  P('### A-3-1. 시트 간 중복 · 표기');
-  P('- 위 「중복 삭제」·「개요 번호 체계」·「시트별 고정 규칙」을 그대로 적용한다. ①②③·▷·규칙 ID 표기는 쓰지 않는다.');
-  P('');
-  P('### A-4. 마무리 점검');
-  P('- 시트 순서·개수(9개'+(o.summary?' + 7.요약사양':'')+'), 프로그램ID 칸, 빈 값 규칙, 너비 「-」, 0.변경이력 한 행, 목업 링크 없음, 4.기술사양 절 순서, 「확인 필요 Qn」 짝·빨간 글자를 확인한다.');
-  P('- 본문 「작성 후 대조」 항목을 모두 확인하고 「엑셀 열 범위·병합」 점검 코드로 「이상 없음」을 확인한 뒤 파일을 전달한다. 근거·정정·추정 메모는 시트에 넣지 않고 응답 본문에만 쓴다.');
+// ==================================================================================================
+// 사양서 프롬프트 구성 (2026-12-01 개편 — 「작성 기준」 DB 관리 · 대화형(멈추고 질문) 진행)
+// 완성 프롬프트 = 머리 → 【이번 요청】 → 【진행 방식】 → 【자료 요청】 → 【작성 기준】 → 【입력 해석 규칙】 → 입력 데이터(1~6절 · 추가 지침)
+//  - 【작성 기준】: 관리자가 「목업관리 → 📋 사양서 프롬프트」에 붙여 넣어 저장한 DB 본(mb_spec_prompts.kind='rule_thin').
+//                   AX사양서도구가 업데이트되면 관리자가 「규칙 추출 프롬프트」로 다시 만들어 붙여 넣는다(빌드·배포 없음).
+//                   DB에 없거나 조회에 실패하면 아래 SP_RULE_BUILTIN(내장 기본 기준)을 쓴다.
+//  - 【이번 요청】【진행 방식】【자료 요청】【입력 해석 규칙】은 목업빌더 입력 형식·진행 방식에 묶여 있어 코드에 둔다.
+//    이 네 블록은 사양서 내용·형식(시트·칸·표기)을 정하지 않는다 - 그것은 【작성 기준】만 정한다(서로 충돌하지 않게).
+//  - AX사양서도구의 빌더·DB·API 키는 쓰지 않는다. 필요한 자료는 【자료 요청】으로 사람이 받아 준다.
+// ==================================================================================================
+const SP_RULE_KIND_THIN='rule_thin';
+// 비밀값(API 키·토큰·비밀번호)처럼 보이는 문자열 - 「작성 기준」·「규칙 추출 프롬프트」 저장 때 막고, 프롬프트 조립 때도 걸러 낸다
+const SP_SECRET_RES=[
+  /sb_(?:publishable|secret)_[A-Za-z0-9_\-]{10,}/,
+  /eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}/,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+  /\b(?:sk|pk|rk)-[A-Za-z0-9_\-]{20,}/,
+  /\bgh[pousr]_[A-Za-z0-9]{20,}/,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /\b(?:DAAF_[A-Z0-9_]+|AX_ERP_[A-Z0-9_]+|[A-Z0-9_]*(?:API_KEY|APIKEY|SECRET|TOKEN|PASSWORD|PASSWD))\s*=\s*\S+/,
+  /\b(?:api[_\- ]?key|secret[_\- ]?key|access[_\- ]?token|refresh[_\- ]?token|bearer|password|passwd)\s*[:=]\s*['"]?[A-Za-z0-9_\-\.\/+]{12,}/i
+];
+function spFindSecret(t){ t=String(t||''); for(const re of SP_SECRET_RES){ const m=t.match(re); if(m) return m[0].slice(0,24)+(m[0].length>24?'…':''); } return ''; }
+// 붙여 넣은 「작성 기준」 정리: 코드 블록 표시(```)를 걷고, 시작·끝 표지가 있으면 그 사이만 남긴다(보고서가 함께 붙어도 규칙만 남김)
+const SP_RULE_START='【작성 기준', SP_RULE_END='【작성 기준 끝】';
+function spRuleNormalize(raw){
+  let t=String(raw||'').replace(/\r\n?/g,'\n');
+  const s=t.indexOf(SP_RULE_START), e=t.indexOf(SP_RULE_END);
+  if(s>=0&&e>s) t=t.slice(s,e+SP_RULE_END.length);
+  else t=t.replace(/^\s*```[a-zA-Z]*\s*\n/,'').replace(/\n\s*```\s*$/,'');
+  return t.replace(/```/g,"'''").trim();
+}
+// 「작성 기준」 저장 전 점검 - block: 저장 막음(비밀값) · warns: 확인 후 저장
+const SP_RULE_WARN_WORDS=['.py','python','빌더 토큰','토큰 발급','extract --','find --','svc --','cust_db','finalize','채번대장','delta','.env','구사양서','PPT','pptx','중앙값','QAO','Loop','07 허브'];
+function spRuleCheck(t){
+  const r={block:'',warns:[]};
+  const sec=spFindSecret(t); if(sec) r.block='API 키·토큰·비밀번호로 보이는 값이 들어 있습니다: '+sec;
+  if(!t.trim()) return r;
+  if(t.indexOf(SP_RULE_START)!==0) r.warns.push('첫 줄이 「【작성 기준 — …】」 표지가 아닙니다.');
+  if(t.slice(-SP_RULE_END.length)!==SP_RULE_END) r.warns.push('마지막 줄이 「【작성 기준 끝】」이 아닙니다(중간에 잘렸을 수 있습니다).');
+  if(t.length<3000) r.warns.push('내용이 짧습니다('+t.length.toLocaleString()+'자) - 일부만 붙여 넣었는지 확인해 주세요.');
+  const hit=SP_RULE_WARN_WORDS.filter(w=>t.toLowerCase().indexOf(w.toLowerCase())>=0);
+  if(hit.length) r.warns.push('도구·연결·예전 방식 표현이 들어 있습니다: '+hit.join(', ')+' - 규칙 추출 결과의 점검(C-02·C-03)을 다시 확인해 주세요.');
+  return r;
+}
+// ---- DB 조회·저장(mb_spec_prompts) - 조회는 공개 RPC, 저장은 관리자(auth_yn='Y')만 ----
+async function mbSpecPromptGet(kind){
+  const r=await mbRestFetch('/rpc/mb_get_spec_prompt',{method:'POST',body:JSON.stringify({p_kind:kind})});
+  const o=Array.isArray(r)?r[0]:r;
+  return (o&&typeof o==='object')?o:null;
+}
+async function mbSpecPromptSave(kind,content){
+  const s=mbGetSession(); if(!s||!s.id) throw new Error('로그인이 필요합니다.');
+  const r=await mbRestFetch('/rpc/mb_admin_update_spec_prompt',{method:'POST',body:JSON.stringify({p_admin_id:s.id,p_kind:kind,p_content:content})});
+  return Array.isArray(r)?r[0]:r;
+}
+function spFmtAt(v){ if(!v) return ''; const d=new Date(v); if(isNaN(d)) return String(v); const p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
+// ---- 빌더에서 쓰는 「작성 기준」 캐시 ----
+// st: idle(아직 조회 안 함) · loading · db(DB 저장본 사용) · empty(DB에 없음 → 내장) · fail(조회 실패 → 내장) · secret(비밀값 감지 → 내장)
+const spRuleSt={st:'idle',text:'',at:'',by:'',err:'',t:0,p:null};
+function spRuleLoad(force){
+  if(spRuleSt.st==='loading'&&spRuleSt.p) return spRuleSt.p;
+  if(!force&&spRuleSt.t&&Date.now()-spRuleSt.t<60000&&spRuleSt.st!=='fail') return Promise.resolve();
+  spRuleSt.st='loading';
+  spRuleSt.p=(async()=>{
+    try{
+      const r=await mbSpecPromptGet(SP_RULE_KIND_THIN);
+      const t=spRuleNormalize(r&&typeof r.content==='string'?r.content:'');
+      if(!t){ Object.assign(spRuleSt,{st:'empty',text:'',at:'',by:'',err:''}); }
+      else if(spFindSecret(t)){ Object.assign(spRuleSt,{st:'secret',text:'',at:r.updated_at||'',by:r.updated_by||'',err:''}); }
+      else Object.assign(spRuleSt,{st:'db',text:t,at:r.updated_at||'',by:r.updated_by||'',err:''});
+    }catch(e){ Object.assign(spRuleSt,{st:'fail',text:'',err:String(e&&e.message||e)}); }
+    spRuleSt.t=Date.now(); spRuleSt.p=null;
+    try{ spRuleInfoRefresh(); }catch(e){}
+  })();
+  return spRuleSt.p;
+}
+function spRuleInvalidate(){ spRuleSt.t=0; if(spRuleSt.st!=='loading') spRuleSt.st='idle'; }
+function spRuleCurrent(){
+  if(spRuleSt.st==='db'&&spRuleSt.text){
+    const head=(spRuleSt.text.split('\n')[0]||'').replace(/^【|】$/g,'').trim();
+    return {text:spRuleSt.text,src:'db',label:`DB 저장본 「${head}」${spRuleSt.at?' · 저장 '+spFmtAt(spRuleSt.at):''}`};
+  }
+  const why={idle:'DB 확인 전',loading:'DB 확인 중',empty:'DB에 저장된 작성 기준 없음',fail:'DB 조회 실패',secret:'DB 저장본에 비밀값으로 보이는 내용이 있어 쓰지 않음'}[spRuleSt.st]||'';
+  return {text:SP_RULE_BUILTIN,src:'builtin',label:`목업빌더 내장 기본 기준${why?' ('+why+')':''}`};
+}
+// 5.완성 화면의 「적용 작성 기준」 표시만 고친다(입력 중인 칸의 포커스를 잃지 않게 전체 다시 그리기는 입력 중이 아닐 때만)
+function spRuleInfoRefresh(){
+  if(!sp||sp.step!==LAST) return;
+  const a=document.activeElement, typing=a&&(a.tagName==='TEXTAREA'||a.tagName==='INPUT')&&a.closest&&a.closest('#spBg');
+  if(!typing){ spRender(); return; }
+  const el=document.getElementById('spRuleInfo'); if(el) el.outerHTML=spRuleInfoHTML();
+}
+function spRuleInfoHTML(){
+  const c=spRuleCurrent(), ld=spRuleSt.st==='loading';
+  return `<div id="spRuleInfo" class="sp-rule-info ${c.src==='db'?'ok':'warn'}"><span class="sp-ri-ic">${ld?'⏳':c.src==='db'?'✅':'⚠️'}</span><span class="sp-ri-t"><b>적용 작성 기준</b> ${H(c.label)}${spRuleSt.st==='fail'&&spRuleSt.err?` <small>${H(spRuleSt.err)}</small>`:''}</span><button type="button" onclick="spRuleReload()" ${ld?'disabled':''}>다시 불러오기</button></div>`;
+}
+window.spRuleReload=function(){ spRuleLoad(true); try{ spRuleInfoRefresh(); }catch(e){} };
+// 이 블록(사양서 프롬프트 빌더 IIFE) 밖의 「목업관리 → 📋 사양서 프롬프트」 탭과 페이지 시작 미리 불러오기가 쓰는 창구
+window.mbSpecRule={load:spRuleLoad,invalidate:spRuleInvalidate,get:mbSpecPromptGet,save:mbSpecPromptSave,normalize:spRuleNormalize,check:spRuleCheck,findSecret:spFindSecret,fmtAt:spFmtAt,builtin:()=>SP_RULE_BUILTIN,kindThin:SP_RULE_KIND_THIN};
+
+// ---- 【진행 방식】 (코드 고정 · 사양서 내용·형식은 정하지 않는다) ----
+const SP_FLOW_LINES=[
+'【진행 방식】 — 한 번에 만들지 않는다(반드시 지킨다)',
+'① 분석: 이 프롬프트·목업 html·첨부를 모두 읽는다. 이 단계에서는 파일을 만들지 않는다.',
+'② 질문하고 멈춘다: 정할 것(Q)과 받을 자료(D)를 한 번에 모아 두 표로 보여 주고, 내 답을 기다린다.',
+'  - 정할 것: `No | 질문 | 권장안(까닭) | 선택지` — 질문마다 권장안을 붙인다. 6절 「확인 필요 사항(번호 고정)」의 항목은 그 번호(Q1…)를 그대로 쓰고, 새 질문은 그다음 번호부터 붙인다.',
+'  - 받을 자료: 【자료 요청】의 표(D1…).',
+'  - 묻지 않는 것: 이 프롬프트·첨부·받은 자료·【작성 기준】으로 답이 나오는 것, 【작성 기준】이 사람이 나중에 채우도록 비워 두라고 한 칸.',
+'  - 물을 것도 받을 자료도 없으면 그렇다고 한 줄로 알리고 ③으로 간다.',
+'③ 답을 반영한다: "Q1 권장대로", "Q2는 2번", "D1 결과: …" 같은 답과 결과를 반영한다. "나머지는 권장대로"라고 하면 남은 Q는 권장안으로 정한다.',
+'  - "미정으로 둬"라고 한 것과 끝내 받지 못한 자료는 【작성 기준】의 「확인 필요」 방식으로 사양서에 남긴다(번호는 바꾸지 않는다).',
+'  - 답을 보고 새로 생긴 질문·자료가 있으면 초안을 만들기 전에 한 번 더 묻고 멈춘다. 이미 답한 것은 다시 묻지 않는다.',
+'④ 초안 1판을 만들고 멈춘다: 사양서 xlsx와 참고 SQL 파일(.sql)을 만든다. 전달하기 전에 【작성 기준】의 작성 후 점검과 아래 「파일 점검」을 모두 통과시킨다.',
+'  - 응답은 짧게: 판 번호 · 시트 구성 · 반영한 답과 자료 수 · 남은 확인 필요 수 · 점검 결과 · 다음에 확인할 것. 근거·정정·추정 메모는 응답에만 쓰고 시트에 넣지 않는다.',
+'⑤ 수정은 새 판으로: 내 지적을 반영해 파일명 끝 판 번호를 올려(_1 → _2) 다시 만들고 멈춘다. 사양서에는 최종 내용만 쓰고 고친 경위는 쓰지 않는다.',
+'⑥ 확정: 내가 "확정"이라고 해야 끝난다. "좋아요"·"괜찮네요"는 확정이 아니므로 확정할지 한 번 묻는다. 확정하면 최종 파일과 남은 확인 필요 사항을 보고한다.',
+'- 파일 점검(④⑤마다): 만든 xlsx를 다시 열어 아래 코드로 모든 시트를 확인하고 「이상 없음」이 나올 때까지 고친다. 각 시트의 폭은 1행 제목바의 병합 범위이며, 모든 행을 이 폭에 맞춘다(마지막 칸을 시트 폭 끝까지 병합 · 폭 밖의 열에는 아무것도 쓰지 않음). 만든 뒤 openpyxl로 고칠 때 insert_rows·delete_rows·move_range로 행을 끼우거나 지우지 않는다(병합·행 높이·서식이 따라오지 않아 표가 깨진다 - 중간에 행이 필요하면 그 시트를 다시 만든다). 병합할 범위의 둘째 칸부터 값이 있으면 병합하지 않는다.',
+'```python',
+'import openpyxl',
+'wb = openpyxl.load_workbook(PATH)',
+'bad = []',
+'for ws in wb.worksheets:',
+'    top = [m for m in ws.merged_cells.ranges if m.min_row == 1]',
+'    W = top[0].max_col if top else ws.max_column  # 시트 폭 = 1행 제목바 병합 끝 열',
+'    right = {}',
+'    for m in ws.merged_cells.ranges:',
+'        for r in range(m.min_row, m.max_row + 1): right[r] = max(right.get(r, 0), m.max_col)',
+'    for row in ws.iter_rows(min_row=2):',
+"        if not any(c.value not in (None, '') for c in row): continue",
+"        used = [c.column for c in row if c.value not in (None, '') or any(getattr(c.border, k).style for k in ('left', 'right', 'top', 'bottom'))]",
+'        r, last = row[0].row, max(used)',
+"        if last > W: bad.append((ws.title, r, '시트 폭 밖의 열'))",
+"        elif max(last, right.get(r, 0)) < W: bad.append((ws.title, r, '시트 폭까지 병합 안 됨'))",
+"print(bad or '이상 없음')",
+'```'
+];
+// ---- 【자료 요청】 (코드 고정) ----
+const SP_DATAREQ_LINES=[
+'【자료 요청】 — AI는 외부(빌더·DB·런타임·인터넷 자료)에 연결하지 않는다',
+'- 사양서에 필요한데 이 프롬프트·첨부에 없는 자료(기준 프로그램의 화면·워크플로우·프로시저 소스, 테이블·뷰 정의, 메시지·공통코드 값, 기존 데이터 등)는 지어내지 말고 【진행 방식】 ②에서 요청한다. 받은 결과는 근거 자료로 쓴다.',
+'- 표: `No | 필요한 이유(사양서 어디에 쓰는지) | 요청 방법 | 쿼리 또는 요청 내용` — No는 D1부터.',
+'  - 소스·화면: 프로그램ID나 프로그램명을 적고 무엇을 받을지 쓴다(예: 화면 JSON, 워크플로우, 프로시저 소스, 화면 캡처).',
+'  - DB: 【이번 요청】의 대상 DB 문법으로, 바로 실행할 수 있는 SELECT 한 문장을 준다. 대상 DB가 「미지정」이면 ANSI로 쓰고 DB마다 다른 부분(행 수 제한 등)은 주석으로 적는다.',
+'- 쿼리 규칙: SELECT만 쓴다(INSERT·UPDATE·DELETE·MERGE·DDL·프로시저 실행·여러 문장·임시 테이블 금지). 필요한 컬럼만 고르고 행 수를 제한한다(MSSQL `TOP 100` · MySQL `LIMIT 100` · Oracle `FETCH FIRST 100 ROWS ONLY`). 테이블에 TENANT_ID·CO_CD가 있으면 조건에 넣고 값은 `\'<테넌트ID>\'`·`\'<법인코드>\'` 자리표시로 둔다. 개인정보(성명·연락처·주민번호·계좌번호 등)와 비밀번호·토큰 컬럼은 조회하지 않는다.',
+'- 자주 쓰는 요청:',
+"  - 메시지: `SELECT MSG_CD, LANG_CD, MSG_TYPE, MSG_TEXT FROM B_MESSAGE WHERE MSG_CD IN ('900005')` 또는 `WHERE MSG_TEXT LIKE '%필수%'`",
+"  - 공통코드: `SELECT MAJOR_CD, MAJOR_NM FROM B_MAJOR WHERE MAJOR_NM LIKE '%…%'` · `SELECT MAJOR_CD, MINOR_CD, MINOR_NM FROM B_MINOR WHERE MAJOR_CD = '…'`",
+'  - 테이블·뷰 구조: 목업빌더 「테이블 정보 조회 쿼리」(4단계 테이블·코드의 버튼)를 그 테이블명으로 실행해 결과를 붙여 달라고 요청한다.',
+'  - 뷰·프로시저 정의: MSSQL `sp_helptext \'이름\'` · MySQL `SHOW CREATE VIEW 이름` / `SHOW CREATE PROCEDURE 이름` · Oracle `USER_VIEWS`·`USER_SOURCE` 조회.',
+'  - 기존 데이터: 값별 건수·길이 분포처럼 집계 SELECT로 요청한다(행 전체를 받지 않는다).',
+'- 표준 사양서 템플릿: AX사양서도구의 표준 사양서 xlsx(`02_현행자료수집/2.1.엑셀표준프로그램사양서 Template/FIAAMUI0011_…xlsx`)를 첨부받지 않았으면 D로 요청한다. 받으면 그 파일을 복사해 시트·열 너비·병합·머리 영역·색·공통 체크리스트 문구 같은 서식을 그대로 쓰고, 견본 내용은 모두 지운다. 내가 "템플릿 없이 진행"이라고 하면 【작성 기준】의 서식대로 직접 만든다.'
+];
+// ---- 내장 기본 「작성 기준」 ----
+// DB(「목업관리 → 📋 사양서 프롬프트」)에 저장된 작성 기준이 없거나 조회에 실패했을 때만 쓴다.
+// AX사양서도구(컨설턴트판 3.20261113.1) 엑셀 작성기준·헌법·스킬과 2026-12-01 결정(멈추고 질문 · 메시지코드는 조회로 확인된 것만 ·
+// SQL은 별도 파일 · 너비 「자동」 · 구사양서 없음 · 「확인 필요 Qn」)을 합친 기준이다. 형식은 규칙 추출 프롬프트의 결과물과 같다.
+const SP_RULE_BUILTIN=[
+'【작성 기준 — 목업빌더 내장 기본 기준 · AX사양서도구 3.20261113.1 기준 · 2026-12-01】',
+'',
+'0. 적용 범위와 우선순위',
+'- 이 기준은 사양서(엑셀 xlsx)와 참고 SQL 파일의 내용·형식을 정한다. 진행·질문·자료 요청 방법은 【진행 방식】【자료 요청】, 입력 데이터를 읽는 법은 【입력 해석 규칙】을 따른다.',
+'- 입력 데이터(1~6절·추가 지침·첨부·받은 자료)는 사실이고, 이 기준은 그 사실을 쓰는 방법이다. 입력의 「추가 지침」은 이 기준보다 우선하되 「반드시 지킨다」로 표시된 규칙은 그대로 지킨다.',
+'',
+'1. 공통 원칙',
+'- 임의 생성 금지(반드시 지킨다): 입력·첨부·받은 자료에 없는 값(테이블·컬럼·업무 규칙·업무 데이터·코드값·메시지코드·서비스)은 지어내지 않는다. 필요하면 질문(Q)이나 자료 요청(D)으로 받고, 끝내 정해지지 않으면 8절 「확인 필요」로 남긴다.',
+'- 무모순(반드시 지킨다): 같은 대상(화면 항목·테이블·컬럼·규칙·메시지·코드값·처리 순서·확인 필요 번호)은 모든 시트와 참고 SQL 파일에서 같은 내용으로 쓴다. 한 사실은 한 곳에서 정하고 다른 곳에는 같은 값·같은 번호로 옮긴다. 요약할 때도 뜻을 바꾸지 않는다. 어긋난 곳을 고쳤으면 응답 끝 「무모순 조정」 표(위치 | 어긋난 내용 | 맞춘 내용)로 알린다.',
+'- 중복 삭제(반드시 지킨다): 시트 사이·한 시트 안에서 같은 내용은 처음 기술한 곳에만 두고 뒤에서는 지운다. 예외: 모듈·서브모듈·프로그램ID·작성자·프로그램명·작성일.',
+'  - 정본 위치: 목적·주요 기능 = 1.개요 · 화면 영역 구성 = 2.화면LO 화면설명 · 항목 정의(기본값·Enter 이동·글자 크기·편집 가능 여부 등 칸 속성) = 2.1/2.2 해당 행 · 처리 흐름·절차·체크·메시지 = 3.기능사양 · 테이블·서비스·콤보·팝업 출처·확인 필요 사항 = 4.기술사양 · 신규·변경·사이트 테이블 정의 = 5.테이블 레이아웃 · 테스트 = 6.단위테스트.',
+'  - 2.1·2.2 머리의 「화면설명」, 3·4 머리의 「프로그램 목적」, 6 머리의 「테스트 개요」는 비운다(앞 시트에 있다).',
+'- 사양서는 개발자가 읽는다: 최종 결과(무엇을 · 어떻게)만 쓴다. 대화 경위, 고친 순서, 누가·언제 정했는지, 정정 이력, 근거·추정 메모는 시트에 쓰지 않는다(응답 본문에만). 이 프롬프트의 규칙 번호(R01·P01 등)는 사양서 어디에도 쓰지 않는다. 강조 표시(**)는 쓰지 않는다.',
+'- 문체: 3.기능사양은 사용자 매뉴얼 문체(「…합니다」)로, 한 문장에 한 가지 사실만 쓴다. 화면 항목명은 [대괄호]로 쓴다.',
+'- 개요 번호 체계(반드시 지킨다): 여러 줄로 쓰는 칸(1.개요 프로그램 개요·기타 특성, 2.화면LO 화면설명, 2.1/2.2 설명, 3.기능사양 본문, 4.기술사양 비고·확인 필요 사항, 5.테이블 설명)은 `1.` → `1-1.` → `1)` → `·` 순으로 번호를 매기고 단계마다 들여 쓴다. 한 줄 내용에는 번호를 쓰지 않는다. ①②③·▷·긴 서술형 문단은 쓰지 않는다.',
+'    예) 1. 조회조건 — 작지번호 · 검사일',
+'        1-1. 검사일 — 기본값 현재일-30일 ~ 현재일',
+'            1) 비우면 메시지 안내 후 조회하지 않음',
+'                · 기간 체크는 From ≤ To',
+'- 동시 수정 제외(반드시 지킨다): 다른 사용자가 같은 데이터를 먼저 수정한 경우(동시 수정·잠금·수정일시/버전 비교)는 사양서·참고 SQL·응답 표 어디에도 쓰지 않고 질문·확인 필요로도 올리지 않는다.',
+'',
+'2. 산출물',
+'- 파일명: 프로그램ID가 있으면 `{프로그램ID}_{프로그램명}_excel_{작성일 YYYYMMDD}_{판}.xlsx`, 없으면 `_ID미정_{프로그램명}_excel_{작성일}_{판}.xlsx`. 판은 1부터 시작해 수정할 때마다 올린다.',
+'- 프로그램ID는 채번하지 않는다. 입력에 있으면 그대로 쓰고, 없으면 시트의 프로그램ID 칸은 공란으로 둔다.',
+'- 시트(순서·이름 고정): 0.변경이력 / 1.개요 / 2.화면LO / 2.1.Selection Layout / 2.2.Display Layout / 3.기능사양 / 4.기술사양 / 5.테이블 레이아웃 / 6.단위테스트. 【이번 요청】의 요약 시트가 「예」이면 맨 뒤에 7.요약사양을 더한다.',
+'- 모든 시트를 실제 내용으로 채운다. 「별도 파일 참조」 같은 위임이나 빈 틀로 두지 않는다. 이 화면과 관계없는 견본·템플릿 내용이 남지 않게 한다.',
+'- 참고 SQL 파일은 늘 별도 파일 `{프로그램명}_참고SQL.sql`로 만든다(9절). 사양서에는 SQL을 넣지 않는다.',
+'- 【이번 요청】의 html 목업이 「예」이면 사양서와 같은 항목·배치의 화면 html 목업 파일도 만든다(목업빌더 목업의 배치를 따른다).',
+'',
+'3. 시트별 작성 기준',
+'3-0. 0.변경이력: 표 `변경 일자 | 변경 내용 | 담당자 | 요청자` — 한 행만: 작성일(YYYY.MM.DD) | 프로그램 사양서 초안 작성 | 작성자 | 요청자(입력에 요청자가 있을 때만 · 없으면 공란). 판을 올려도 이 한 행만 둔다.',
+'3-1. 1.개요: 라벨/값 표(순서 고정) — 프로젝트 명 · 모듈 / 서브모듈 · 프로그램ID / 프로세스ID · 프로그램명 · 프로그램 개요 · 요청자 / 요청일 · 예상 개발기간 / 완료희망일 · 개발자 / 개발완료일 · 우선순위(A/B/C) / 난이도(H/M/L) · 프로그램 유형 / 재사용 PGM-ID · 수행빈도 · 기타 특성.',
+'  - 모듈·서브모듈: 입력의 메뉴 위치에서 첫 단계 = 모듈, 나머지 = 서브모듈.',
+'  - 프로그램 개요: 이 화면이 무엇을 하는지 3~4문장(300자 안팎). 주요 기능이 여럿이면 개요 번호 체계로.',
+'  - 프로그램 유형: 등록(M) · 배치(B) · 조회(Q) · 출력(O) · 팝업(P) · 대시보드(D) 중 하나. 화면 구성과 맞아야 한다(등록 = 저장 있음 · 조회 = 저장 없음 · 출력 = 인쇄·리포트 · 팝업 = 다른 화면에서 열림).',
+'  - 재사용 PGM-ID: 개발 방식이 「수정」이면 기준 표준 프로그램ID, 아니면 「-」.',
+'  - 수행빈도: Anytime / Daily / Weekly / Monthly / BIWeekly 중 하나. 입력에 없으면 질문(권장: Anytime).',
+'  - 요청자·요청일·예상 개발기간·완료희망일·개발자·개발완료일·우선순위·난이도·프로세스ID: 입력에 있으면 그 값, 없으면 「-」(사람이 나중에 채운다 · 묻지 않는다).',
+'  - 기타 특성(한 줄 = 한 행): 개발 방식 · 기준·참고·이동 대상 프로그램(없으면 「없음」) · 화면 범위(이 화면에 없는 기능도 밝힌다) · 메뉴 위치.',
+'3-2. 2.화면LO: 머리(모듈·서브모듈·프로그램ID·작성자·프로그램명·작성일·화면설명) → 근거 행 표 `항목 | 내용` → 그림.',
+'  - 화면설명: 화면 영역 구성 수준으로 3~4문장(화면 텍스트 정렬·글자 크기 같은 화면 전체 속성 포함). 개발 방식이 「수정」이면 마지막 줄 「※ 변경되지 않은 부분은 표준 프로그램({기준 표준 프로그램})을 따른다.」',
+'  - 근거 행: 「유사화면(DaaF)」 = 입력·첨부에 있는 기준·참고 프로그램ID(없으면 「없음」) · 「화면 배치(무스크롤)」 = 탭·버튼 줄·영역 배치 한 줄 · 「탭 연계」 = 탭이 2장 이상이고 첫 탭에 그리드가 있을 때 첫 탭 행 선택 → 대상 탭 이동·조회 방식 · 「목업」 = 목업 파일명과 「아래 그림」(링크·링크 안내 문구를 넣지 않는다). 영역 배치 요약 표는 쓰지 않는다.',
+'  - 그림: 목업 화면 그림(「변경 후」). 현행 화면 캡처를 받았으면 「■ 현행 화면(…)」 제목 줄과 그 그림을 목업 그림 앞에 넣는다. 그림 높이만큼 빈 행을 확보한다.',
+'3-3. 2.1.Selection Layout: 「1. [조회조건파트] 영역 - 버튼」 표 → 「2. [조회조건파트] 영역」 표. 머리글 `칼럼 | 설명 | 표시타입 | 너비 | 필수 | 자리수 | 관련 정보`. 조회조건이 없으면 「조회조건 없음」 한 행.',
+'  - 설명: 기본값·검색 방식(같음·포함·범위)·콤보/팝업 출처·조건부 필수 조건. 조회조건 영역은 사업장이면 멀티콤보 한 칸으로 쓰고 사업장 From/To로 쓰지 않는다.',
+'3-4. 2.2.Display Layout(가장 핵심): 「3. [입력조건파트] 영역 - 버튼」(화면 버튼) 표 → 「4. …」부터 영역마다 표. 영역 제목: 그리드 = `n. [Grid 그리드명] · 높이 자동 (테이블: …)` · 그리드 없는 폼 = `n. [입력 영역] (저장 테이블: …)` · 탭 = `n. [Tab 탭명] …` · 그리드 툴바 = `n. [그리드명] 그리드 툴바 - 버튼`.',
+'  - 머리글 `칼럼 | 영문컬럼ID | 필드ID | 저장 테이블 | 기본값 등 설명 | 표시타입 | 너비 | 필수 | 자리수 | 관련 정보`. 모든 입력 항목에 영문컬럼ID · 저장 테이블 · 표시타입 · 필수를 빠짐없이 쓴다(필드 ↔ 저장 테이블 ↔ 영문컬럼ID 대응이 드러나야 한다).',
+'  - 영문컬럼ID = DB 컬럼(UPPER_SNAKE) · 필드ID = 화면 필드ID(camelCase, 컬럼ID에서 만든다).',
+'  - 저장 테이블: 저장하면 테이블ID · 조회만 하면 「테이블ID (R)」 · 저장하지 않으면 「저장안함」. 여러 행이 같은 테이블·컬럼이어도 그대로 쓴다.',
+'  - 기본값 등 설명: 기본값, 자동 계산식, 콤보·팝업 출처(6절), 조건부 읽기전용·필수 조건, 숨김 여부, Enter 이동·글자 크기 같은 칸 속성.',
+'  - 그리드 높이는 입력에 높이가 명시됐을 때만 그 값을 쓰고 그 밖에는 「자동」. 목업에 그려진 상자 높이는 옮기지 않는다.',
+'3-4-1. 너비(2.1·2.2 공통 · 반드시 지킨다): 「너비」 칸(그리드 열 포함)은 입력·첨부에 너비가 명시된 경우에만 그 값을 쓰고, 그 밖에는 「자동」으로 쓴다. 목업 캔버스의 칸 폭은 명시로 보지 않는다. 칸을 숨기거나 좁혀 폭을 맞추지 않는다.',
+'3-5. 3.기능사양: 머리 → 본문(한 줄 = 한 행 · 시트 폭 병합 · 테두리 없음 · A열부터 · 「1.」 줄은 굵게). 아래 절 중 해당하는 것만 이 순서로 쓴다. 「화면 개요」 절은 쓰지 않는다(2.화면LO와 중복).',
+'  - 1. 처리 흐름(처음 보는 개발자가 순서대로 읽는 곳): 표 `No. | 사용자가 하는 일 | 화면이 하는 일 | 테이블` — 한 줄 = 사용자가 누르거나 넣는 일 하나(화면 열기 · 조회 · 다른 칸을 채우는 입력 · 그리드 버튼 · 하단 버튼 순). 「화면이 하는 일」은 한 줄에 한 가지(칸에 값을 넣으면 `칸 이름 : 값` · 막음은 메시지와 함께). 「테이블」은 `읽기:` / `INSERT·UPDATE:` / `DELETE:`처럼 하는 일을 앞에. 표 아래 「저장하면」(테이블마다 어떻게 들어가는지 — 예: 새 건이면 INSERT(번호 채번) / 조회한 건이면 UPDATE · 그리드는 행 상태대로 INSERT·UPDATE·DELETE)과 「건드리지 않는 것」(이 화면이 바꾸지 않는 데이터).',
+'  - 2. 업무 흐름 - 프로세스 및 배경: 입력에 업무 프로세스(담당자·업무 단계·처리 순서)가 있을 때. 배경(왜 만드는지)이 입력에 있으면 「배경 — …」 한 줄을 먼저(1.개요 목적 문장을 되풀이하지 않는다). 「2-1. ○○ 업무 프로세스」 아래 누가 → 무엇을 확인·입력 → 조건별 분기 → 결과 상태와 다음 담당자·다음 단계를 「1) 2) 3)」 한 줄에 한 단계씩. 입력에 없는 담당자·승인 단계·상태값은 지어내지 않는다.',
+'  - 3. 처리 방법: 신규 · 조회 · 입력 · 저장 전 체크 · 저장 · 삭제 · 처리 후 · 결과 표시 · 연계 중 해당하는 것만 「3-1.」부터. 신규는 기본값 세팅과 커서 위치, 저장은 부수 효과(채번·전표·연계)를 밝힌다. 체크가 여러 개면 체크 순서를 한 줄로 먼저 적는다. 문자열 분해 규칙은 종류별로 쓰는 값의 범위(그 뒤 값 미사용)와 값이 빠진 경우를 모두 적는다. 처리 후 커서 복귀는 정상·오류 모두 적는다. 함수(계산식·호출 시점)·이벤트(콤보 선택·행 추가 때 기본값)·팝업(호출 동작·제약)이 있으면 이 절에 쓴다. 다른 화면에서 일어나는 처리는 「연계」에 설명으로만.',
+'  - 4. 업무 규칙·제약 → 5. 예외 처리: 입력의 업무 규칙·예외 상황. 예외 처리가 「표준 처리」이면 "UNIERP 표준 메시지·처리를 따른다"로 쓴다.',
+'  - 6. 이번 요청의 변경분: 개발 방식이 「수정」일 때만. 변경 한 건 = 머리 한 줄(「대상 — 요지」, 60자 안팎) + 아래 `- ` 세부 줄(한 줄에 한 가지: 입력 규칙 · 자동 채움 · 막음과 메시지 · 저장 반영).',
+'3-6. 4.기술사양: 머리 → 아래 절을 이 순서로(굵은 회색 절 제목 + 표). SQL·쿼리문·바인드 변수·SQL 파일 언급·Display 컬럼 매핑·사용자 종합코드·처리 로직/메시지 표·개발지침은 넣지 않는다.',
+'  - 1. Table정보 `Table 명 | Table ID | CRUD | 비고` — 사용하는 테이블 전부. 저장 테이블은 필요한 C/U/D 조합, 참조만 하면 R. 2.2의 저장 테이블과 반드시 일치. 비고에 테이블 쓰임과 조회 키(예: 「중복 확인(R) — PRODT_ORD_NO」), 뷰면 「뷰」와 원천 테이블. 한 항목이 여러 테이블에 걸치면 저장·삭제를 테이블별로 나누되 한 트랜잭션으로 처리한다는 점을 비고에.',
+'  - 2. 서비스(Workflow) `serviceUid | 서비스ID | 이름 | 쓰임 | 비고` — 입력·받은 자료로 확인된 것이 있을 때만.',
+'  - 3. 콤보·팝업 출처 `ID | 쓰는 칸 | 이름 | serviceUid` — 항상 넣는다(없으면 「없음」 한 행).',
+'  - 4. 표준 서비스 확장: 개발 방식이 「수정」이고 칸 추가·변경으로 조회·저장이 달라질 때만(6절).',
+'  - 5. 기타: 기술 메모가 있을 때만(예: 「문자열 분해·숫자 변환은 화면 로직에서 처리하고 조회·저장에는 분해한 값을 넘긴다」).',
+'  - 마지막. 확인 필요 사항: 8절.',
+'3-7. 5.테이블 레이아웃: 첫 줄 「* 테이블 디자인시 컨설턴트와 협의 요망」 → 테이블마다 제목 줄 `T01. 테이블ID — 테이블명` → 머리 `No. | Table Name | …` / `Table ID | …` → 컬럼 머리글 `Column ID | Column Name | Type | Length | Key | Null | Default | Remark` → 컬럼 행(번호 1부터) → PK·FK·Index 행(`PK명 | PK 컬럼`).',
+'  - 대상: 신규 테이블 · 컬럼을 추가하는 테이블(추가 컬럼 · ALTER 표시) · 표준이 아닌 사이트 테이블(이름이 _KO410처럼 사이트 접미어로 끝나는 테이블 · 입력 구분이 「기존」이어도). 입력의 테이블 정의 원문을 그대로(행 수·순서·타입·길이·NULL·PK). 컬럼 한글명이 없으면 받은 SQL 주석에서 찾고, 그래도 없으면 확인 필요. 대상이 없으면 「신규·변경 테이블 없음 — 기존 AX 테이블만 쓴다」 한 줄.',
+'  - 새 컬럼의 타입·길이가 입력·받은 자료에 없으면 지어내지 않고 확인 필요(결정 주체: 개발 · 선택지: 개발 단계에서 Data Studio 엘리먼트·도메인 확인). 문자 컬럼 타입은 대상 DB 기준. TENANT_ID·CO_CD는 varchar(50).',
+'3-8. 6.단위테스트: 머리(프로젝트명·모듈·작성자 / 프로그램ID·프로그램 명·작성일 / 테스트 개요 비움) → 표 `순번 | (하위 기호 A·B·C…) | 테스트 절차 | 테스트 데이터 | 테스트 예상결과 | 결과 | 오류내역 | 조치 예정일 | 조치내역`(뒤 4칸 빈칸) → Remark 행 → 화면 캡쳐 / 공통 체크리스트 블록(10절).',
+'3-9. 7.요약사양(요약 시트가 「예」일 때 · 4.기술사양과 같은 틀): 개발자용 압축 — 기본정보 · 화면구성 `구분 | 한글명 | 컬럼ID | 테이블 | 표시타입 | 필수/수정 | 비고` · 관련 테이블 · 주요 테이블 레이아웃(신규·변경 시) · serviceUid · 검증 로직 · 특이사항(확인 필요 Qn). 명사형으로, 반복 필드는 한 행(예: ALT_ITEM_CD1~4). 기능 설명 문장·단위테스트·SQL은 옮기지 않는다.',
+'',
+'4. 통제 어휘(칸에는 이 말만 쓴다)',
+'- 표시타입(한글 기본어 · 괄호 = 서식·세부, 한 칸에 둘이면 ` · `로 잇는다):',
+'  - 텍스트: 텍스트 · 텍스트(여러 줄) · 텍스트(표시전용)',
+'  - 숫자: 숫자 · 숫자(금액) · 숫자(수량) · 숫자(단가) · 숫자(Rate) · 숫자(정수, 우, 합계)',
+'  - 날짜: 날짜 · 날짜(일시) · 날짜(기간) · 날짜(연월)',
+'  - 콤보 · 필터콤보: 콤보(Filter) · 필터콤보(버튼) · 콤보(General) · 콤보(Autocomplete) · 콤보(Multi) — 구분이 없으면 콤보(Filter). 데이터 출처 필수(6절).',
+'  - 라디오(옵션값 명시) · 체크박스 · 버튼 · 버튼(그리드셀) · 팝업 · 트리 · 그리드 · 파일업로드 · HTML(카드) · HTML(요약바)',
+'  - 어휘 밖이면 새 말을 만들지 않는다: 가까운 기본어로 옮기고 세부는 괄호에(예: 정수(우, 합계) → 숫자(정수, 우, 합계) · 일자 → 날짜 · 입력 → 텍스트 · selectAuto → 콤보(Autocomplete)). 요청 원문이 영문이면 원문 표기는 설명에 남긴다. 탭·영역은 표시타입이 아니다(영역 제목으로). 그래도 맞는 말이 없으면 확인 필요. 같은 뜻의 다른 표기는 한 사양서 안에서 하나로 통일한다.',
+'- 필수: 필수 · 선택 · 불가(입력 불가·표시 전용) · 숨김(화면 비표시 · 저장/조회용) · 조건부(「불가 / 필수」·「선택 or 필수」 — 조건을 설명에).',
+'- CRUD: C · R · U · D 조합. 우선순위: A · B · C. 난이도: H · M · L. 수행빈도: Anytime · Daily · Weekly · Monthly · BIWeekly. 프로그램 유형: 등록(M) · 배치(B) · 조회(Q) · 출력(O) · 팝업(P) · 대시보드(D).',
+'',
+'5. 명명 규칙',
+'- 화면 필드ID·그리드 컬럼 ID: camelCase(예: asstChgNo). DB 테이블·컬럼: UPPER_SNAKE(예: A_ASSET_CHG_HDR).',
+'- 신규 테이블 업무 접두: FI_ 재무회계 · B 기준정보 · CO_BU_ 예산 · CO_PA_ 경영손익 · CO_PC_ 원가 · I_ 재고 · M_ 구매 · P_ 생산 · PMS_ 프로젝트 · Q_ 품질 · S_ 영업 · Z_ 시스템. 신규 테이블 이름이 입력에 없으면 지어내지 않고 질문한다.',
+'- 테넌트 컬럼: TENANT_ID·CO_CD(varchar(50)). 시스템 컬럼(입력자·입력일시·수정자·수정일시)은 화면 항목으로 쓰지 않는다.',
+'',
+'6. 업무 설계 규칙',
+'- 표준 서비스는 고치라고 쓰지 않는다 — 확장으로(반드시 지킨다 · 개발 방식이 「수정」이고 칸 추가·변경으로 조회·저장이 달라질 때): 「<표준 서비스>의 SELECT·INSERT·UPDATE에 칸 추가」 같은 문장과 「표준 서비스를 고칠지 복사할지」를 개발에 넘기는 확인 필요는 쓰지 않는다. 후보를 이 순서로 따져 4.기술사양 「표준 서비스 확장」에 `표준 서비스 <ID>는 그대로 · 권장안 · 다른 후보 · 근거 · 후속 키`를 쓴다.',
+'  - (다) 표준 반영 문의 = 기본 권장: 다른 고객에게도 쓸모 있을 일반 칸·로직이면 표준(제품) 담당에 「표준 로직에 추가」를 문의하는 안 — 문의할 내용 한 줄(무엇을 · 어느 표준 서비스·화면에 · 왜 일반적인가). 결과가 나오기 전 설계는 (가) 또는 (나)로 두고 「문의 결과에 따라 바뀔 수 있음」을 표시. 문의 대상·창구 이름은 지어내지 않는다.',
+'  - (가) 표준이 이미 받는 경로: 표준 서비스가 필드 통째 엔티티 저장·EXT 확장 칸·확장 파라미터로 새 칸을 받으면 그 경로와 근거(어느 노드·칸).',
+'  - (나) 후속 서비스: 표준이 새 칸을 받지 못하면 표준 저장이 끝난 뒤 돌려준 키(문서번호·순번)로 추가 칸을 UPDATE(신규 행도 같은 키로) · 조회는 표준 조회 결과에 후속 조회로 붙인다 · 이름·ID는 「신규 서비스 — 개발 단계에서 정함(무엇을 조회·저장)」.',
+'  - 고객 고유 업무 규칙이면 (가)/(나)를 권장하고 (다)는 빼도 된다(근거 한 줄). 판단 근거(표준 서비스가 받는 입력·쓰는 칸·저장 뒤 돌려주는 키)는 첨부나 받은 소스로 확인한다 — 없으면 자료 요청(D)으로 그 서비스 소스를 받고, 끝내 못 받으면 (가)를 고르지 않고 확인 필요. 무엇으로 갈지는 권장안을 붙여 질문(Q)한다.',
+'- 서비스(워크플로우) ID·이름·serviceUid·필드ID·메시지코드는 개발이 정하는 값이라 컨설턴트에게 묻지 않는다. 기존 것이 입력·받은 자료에 있으면 쓰고, 없으면 「신규 서비스 — 개발 단계에서 정함(무엇을 조회)」으로 쓴다.',
+'- 콤보·팝업 출처: 콤보는 설명에 `ID:<서비스>` 또는 「신규 서비스 — 개발 단계에서 정함(…)」. 표준 콤보: 거래처 `ID:COMMON_B_BIZ_PARTNER(serviceUid 3131)`(구매처는 `MMPOMUI0006_COMBO_BP_CD`) · 품목 `ID:COMMBAMUI0055_SELECT_ITEM_COMBO`(공장별이면 `itemByPlant_Combo`). 기준 화면이 그 칸을 진짜 팝업으로 쓰고 있으면 팝업 그대로.',
+'- 콤보(Autocomplete)는 거래처·품목 칸에만 쓴다. 코드·유형·표준코드 칸은 콤보(Filter).',
+'- 돋보기는 두 가지다(그림만 보고 정하지 않는다): 콤보 검색창(표시타입 콤보(Autocomplete) · 설명 「돋보기 = 콤보 검색창(…)」 — 같은 콤보 서비스로 띄우는 검색창이므로 팝업·팝업 조회 서비스로 바꾸지 않는다) / 진짜 팝업(표시타입 팝업 · 입력칸 옆 버튼이 팝업 화면을 연다). 받은 소스로 가른다 — 소스가 없으면 질문한다.',
+'- 공통 팝업(COMMBAQUICMPOP)을 쓰면 데이터 갈래를 함께 적는다: 팝업 정의 서비스 번호(commonPopupWfId) 또는 PopupPassData(SQL 조각은 참고 SQL 파일에). 콤보 서비스를 적지 않는다.',
+'- 은행·계좌 칸은 표준 한 쌍(CMS·BC·인사 화면 제외): 은행 콤보(General) `ID:B_BANK(serviceUid 1840)` 열림 · 계좌 콤보(Filter) `ID:FITRMUI0001_BANK_ACCT_COMBO(serviceUid 2500)` 은행으로 거름 · 계좌를 고르면 은행 채움.',
+'- 율·비율 칸은 소수 자릿수를 적는다(원본 자릿수 · 없으면 질문).',
+'- 입력 제한(자기 자신·상위 항목 금지, 같은 값 중복 금지 등)이 입력에 없으면 지어내지 않고 질문한다.',
+'- 개발 방식별:',
+'  - 신규: 전체를 쓴다. 변경 표시·노란 칸 없음.',
+'  - 수정(표준 프로그램 복사 · 반드시 지킨다): 모든 시트에 표준 대비 추가·수정·삭제된 내용만 쓴다. 손대지 않은 표준 정보(테이블·컬럼·화면 항목·버튼·메시지·처리 로직)는 쓰지 않는다. 예외(각 기준대로 쓴다): 0.변경이력·1.개요 기본정보, 3.기능사양 「처리 흐름」(이 화면 전체 흐름 · 바뀐 줄에 변경 표시), 4.기술사양 확인 필요 사항, 6.단위테스트 공통 체크리스트. 바뀐 행은 설명·비고 칸 맨 앞에 ★추가 / ★변경 / ★삭제를 붙이고 행 바탕을 노란색(#FFF2CC)으로. 그리드 툴바 버튼 설명은 「-」. 변경 내용이 없는 절·표는 행을 나열하지 않고 「변경 없음 (표준을 따른다)」 한 줄. 5.테이블 레이아웃은 신규 테이블·추가 컬럼·사이트 테이블만. 1.개요에 「표준 프로그램 자체는 수정하지 않는다」 같은 문구는 쓰지 않는다.',
+'  - 이관: 이관 대상 레거시 프로그램과 같은 기능의 신규 프로그램으로 쓴다. 레거시 기능(조회조건·처리 로직·체크·메시지)이 빠짐없이 대응되게 한다. 레거시 화면명·테이블은 입력에 대응 관계가 있을 때만 쓴다.',
+'- 기준·참고·이동 대상 프로그램은 1.개요 기타 특성에 반드시 적는다(없으면 「없음」). 참고 프로그램에서 가져올 정보(콤보 서비스·공통코드·저장 방식 등)는 「참고」로 미루지 않고 실제 값·방식으로 옮긴다 — 모르면 자료 요청(D).',
+'',
+'7. 메시지·코드',
+'- 메시지코드(반드시 지킨다): 메시지코드는 B_MESSAGE 조회로 확인된 것만 쓴다. 필요하면 자료 요청(D)으로 조회 쿼리를 주고 결과를 받는다. 확인된 코드는 코드와 문구를 함께 쓴다(예: `900005 "필수 입력필드를 입력하세요."`). 결과가 없거나 쓰지 않기로 하면 메시지코드를 적지 않는다. 메시지코드를 잠정 채번하거나 지어내지 않는다.',
+'- 문구: 입력·받은 자료에 문구가 있으면 3.기능사양에 큰따옴표로 그대로 쓴다(두 줄 메시지는 "1줄" / "2줄"). 문구가 없으면 문구를 만들지 않고 「메시지 안내 후 …」로 쓴다(예: 「메시지 안내 후 저장하지 않음」) — 이것은 확인 필요로 올리지 않는다.',
+'- 공통 메시지 예(조회로 확인되면 재사용): 900004 저장 하시겠습니까? · 900075 저장되었습니다. · 900003 삭제 하시겠습니까? · 900005 필수 입력필드를 입력하세요.',
+'- 표준코드(공통코드 MAJOR/MINOR)도 같은 원칙: 입력·받은 자료로 확인된 값만 쓰고 지어내지 않는다. 코드값 컬럼은 공통코드와 코드명 표시를 설명에 쓴다.',
+'',
+'8. 확인 필요 사항(반드시 지킨다)',
+'- 표기: 사양서에는 「확인 필요 Qn」만 쓴다. 값이 없으면 값 대신 「확인 필요 Q1」, 현재 값(입력 6절의 「현재 사양서」 값, 첨부·받은 자료로 확인된 값)이 있으면 「값 (확인 필요 Q1)」. 참고 SQL 파일은 `NULL AS 별칭 -- 확인 필요 Q1` 또는 그 줄 오른쪽 주석 `-- 확인 필요 Q1`. 대괄호 `[확인필요…]` 표기·미확정 장부·「별도 문의」 같은 표시는 쓰지 않는다.',
+'- 자리: 4.기술사양 맨 마지막 절 「확인 필요 사항」 표 `No | 확인 내용 / 현재 사양서 | 결정 주체 | 선택지 · 근거 | 답변`. No는 Q 번호(입력 6절의 번호를 그대로 · 새 항목은 그다음 번호). 「확인 내용 / 현재 사양서」 칸은 「1. 확인 내용 — …」 / 「2. 현재 사양서 — …」 두 줄. 선택지는 「1. 2.」 번호로. 「답변」 칸은 비워 둔다(컨설턴트가 적는다).',
+'- 넣는 것: 질문 단계에서 「미정」으로 남긴 것, 끝내 받지 못한 자료로 정할 수 없는 것만. 질문 단계에서 답을 받은 것은 넣지 않는다. 확인할 것이 없으면 표 대신 「없음」 한 줄.',
+'- 한 Q는 모든 위치(시트·참고 SQL)에서 같은 방식으로 쓴다. 표의 모든 Q는 본문 어딘가에서 「확인 필요 Qn」으로 가리키고, 본문의 모든 Q는 표에 있다.',
+'- 서식: 모든 시트에서 「확인 필요 Qn」 문구만 빨간 글자(#FF0000)로 하고 나머지 글자는 그대로 둔다(openpyxl `CellRichText` + `TextBlock(InlineFont(color=\'FF0000\'), …)`). 표의 No 칸(Q1…)도 빨간 글자.',
+'- 질문 단계에서 꼭 점검할 것: 테넌트 컬럼(TENANT_ID·CO_CD) 없는 테이블 · 키(PK)·중복 기준 미정 · NOT NULL인데 화면 필수가 아닌 컬럼 · 화면에 연결되지 않은 컬럼(키·테넌트·시스템 컬럼과 「기존」 표준 테이블 컬럼 제외) · 같은 의미 컬럼의 길이·타입 차이 · 번호만 다른 컬럼끼리의 길이·타입 차이 · 화면 항목명과 컬럼 설명이 다른 컬럼(다른 용도 재사용) · 정렬순서(ORDER BY) 미정 · 입력 제한 미정 · 입력·목업·첨부 간 상충 · 처리 후 입력값을 남기면 다음 입력이 이어 붙는지 · 문자열 앞뒤 공백을 저장·비교에도 적용하는지.',
+'',
+'9. 참고 SQL 파일(반드시 지킨다)',
+'- 사양서(모든 시트)에는 SQL·쿼리문·바인드 변수·SQL 파일 언급을 넣지 않는다. 개발자는 사양서(테이블 정보·레이아웃·기능)로 SQL을 직접 작성하는 것이 기본이고, 참고 SQL 파일의 전달 여부는 설계자가 정한다.',
+'- 파일 머리 주석: 프로그램명 · 「참고 SQL (설계자 확인용)」 · 근거 자료 · 바인드 변수 목록. 절 제목에 「참고」(예: 1. 조회 참고 SQL · 2. 저장 참고 SQL · 3. 콤보 참고 SQL). SQL 문은 `;`로 끝낸다.',
+'- 모든 SQL 문 바로 위 줄에 문구 그대로: `-- 해당 SQL 은 참고문이며, 실제 개발에 필요한 부분은 사양서를 기반으로  Code & Sql 을 사용하여 Logic을 개발한다.`',
+'- SQL 규칙: ANSI 표준 한 벌(ANSI JOIN · COALESCE·NULLIF 등). 모든 WHERE의 첫 조건은 TENANT_ID, 둘째는 CO_CD(바인드 :tenantId, :coCd · 그 컬럼이 없는 테이블은 확인 필요). 테이블 뒤 `${nolock}`(뷰 제외). 바인드 변수는 컬럼ID의 camelCase(:itemCd). 정렬순서(ORDER BY)가 입력에 없으면 정하지 않고 확인 필요.',
+"- 조회조건: 필수가 아닌 조회조건은 값이 비면(NULL 또는 '') 그 조건을 적용하지 않게 쓴다(SQL에만 · 사양서에 「입력하지 않은 조건은 전체 조회」 같은 문장을 쓰지 않는다). 같음 `AND (COALESCE(:itemCd, '') = '' OR a.item_cd = :itemCd)` · 포함 `AND (COALESCE(:itemNm, '') = '' OR a.item_nm LIKE CONCAT('%', :itemNm, '%'))` · 기간 `AND a.update_dt BETWEEN COALESCE(NULLIF(:updateDtFrom, ''), '1900-01-01') AND COALESCE(NULLIF(:updateDtTo, ''), '2999-12-31')`(datetime이면 To 날짜의 하루 끝까지) · 필수 `AND a.plant_cd = :plantCd`.",
+'- 주석: 1) 사양서·근거 자료에 명시된 테이블·컬럼·조건은 주석 없이 구현 2) 요건은 알지만 구현 방식이 사양서에 없는 부분(JOIN·서브쿼리·조회 방식)은 기술적으로 판단해 구현하고 그 줄 오른쪽에 `-- 해당 부분은 사양서의 업무 프로세스 및 테이블 레이아웃을 근거로 기술적 판단하에 구현` 3) 내부 개발 규칙(ANSI·TENANT_ID/CO_CD·${nolock}·camelCase)으로 정해지는 줄은 `-- 사양서 미기술: 내부 개발 규칙에 따라 적용`(한 SQL 문에서 처음 적용한 줄에만) 4) 근거가 없으면 업무 규칙·데이터 관계를 만들지 않고 `NULL AS 별칭 -- 확인 필요 Qn` 5) 받은 기존 SQL의 별칭·컬럼 순서·형식은 최대한 유지 6) SQL 안의 주석은 참고문 주석·위 두 문구·「확인 필요 Qn」·수정 개발의 `-- (추가)`/`-- (수정)`만 쓰고, 한 줄에 둘 이상이면 `--` 하나 뒤에 「 · 」로 잇는다.',
+'- 개발 방식이 「수정」이면 새로 만들거나 바뀐 SQL 문만 쓴다. 바뀐 SQL 문은 문장 전체를 쓰고 바뀐 줄 끝에 `-- (추가)` / `-- (수정)`. 손대지 않은 표준 SQL은 쓰지 않는다.',
+'',
+'10. 단위테스트',
+'- 사양서(1.개요~5.테이블 레이아웃)에 쓴 규칙마다 정상 1건, 그 규칙에 막기·검증·예외 처리가 있으면 각각 예외 테스트 1건 이상. 사양서에 없는 기능·규칙·버튼·항목·메시지·데이터·처리는 테스트로 만들지 않는다(반드시 지킨다). 확인 필요 표의 미정 내용은 테스트 근거로 쓰지 않는다. 현재 값으로 쓴 내용(「(확인 필요 Qn)」)은 다른 시트와 같은 내용으로 테스트하고 그 케이스에도 「(확인 필요 Qn)」.',
+'- 등록 화면은 화면이 지원하는 조작(신규·조회·저장·수정·삭제·행 추가/삭제)을, 조회 화면은 조건이 실제로 걸리는지를, 사양서에 쓴 필수 항목은 비우고 눌러 막히는지를, 사양서에 쓴 기간 조건은 역전 입력을 케이스로 둔다(사양서에 그 내용이 있을 때만).',
+'- 테스트 데이터에는 실제 값(바코드·코드값 등)을 쓰지 않고 「작지번호 입력, 고객번호 미입력」처럼 무엇을 입력/미입력하는지만 쓴다. 조건(소문자·세 번째 값 붙음 등)은 테스트 절차에 쓴다.',
+'- 예상결과에는 메시지 문구·코드를 쓰지 않고 「메시지」로 쓴다(예: 「메시지 안내 후 조회 중단」). 「표준 처리」 상황(조회 0건 등)은 「UNIERP 표준 메시지·처리를 따른다」.',
+'- 성능·권한·대량 데이터·보안·트랜잭션 롤백 같은 일반 점검 케이스는 사양서에 그 내용이 있을 때만. 공통 체크리스트는 템플릿 문구 그대로 둔다(메시지 1~3 · 컨트롤 4~5 · 커서 6 · 화면세팅 7~11 · 리포트 12~14 · 컨텐츠검토 15~18).',
+'- 작성 후 케이스마다 근거가 되는 사양서 위치(시트·절)가 있는지 대조하고 근거 없는 케이스는 지운다.',
+'',
+'11. 서식(엑셀 · 표준 템플릿 FIAAMUI0011 판)',
+'- 표준 템플릿 xlsx를 받았으면 그 서식을 그대로 쓴다(【자료 요청】). 받지 못했으면 아래대로 만든다.',
+'- 공통: 글꼴 맑은 고딕 9~10pt, 눈금선 숨김. 1행 = 제목바(시트 폭 병합 · 배경 #4C84C8 · 흰색 굵게 12pt · 가운데). 머리 영역 = 라벨/값 표(라벨 회색 #D9D9D9 굵게 10pt · 값 왼쪽). 그 아래 본문 틀(바깥 테두리 얇은 실선).',
+'- 시트 폭: 0.변경이력 A~D · 1.개요 A~Z · 2.화면LO·2.1 A~BH · 2.2 A~BG(가는 열 · 열 너비 약 2.8) · 3.기능사양 A~AD · 4.기술사양 A~Z · 5.테이블 레이아웃 A~K · 6.단위테스트 A~M · 7.요약사양 = 4.기술사양과 같다. 모든 행을 시트 폭에 맞추고(마지막 칸을 시트 폭 끝까지 병합) 바깥 틀 테두리가 끊기지 않게 한다.',
+'- 머리 영역(2.화면LO·2.1·2.2·3·4): 「모듈 | 값 | 서브모듈 | 값」 · 「프로그램ID | 값 | 작성자 | 값」 · 「프로그램명 | 값 | 작성일 | 값」 · 2.화면LO는 「화면설명 | 값」 · 3·4는 「프로그램 목적 | (비움)」 · 2.1·2.2의 화면설명 값은 비움.',
+'- 표 머리글: 회색 #D9D9D9 9pt · 얇은 실선. 표 본문: 9pt · 왼쪽(숫자·너비 칸 오른쪽 · 필수 칸 가운데) · 세로 가운데 · 줄바꿈 · 얇은 실선. 2.1·2.2 절 제목은 10pt 테두리 없음. 4.기술사양 절 제목은 회색 배경 굵게 10pt.',
+'- 행 높이: 줄바꿈 셀마다 접히는 줄 수를 세어(한글·전각 2칸 · 그 밖 1칸 · 병합된 열 너비 합의 85%를 한 줄로) 「줄 수 × 글자 크기 × 1.45 + 4」pt(최대 409). 글자가 잘리면 안 된다.',
+'- 6.단위테스트 열 너비: A 8.89 · B 4 · C 10.5 · D 10.5 · E 12 · F 10.8 · G 10.8 · H 7.68 · I~K 5 · L 8.89 · M 8.89. 인쇄는 가로 1쪽 맞춤. 하위 기호 열(B)은 그대로 둔다.',
+'- 변경 행(개발 방식 「수정」) 바탕 #FFF2CC. 「확인 필요 Qn」 빨간 글자(8절).',
+'',
+'12. 자주 받는 자료(【자료 요청】으로)',
+'- 메시지 코드·문구(B_MESSAGE) · 공통코드(B_MAJOR·B_MINOR) · 테이블·뷰 구조(목업빌더 「테이블 정보 조회 쿼리」 결과) · 뷰·프로시저 정의 · 기존 데이터 집계(값별 건수·길이) · 기준 표준 프로그램·참고 프로그램의 화면·워크플로우 소스(프로그램ID·명으로) · 표준 서비스가 받는 입력·저장 뒤 돌려주는 키(6절 확장 판정용) · 표준 사양서 템플릿 xlsx.',
+'',
+'13. 작성 후 자체 점검(초안·새 판마다 모두 확인하고 고친 뒤 전달 · 결과는 응답 끝 「시트 간 대조 결과」 표: 점검 항목 | 결과 | 고친 내용)',
+'1) 시트 순서·이름·개수(9개 · 요약 시트 「예」면 + 7.요약사양) · 파일명 · 프로그램ID 칸',
+'2) 1.개요 필수 메타(모듈·프로그램명·개요·유형·수행빈도) 채움 · 통제값이 4절 어휘',
+'3) 같은 화면 항목의 테이블·컬럼·필수·자리수·기본값이 2.1/2.2 · 3.기능사양 · 4.기술사양 · 5.테이블 레이아웃 · 6.단위테스트 · 참고 SQL에서 같은지',
+'4) 2.2 모든 입력 항목에 영문컬럼ID·저장 테이블·표시타입·필수 · 콤보·팝업 출처 · 4.기술사양 Table정보 CRUD ↔ 2.2 저장 테이블 일치(Table정보 0행이면 안 된다 — 정말 테이블이 없으면 「없음 — 사유」)',
+'5) 3.기능사양 처리 흐름 · 처리 방법(신규·조회·저장·삭제 중 해당) 기술 · 메시지가 3.기능사양과 6.단위테스트에서 같은지(단위테스트는 「메시지」로)',
+'6) 신규·추가 컬럼·사이트 테이블이 있으면 5.테이블 레이아웃에 정의(입력 원문과 행 수·순서·컬럼ID-이름 짝 같음)',
+'7) 6.단위테스트 케이스 1건 이상 · 공통 체크리스트 · 근거 없는 케이스 없음',
+'8) 「확인 필요 Qn」이 표와 본문에서 짝이 맞고 표시 방식이 같은지 · 빨간 글자',
+'9) 중복 서술 없음 · 개요 번호 체계 · 규칙 번호 미표기 · 너비 「자동」(명시된 것 제외) · 변경이력 한 행 · 목업 링크 없음 · 사양서 안 SQL 없음 · 메시지코드는 조회로 확인된 것만',
+'10) 표시타입·필수가 4절 어휘이고 한 사양서 안에서 표기가 통일됐는지',
+'11) 첨부·받은 자료의 내용이 해당 시트·테이블 레이아웃·참고 SQL에 빠짐없이 반영됐는지 · 이 화면과 관계없는 견본 내용이 남지 않았는지',
+'12) 참고 SQL의 테이블·컬럼·조건·확인 필요 번호가 사양서와 같은지 · 주석이 9절대로인지',
+'13) 【진행 방식】의 「파일 점검」 결과 「이상 없음」',
+'【작성 기준 끝】'
+].join('\n');
+const NOID='(스키마 조회)';
+// ---- 【입력 해석 규칙】 (코드 · 목업빌더 입력 형식에 묶인 것만 · 사양서 내용·형식은 【작성 기준】이 정한다) ----
+function spInputRules(ctx){
+  const {S,b,o,dv,fAny,pr,prRules,QS,rules,alAny}=ctx, L=[], P=s=>L.push(s);
+  P('【입력 해석 규칙】 — 아래 1~6절·추가 지침을 읽는 법');
+  P('- 아래 1~6절과 추가 지침은 컨설턴트가 목업빌더에 입력한 내용이다. 2.화면LO·2.1·2.2의 항목 순서는 2절 표의 번호(#) 순서를 따른다.');
+  P('- 목업 html: 화면 구성(영역 배치·라벨·컬럼 순서·필수·읽기전용·정렬)의 근거다. 2.화면LO 그림은 목업 html의 화면 영역(`.mockup` 요소)을 캡처해 넣는다(캡처할 수 없으면 ④ 보고에 그 사실을 쓰고 파일명만 적는다). 목업 html 안의 내장 데이터(spec·specPrompt)는 이 프롬프트와 같은 내용이므로 따로 참고하지 않는다. 목업 캔버스에 그려진 칸 폭·상자 높이는 너비·높이 지정이 아니다.');
+  P(`- 「${Q}」: 컨설턴트가 아직 정하지 않은 값이다. 지어내지 말고 ② 질문(Q)으로 묻는다(서술 원문·첨부·받은 자료에 값이 있으면 그 값을 쓴다). 이 표시는 입력 표시일 뿐 사양서에 그대로 옮기지 않는다.`);
+  P(`- 「(테이블 정보 참고)」「(서술 원문 참고)」: 그 항목의 값은 4절 테이블 정보 또는 컨설턴트 서술 원문에서 찾는다는 뜻이다.`);
+  // 근거 자료
+  P('- 근거 자료: 1) 이 프롬프트의 문장(항목 입력·서술 원문·테이블 정보·추가 지침) 2) 목업 html 3) 함께 첨부한 파일·이미지(요청서·화면 캡처·테이블 정의서·엑셀 등) 4) 함께 준 SQL 5) 소스(프로그램·프로시저·뷰·DDL) 6) 【자료 요청】으로 받은 결과. 받지 않은 자료를 받은 것처럼 쓰거나 내용을 짐작하지 않는다.');
+  P('  - 첨부·받은 자료는 모두 읽고, 확인되는 내용(화면 항목의 테이블·컬럼, 조회조건, 업무 규칙·체크 로직, 처리 순서·담당자, 메시지, 코드값, 테이블·컬럼 정의)을 해당 시트·참고 SQL에 빠짐없이 반영한다. 현행 화면 캡처는 2.화면LO의 현행 화면 그림으로 쓴다.');
+  P('  - 첨부 자료와 이 프롬프트의 문장(목업 포함)이 다르면 프롬프트를 따르고, 다른 점은 응답의 「첨부 자료 차이」 표(구분 | 프롬프트·목업 | 첨부 자료(자료명) | 적용)로 알린다. 단, 같은 테이블·컬럼의 정의(타입·길이·키·NULL)나 같은 업무 규칙이 서로 다르면 한쪽으로 정하지 않고 ② 질문으로 묻는다.');
+  P('  - 6절에 번호가 정해진 항목이 첨부·받은 자료로 확인되면 ② 질문의 권장안에 그 값과 자료명을 적어 확인받는다(번호는 바꾸지 않는다).');
+  if(dv==='mod') P('  - 기준 표준 프로그램의 소스·SQL을 받았으면 표준 대비 추가·수정·삭제를 가르는 근거로 쓴다. 받지 않았고 변경 여부를 가를 수 없으면 【자료 요청】으로 그 프로그램의 화면·워크플로우 소스를 요청한다.');
+  else if(dv==='mig') P('  - 이관 대상 레거시 프로그램의 소스·SQL을 받았으면 레거시 기능(조회조건·처리 로직·체크·메시지)을 빠짐없이 대응시키는 근거로 쓴다.');
+  // 화면 종류 · 개발 방식
+  P(`- 1절 「화면 종류」는 【작성 기준】의 프로그램 유형으로 옮긴다: 등록 → 등록(M) · 조회 → 조회(Q) · 리포트(출력) → 출력(O). 「UI 유형」「BL 유형」이 있으면 유형 판단의 근거로 쓴다.`);
+  P(`- 1절 「개발 방식」: 신규 = 새로 개발 · 수정 = 기준 표준 프로그램을 복사해 수정 개발하는 신규 화면 · 이관 = 다른 시스템의 기존 프로그램과 같은 기능의 신규 프로그램. 개발 방식별 작성법은 【작성 기준】을 따른다.`);
+  if(dv==='mod'){
+    P('- 개발 방식이 「수정」일 때: 2절 「화면 항목」은 목업 전체(표준 항목 포함)다. 무엇이 바뀌었는지는 이 프롬프트의 규칙·메모·서술 원문·테이블 구분(신규 테이블·컬럼 추가·추가(확장) 테이블)과 기준 표준 프로그램(첨부·받은 소스 · 설치돼 있으면 모듈 업무 가이드 스킬 unierp-ax-{모듈}-guide)을 비교해 판단하고, 판단할 수 없는 항목은 ② 질문으로 묻는다.');
+    if(rules.some(r=>r.chg)) P('  - 3절 규칙 이름 앞의 (추가)/(수정)/(삭제)는 표준 대비 변경 표시다. 그 항목의 2.1/2.2 행·3.기능사양·6.단위테스트에 반드시 반영하되, 사양서의 변경 표시 방식은 【작성 기준】을 따른다.');
+    const so=rules.filter(r=>r.stdOnly).map(r=>r.id);
+    P('  - 3절 규칙 중 표준 항목만 다루거나 표준과 같은 내용인 규칙(또는 그 부분)은 사양서·단위테스트에 쓰지 않는다.'+(so.length?' 특히 '+so.join(', ')+'는 하는 일이 「표준과 동일」이고 따로 적은 처리·막기가 없으므로 쓰지 않는다.':'')+' 하는 일이 「표준과 동일」인 버튼에 처리·막기가 따로 적혀 있으면 그 내용만 쓴다.');
+  } else if(dv==='mig') P('- 개발 방식이 「이관」일 때: 레거시 화면명·레거시 테이블은 이 프롬프트에 대응 관계가 적힌 경우에만 쓴다.');
+  // 2절 표
+  P('- 2절 표의 칸: 「필수」 Y = 필수 입력 · 「읽기전용」 Y = 입력 불가 · 그리드 「편집」 Y = 편집 가능(빈칸 = 편집 불가) · 조회조건 「검색 방식」 = 같음/포함(앞뒤 % Like)/범위(From~To)/선택값 · 「컬럼ID」「테이블」 = 데이터 출처(테이블이 「-」이면 정하지 않음). 「데이터 출처」 줄의 「조회 A + B JOIN (조건)」「저장 C」는 그 영역이 읽고 쓰는 테이블이다.');
+  P('  - 그리드 메모의 「코드값 컬럼 · 공통코드 … · 코드명으로 표시」는 DB에는 코드를 저장하고 화면에는 코드명을 보여 주는 콤보 컬럼이라는 뜻이다. 코드에 없는 값의 표시는 6절 번호의 질문이다.');
+  P('  - 「그리드 표준 버튼」(행추가·행복사·행삭제·취소)은 표준 기능이다. 그리드 엑셀 다운로드는 기본 기능이라 사양서에 버튼으로 쓰지 않는다.');
+  P('  - 「버튼」 표의 「규칙」 칸은 3절 규칙 번호다. 「동작」은 컨설턴트가 고른 버튼 동작 종류다.');
+  P('  - 한 화면 항목의 데이터가 여러 테이블에 걸칠 수 있다. 조회는 데이터 출처 테이블을 함께 읽고, 저장·삭제는 컬럼이 속한 테이블별로 나누되 한 트랜잭션으로 처리한다.');
+  P(`- 컬럼ID가 "${NOID}"이거나 테이블이 "(자동)"이면 정해지지 않은 것이다. 4절 테이블 정보 → 첨부 SQL·소스·테이블 정의 → (설치돼 있으면) unierp-ax-db-schema 스킬 순으로 찾는다. 스킬로 찾은 값은 후보이므로 ② 질문의 권장안으로 확인받거나 【자료 요청】으로 목업빌더 「테이블 정보 조회 쿼리」 결과를 받는다. 찾은 값은 응답의 「스키마 조회로 채운 항목」 표로 알린다.`);
+  if(alAny){
+    P('- 2절 표의 「라벨 서식」「서식」 열과 「기타 화면 텍스트 서식」은 화면 글자의 가로 정렬이며, 값에 적힌 대상에만 적용된다. 대상: 헤더 = 그리드 컬럼 헤더 셀의 글자 · 데이터 = 그리드 컬럼 데이터 셀의 값 · 라벨 = 항목 라벨 글자 · 입력값 = 입력칸 안의 값 · 체크박스·라디오 글자 = 선택 박스 옆 글자 · 버튼 글자 = 버튼 위 글자 · 제목 글자 = 해당 제목. 값이 비어 있으면 기본 정렬(왼쪽)이며 사양서에 쓰지 않는다.');
+    P('  - 그리드 헤더 정렬과 데이터 정렬, 라벨 정렬과 입력값 정렬은 서로 다른 속성이다. 한쪽 값을 다른 쪽으로 옮기거나 추정하지 않는다.');
+    P('  - 사양서에는 대상 이름을 붙인 문구 그대로 쓴다(예: "헤더 가운데 정렬", "데이터 오른쪽 정렬", "라벨 오른쪽 정렬") — 위치는 2.1/2.2 해당 행의 설명 칸'+(o.summary?'·7.요약사양 해당 행':'')+'. 대상 없이 "가운데 정렬"처럼 쓰지 않는다. 「정렬」(화면 글자)과 「정렬순서(Sort)」(조회 결과 행 순서)는 구분해 쓴다. 「기타 화면 텍스트 서식」은 2.2 필드 표의 행으로 만들지 않고 화면설명 또는 해당 영역 설명에 쓴다.');
+  }
+  // 3절 규칙
+  P('- 3절 규칙(R01…)과 1-2절 업무 규칙(P01…)의 번호는 이 프롬프트 안에서 규칙을 구분하는 번호일 뿐이다. 사양서에는 쓰지 않는다.');
+  P('  - 「막기: 조건 → 메시지 \'문구\', 처리 중단」 = 문구가 정해진 막기 · 「메시지 문구 없음 → 메시지 안내 후 처리 중단」 = 문구가 없는 막기(문구를 만들지 않는다) · 「메시지 문구 확인 필요 Qn」 = 6절 번호의 질문 · 「표준 메시지」 = UNIERP 표준 메시지·처리를 따른다.');
+  P('  - 규칙은 3.기능사양(처리 방법·업무 규칙·예외)과 6.단위테스트의 근거다. 단위테스트는 규칙 기준이며, 업무 흐름 문장만으로 테스트 케이스를 만들지 않는다.');
+  // 1-2절 업무 프로세스
+  { const pq=QS.find(q=>q.src==='proc');
+    P('- 1-2절 업무 프로세스(앞·다음 단계, 업무 프로세스 및 배경 설명, 사용자·권한, 업무 규칙, 예외 상황)는 3.기능사양의 업무 흐름·업무 규칙·예외 처리와 단위테스트의 근거다. 예외 상황의 「(미입력 - 표준 처리)」는 "UNIERP 표준 메시지·처리를 따른다"는 뜻이다(화면에 해당하지 않는 상황이면 쓰지 않는다). 입력에 없는 담당자·승인 단계·상태값은 지어내지 않는다.');
+    if(pq) P(`  - 업무 프로세스 설명이 없다(6절 ${pq.id}). 첨부 자료에 이 업무의 담당자·업무 단계·처리 순서가 있으면 그것을 권장안으로, 없으면 ${pr.aiFill?'모듈 업무 가이드 스킬(unierp-ax-{모듈}-guide)의 표준 업무 흐름을 권장안으로':'「업무 흐름 - 프로세스 및 배경 절을 쓰지 않음」을 권장안으로'} ② 질문에서 ${pq.id}로 묻는다.`); }
+  if(pr.aiFill){ const md=(b.module||'').trim();
+    P(`- AI 보완(【이번 요청】 「예」): 입력에 없지만 업무상 필요한 처리(업무 흐름·규칙·예외·권한·기본값 등)는 해당 모듈의 업무 가이드 스킬(unierp-ax-{모듈}-guide${md?', 모듈: '+md:''} · 설치돼 있을 때)을 참고해 ② 질문에 「AI 제안: …」으로 권장안과 함께 올린다(결정 주체: 컨설턴트 · 선택지: 1. 적용 2. 미적용). 내가 적용한 제안만 사양서에 반영하고, 고르지 않은 제안은 사양서·단위테스트·참고 SQL에 쓰지 않는다.`); }
+  // 4절 테이블
+  P('- 4절 표의 「구분」: 기존 = 이미 있는 AX 테이블 · 신규 테이블 · 컬럼 추가 = 기존 테이블에 컬럼을 더함 · 추가(확장) 테이블 = 부모 테이블과 같은 키로 1:1 연결되는 테이블 · 뷰 생성·수정. 「사용처」는 그 테이블을 쓰는 화면 영역, 「화면 외」는 화면 항목과 연결되지 않은 테이블이다.');
+  if(S.tables.some(t=>t.kind==='확장'&&(t.id||'').trim())) P('  - 추가(확장) 테이블: 조회는 부모 테이블 기준으로 함께 읽고, 저장은 행 상태별로(신규 행 → 부모 등록 후 같은 키로 등록 / 수정 행 → 수정, 행이 없으면 등록 / 삭제 행 → 부모 삭제와 함께 삭제) 한 트랜잭션으로 처리한다는 점을 3.기능사양에 쓴다.');
+  if((S.newCols||'').trim()){
+    P('- 4절 「테이블 정보」는 컨설턴트가 붙여 넣은 테이블·컬럼 정의 원문이다. 형식이 일정하지 않아도 테이블ID·테이블명·컬럼ID·한글명·타입·길이·PK·NULL을 인식해 쓴다. 화면 항목의 컬럼ID·소속 테이블(한글명으로 대응)은 다른 자료보다 이 정보를 먼저 쓰고, 대응을 확정할 수 없으면 ② 질문으로 묻는다.');
+    P('  - 머리글이 SCHEMA_NAME·TABLE_NAME·OBJECT_TYPE … VIEW_DEFINITION이면 목업빌더 「테이블 정보 조회 쿼리」 결과이며 한 행이 한 컬럼이다. OBJECT_TYPE(TABLE/VIEW)으로 테이블·뷰를 가르고, IS_PRIMARY_KEY·IS_FOREIGN_KEY·IS_UNIQUE_KEY·INDEX_INFO·FK_INFO·REFERENCED_BY로 키·인덱스·참조 관계를, IS_IDENTITY·IDENTITY_SEED·IDENTITY_INCREMENT·IS_COMPUTED·COMPUTED_DEFINITION으로 자동 채번·계산 컬럼을 읽는다. 뷰는 VIEW_DEFINITION에서 원천 테이블을 확인한다(뷰는 테이블 레이아웃 대상이 아니다). 한 셀의 여러 줄 값이 여러 줄로 나뉘어 붙어 있어도 같은 행의 값으로 읽는다.');
+    P('  - 테이블 정보에서 같은 의미 컬럼끼리·번호만 다른 컬럼끼리의 길이·타입 차이, 화면 항목명과 설명이 다른 컬럼(다른 용도 재사용), 화면에 연결되지 않은 컬럼(키·TENANT_ID·CO_CD·시스템 컬럼과 구분 「기존」 표준 테이블 컬럼 제외)을 찾아 ② 질문에 올린다.');
+  }
+  // 5·6절
+  P('- 5절 공통코드: 코드값 컬럼과 콤보가 쓰는 공통코드(MAJOR_CD)와 컨설턴트가 붙인 코드값 원문이다. 원문에 없는 코드값은 【자료 요청】으로 받는다.');
+  if(QS.length) P(`- 6절 「확인 필요 사항(번호 고정)」: 목업빌더가 입력에서 찾은 미결정 항목이다. ② 질문에서 그 번호(${QS.length>1?QS[0].id+'…'+QS[QS.length-1].id:QS[0].id})를 그대로 써서 묻는다. 「현재 사양서」 칸에 값이 있으면 그 값이 지금 사양서에 쓸 현재 값이다(「-」이면 값 없음 — 선택지 중 하나를 정한 것처럼 쓰지 않는다). 답을 받은 항목은 사양서 「확인 필요 사항」 표에서 빼되 남은 항목의 번호는 바꾸지 않는다.`);
+  // 연관 프로그램
+  if((b.refList||[]).some(r=>(r.pgm||'').trim())) P('- 1절 「연관 프로그램」의 참고 프로그램에서 가져올 정보(콤보 서비스·공통코드·저장 방식 등)는 「참고」로 미루지 않고 실제 값으로 옮긴다. 이 프롬프트·첨부로 알 수 없으면 【자료 요청】으로 그 프로그램의 소스를 받는다.');
+  // 서술 원문
+  if(fAny){
+    P(`- 각 절 끝의 「컨설턴트 서술 원문」은 컨설턴트가 서술형으로 정리한 사양이다. 항목 입력과 같은 무게의 사실로 읽고 내용(화면 항목·조회조건·컬럼 속성·버튼·팝업·업무 규칙·테이블·쿼리·코드 등)을 해당 시트·절에 빠짐없이 반영한다. 서술 원문에 값이 있으면 항목이 「${Q}」여도 묻지 않고 그 값을 쓴다. 서술 원문에 SQL이 있으면 사양서가 아니라 참고 SQL 파일의 근거로 쓴다.`);
+    P('  - 서술 원문의 「[규칙]」「표준 정책」「지침」처럼 작성 방식을 정한 내용은 「추가 지침」과 같은 무게로 따른다(【작성 기준】의 「반드시 지킨다」 규칙은 그대로 지킨다).');
+    P({text:'  - 항목 입력과 서술 원문이 다르면 서술 원문을 따르고, 다른 점은 응답의 「항목·서술 차이」 표(구분 | 항목 입력 | 서술 원문 | 적용)로 알린다.',
+       item:'  - 항목 입력과 서술 원문이 다르면 항목 입력을 따르고, 다른 점은 응답의 「항목·서술 차이」 표(구분 | 항목 입력 | 서술 원문 | 적용)로 알린다.',
+       ask:'  - 항목 입력과 서술 원문이 다르면 ② 질문에서 다른 점(구분 | 항목 입력 | 서술 원문)을 묻고 내가 고른 쪽을 쓴다.'}[S.freePri]||'  - 항목 입력과 서술 원문이 다르면 서술 원문을 따르고, 다른 점은 응답의 「항목·서술 차이」 표(구분 | 항목 입력 | 서술 원문 | 적용)로 알린다.');
+  }
+  if((S.policyExtra||'').trim()) P('- 맨 아래 「추가 지침」은 컨설턴트가 이 화면에 정한 지침이다. 【작성 기준】보다 우선하되 「반드시 지킨다」로 표시된 규칙은 그대로 지킨다. 추가 지침의 내용은 질문으로 다시 묻지 않는다.');
+  if(o.trace) P(`- 규칙 반영표(【이번 요청】 「예」): ④ 초안 보고 끝에 규칙 반영표(규칙 번호 | 반영된 시트·절 | 단위테스트 번호)를 붙인다(사양서에는 규칙 번호를 쓰지 않는다).${prRules.length?' R… 규칙과 P… 업무 규칙 모두.':''}`);
   return L;
 }
-const NOID='(스키마 조회)';
 function spBuildPrompt(){
   const S=ensure(), b=S.basic, o=S.opts, items=spItems(), rules=spDerivedRules(), alAny=spAlignAny();
   const L=[], P=s=>L.push(s);
-  P('[사양서 작성 요청]');
-  // 작성 도구 선택 - Claude Code(사양서도구가 있는 작업 폴더)면 도구 절차만, 아니면 사양서 스킬(없으면 직접 작성) (2026-10-28)
-  P('[작성 도구 선택 — 가장 먼저 판단]');
-  P('- 지금 Claude Code에서 실행 중이면 → 작업 폴더의 사양서도구 절차로만 사양서를 작성한다(사양서 작성 스킬·부록 A는 쓰지 않는다). 이때 아래 「작성 원칙」과 도구 규칙이 다르면 도구 규칙을 따르고, 이 프롬프트의 1~6절과 함께 받은 자료는 작성 근거(업무·화면·테이블 내용)로 쓴다. 구사양서(PPT) 요청은 무시하고 엑셀 사양서만 만든다.');
-  P('- Claude Code가 아니면(Claude Cowork·claude.ai 등) → 설치된 사양서 작성 스킬로 작성하고, 스킬이 없으면 직접 작성한다. 아래 「작성 원칙」은 이 경우에 적용한다.');
-  P('- 응답 첫 줄에 어느 쪽으로 작성했는지 적는다. (예: "작성 방식: Claude Code · 사양서도구")');
-  P('');
-  P(`위 「작성 도구 선택」에 따라 아래 프로그램의 사양서를 xlsx로 작성해줘.${o.ppt?' Claude Code가 아니면 같은 내용으로 구사양서(PPT, pptx)도 만들어줘(엑셀 사양서를 먼저 만든다).':''}${o.sqlFile?' Claude Code가 아니면 SQL은 사양서에 넣지 말고 별도 참고 SQL 파일(.sql)로 만들어줘(아래 「참고 SQL 파일」).':''}`);
-  P(`첨부한 목업 html 파일(「${screenTitle()||b.name||'목업'}」 화면)을 함께 참고하고, 2.화면LO${o.ppt?'(구사양서는 화면 LAYOUT·칼럼정의)':''}의 항목 순서는 아래 2절의 번호를 따라.`);
-  if(o.fallback) P('Claude Code가 아니고 사양서 작성 스킬도 쓸 수 없으면 맨 아래 「부록 A」 기준으로 같은 양식의 xlsx를 직접 만들어줘.'+(o.ppt?' 구사양서(PPT)는 스킬의 템플릿이 있어야 하므로, 스킬이 없으면 만들지 말고 만들 수 없다고 알려줘.':''));
-  const ex=[]; if(o.summary) ex.push('엑셀 사양서에 요약 시트(7.요약사양)도 포함해줘.'); if(o.mockup) ex.push('html 목업도 함께 만들어줘.'); if(ex.length) P(ex.join(' '));
-  if(o.askFirst) P('파일을 만들기 전에 「확인 필요 사항」과 모호한 점을 질문 목록으로 먼저 보여주고, 내가 답한 뒤에 만들어줘. 내가 답한 항목은 사양서에 반영하고 「확인 필요 사항」 표에서는 빼되, 남은 항목의 번호(Q1…)는 바꾸지 마.');
-  P('');
-  P('## 작성 원칙 (Claude Code가 아닐 때 — 사양서 스킬 또는 직접 작성)');
-  // 1순위 - 사양서 내용끼리(시트 간·절 간·엑셀과 구사양서·참고 SQL 간) 충돌·상충이 없어야 한다. 모든 원칙보다 우선 (2026-10-15)
-  { const isMod0=mbSpecDevType(b.devType)==='mod', fAny0=mbSpecFreeAny(S), pol0=!!(S.policyExtra||'').trim();
-    const shs='0.변경이력~6.단위테스트'+(o.summary?'·7.요약사양':'');
-    P('- **1순위 - 사양서 내용 간 무모순(반드시 지킨다 · 이 프롬프트의 모든 원칙보다 우선)**: 사양서 안의 내용은 서로 충돌·상충하지 않아야 한다. 엑셀 시트끼리('+shs+'), 한 시트 안의 절·표·문장끼리, 기능 설명과 메시지·단위테스트끼리'+(o.sqlFile?', 사양서와 참고 SQL 파일끼리':'')+(o.ppt?', 엑셀과 구사양서끼리':'')+' 같은 대상(화면 항목·테이블·컬럼·규칙·메시지·코드값·처리 순서·확인 필요 번호)은 같은 내용으로 쓴다.');
-    P('  - 한 사실은 한 곳에서 정하고 다른 곳에는 같은 값·같은 Q 번호로 옮긴다(정본 위치는 아래 「중복 삭제」). 요약·축약할 때도 뜻을 바꾸지 않는다.');
-    const ord=[];
-    if(pol0||fAny0) ord.push('작성 방식은 '+[pol0?'「추가 지침」':'',fAny0?'서술 원문의 지침':''].filter(Boolean).join('·')+'을 따른다(아래 해당 원칙)');
-    if(fAny0) ord.push('항목 입력과 서술 원문이 다르면 아래 「컨설턴트 서술 원문」 원칙대로 한 가지로 정한다');
-    ord.push('이 프롬프트의 문장·목업과 함께 받은 자료가 다르면 아래 「작성 근거」 원칙대로 한 가지로 정한다');
-    ord.push('컬럼ID·테이블이 정해지지 않은 화면 항목은 '+((S.newCols||'').trim()?'4절 「테이블 정보」 → ':'')+'함께 받은 SQL·소스·테이블 정의 → 스키마 조회 순서로 채운다');
-    ord.push('그 밖에 서로 다른 입력(예: 규칙과 편집 범위)은 한쪽으로 정하지 않고 「확인 필요 사항」에 올린다');
-    P('  - 입력이 서로 다를 때: '+ord.map((t,k)=>(k+1)+') '+t).join(' ')+'. 정한 한 가지만 사양서 전체에 쓰고, 정하지 못한 것은 모든 위치에서 같은 「확인 필요 Qn」으로 가리킨다.');
-    P('  - 다른 원칙(「반드시 지킨다」 원칙'+(fAny0?'·서술 원문 지침':'')+(pol0?'·추가 지침':'')+'·사양서 스킬 규칙'+(o.fallback?'·부록 A':'')+' 포함)을 따르다 사양서 내용끼리 어긋나게 되면 이 원칙을 먼저 지켜 한 가지로 맞추고, 어긋났던 점과 맞춘 방식을 응답 끝 「무모순 조정」 표(위치 | 어긋난 내용 | 맞춘 내용)로 알려준다. 맞출 근거가 없으면 「확인 필요 사항」에 올린다.'+(isMod0?' 수정 개발의 「변경분만 기술」로 빠진 표준 내용은 어긋남으로 보지 않는다(표준을 따른다).':''));
-    P('  - 파일을 전달하기 전에 아래 「작성 후 대조」로 확인하고, 어긋난 곳이 남아 있으면 고친다.'); }
-  // 중복 삭제 - 같은 내용은 처음 기술한 곳에만 (2026-10-28)
-  P('- **중복 삭제(반드시 지킨다)**: 시트 사이·한 시트 안에서 같은 내용은 처음 기술한 곳(앞 시트 또는 같은 시트의 앞 위치)에만 두고 뒤에서는 지운다. 예외: 모듈·서브모듈·프로그램ID·작성자·프로그램명·작성일.');
-  P('  - 2.1·2.2 머리의 「화면설명」, 3·4 머리의 「프로그램 목적」, 6 머리의 「테스트 개요」는 비운다(앞 시트에 있다).');
-  P('  - 정본 위치: 목적·주요 기능 = 1.개요 · 화면 영역 구성 = 2.화면LO 화면설명 · 항목 정의(Enter 이동 대상·글자 크기·기본값 등 칸 속성) = 2.1/2.2 해당 행 · 처리 절차·체크·메시지 = 3.기능사양 · 테이블·서비스·콤보·팝업·확인 필요 사항 = 4.기술사양 · 신규·변경·사이트 테이블 정의 = 5.테이블 레이아웃 · 테스트 = 6.단위테스트.');
-  // 서식 - 사양서 도구 엑셀 템플릿 (2026-10-28)
-  P('- **서식(반드시 지킨다)**: 사양서 도구의 엑셀 템플릿(FIAAMUI0011 판) 9시트 서식을 쓴다 — 0.변경이력 · 1.개요 · 2.화면LO · 2.1.Selection Layout · 2.2.Display Layout · 3.기능사양 · 4.기술사양 · 5.테이블 레이아웃 · 6.단위테스트'+(o.summary?' (+ 7.요약사양)':'')+'. 스킬에 이 템플릿이 있으면 스킬의 생성 스크립트로 만들고, 없으면 부록 A의 9시트 구성으로 만든다.');
-  P('- **테두리(반드시 지킨다)**: 모든 시트의 표·바깥 틀 테두리가 깨지지 않게 한다. 아래 「엑셀 열 범위·병합」 점검 코드 결과가 「이상 없음」이어야 전달한다. 스킬에 점검 스크립트가 있으면 그것도 오류 0이어야 한다.');
-  // 개요 번호 체계 (2026-10-28)
-  P('- **개요 번호 체계(반드시 지킨다)**: 모든 시트에서 개요·특성·설명 등을 적는 칸(1.개요 프로그램 개요·기타 특성, 2.화면LO 화면설명, 2.1/2.2 설명, 3.기능사양 본문, 4.기술사양 비고·확인 필요 사항, 5.테이블 설명)에 여러 줄을 쓰면 `1.` → `1-1.` → `1)` → `·` 순으로 번호를 매기고 단계마다 들여 쓴다. 한 줄로 길게 잇지 않는다. 한 줄 내용은 번호를 쓰지 않는다. ①②③ · ▷ · 긴 서술형 문단은 쓰지 않는다.');
-  P('    예) 1. 조회조건 — 작지번호 · 검사일\n        1-1. 검사일 — 기본값 현재일-30일 ~ 현재일\n            1) 비우면 메시지 안내 후 조회하지 않음\n                · 기간 체크는 From ≤ To');
-  // 시트별 고정 규칙 (2026-10-28)
-  P('- **시트별 고정 규칙(반드시 지킨다)**:');
-  P('  - 0.변경이력: 「변경 내용」에 「최초 작성」만 쓴다(한 행).');
-  P('  - 2.화면LO: 「목업」 행에 링크·링크 안내 문구를 넣지 않는다(파일명과 「아래 그림」 정도). 목업 그림은 목업 html의 화면 영역을 캡처해 넣는다. 영역 배치 요약 표는 쓰지 않는다.');
-  P('  - 2.1.Selection Layout · 2.2.Display Layout: 「너비」 칸은 무조건 「-」로 쓴다.');
-  P('  - 메시지: 이 프롬프트에 메시지 문구가 없으면 문구를 만들지 않고 「메시지 안내 후 …」로 쓴다(예: 「메시지 안내 후 저장하지 않음」). 확인 필요로 올리지 않는다. 문구가 있으면 3.기능사양에 큰따옴표로 그대로 쓴다(두 줄 메시지는 "1줄" / "2줄").');
-  P('  - 표시: 「확인 필요 Qn」 말고는 「[R01]」「(P01)」「M01」 같은 규칙 ID·별도 표시를 사양서 어디에도 쓰지 않는다. 아래 3절의 R…·P… 번호는 이 프롬프트 안에서 규칙을 구분하는 번호일 뿐이다.');
-  P('  - 4.기술사양 절 순서: Table정보(비고에 테이블 쓰임과 조회 키) → 서비스(Workflow)(확인된 serviceUid가 있을 때만) → 콤보·팝업 출처(항상 · 없으면 「없음」 한 행) → 기타(기술 메모가 있을 때만) → 확인 필요 사항. SQL·SQL 파일 언급·바인드 변수·Display 컬럼 매핑·사용자 종합코드·처리 로직/메시지 표·개발지침은 넣지 않는다.');
-  P('  - 5.테이블 레이아웃: 신규·변경 테이블과 표준이 아닌 사이트 테이블(이름이 _KO410처럼 사이트 접미어로 끝나는 테이블 · 4절 구분이 「기존」이어도)을 테이블 정보 원문 그대로(행 수·순서·타입·길이·NULL·PK) 쓴다. 컬럼 한글명이 없으면 함께 받은 SQL 주석에서 찾고, 그래도 없으면 「확인 필요 Qn」.');
-  P('  - 6.단위테스트: 테스트 데이터에 실제 값(바코드·코드값 등)을 쓰지 않고 「작지번호 입력, 고객번호 미입력」처럼 무엇을 입력/미입력하는지만 쓴다. 조건(소문자·세 번째 값 붙음 등)은 테스트 절차에 쓴다. 테스트 하위 기호 열(A·B·C…)은 그대로 두고 인쇄는 가로 1쪽에 맞춘다.');
-  P('  - 동시 수정 제외: 아래 「동시 수정 제외」 원칙.');
-  // 우선순위 - 사양서 스킬 규칙·예시와 이 프롬프트가 다를 때 (2026-10-14 · 2026-10-28 스킬 개편 반영)
-  P('- 우선순위: 이 프롬프트의 작성 원칙이 사양서 스킬의 규칙·예시와 다르면 이 프롬프트를 따른다(시트 구성·서식은 위 「서식」 원칙).'+(o.askFirst?'':' 스킬에 「프로그램 유형·작성 범위 확인」 같은 사전 확인 단계가 있어도 1절 기본정보로 갈음하고, 묻지 않고 바로 만든다.'));
-  P('  - 스킬에 「미확정 셀은 공란」·「`[확인필요]` 마커」·「정정 이력 표」·「Display 컬럼 매핑」·「개발지침」·「규칙 ID 표기」·「SQL을 사양서에 기술」 같은 규칙이 있으면 이 프롬프트의 원칙으로 바꿔 적용한다. 미확정 셀은 공란으로 두지 않고 「확인 필요 Qn」으로 가리키며, 대괄호 `[확인필요]` 마커는 쓰지 않는다. 공란은 아래 「확인 필요 사항」의 예외 칸에만 둔다.');
-  if(o.ppt){
-    P('- 구사양서(PPT): 아래 원칙은 엑셀 사양서 기준이다. 구사양서에는 시트 이름(1.개요·2.화면LO·3.기능사양·4.기술사양 등)을 같은 역할을 하는 슬라이드(1.개요·3.화면 LAYOUT·4.칼럼정의·5.테이블 레이아웃·7-x 처리 로직 등, 간이 포맷은 0.개요~4.처리 프로세스)로 바꿔 같은 내용으로 적용한다. 구사양서에 없는 시트(6.단위테스트·7.요약사양)와 엑셀 서식에 관한 원칙은 구사양서에 적용하지 않는다.');
-    P('  - 엑셀과 구사양서는 같은 사양이다. 확인 필요 번호(Q…)·테이블·컬럼·메시지를 두 파일에서 같게 쓰고, 한쪽에만 있는 내용을 만들지 않는다(구사양서에 해당 슬라이드가 없는 6.단위테스트'+(o.summary?'·7.요약사양':'')+'과 엑셀 서식은 예외). 구사양서에도 규칙 ID와 SQL은 넣지 않는다(부록 SQL 슬라이드는 지운다).'); }
+  const dv=mbSpecDevType(b.devType), dbk=spDbKind(), dbl=(SP_DB_KINDS.find(x=>x[0]===dbk)||[0,'미지정'])[1], rule=spRuleCurrent();
   const fAny=mbSpecFreeAny(S), FREE=k=>{ const t=String(S.free[k]||'').split('\n').filter(l=>!mbSpecIsConc(l)).join('\n').replace(/\s+$/,''); /* 동시 수정 관련 줄은 넣지 않는다 */ if(!t.trim()) return; P(''); P(`### 컨설턴트 서술 원문 (${FREE_INFO[k][0]})`); P('```'); P(t.replace(/```/g,"'''")); P('```'); };
   const pr=S.proc, prAny=mbSpecProcAny(pr), prRules=pr.rules.filter(r=>(r.text||'').trim()&&!mbSpecIsConc(r.text)), prEx=pr.ex.filter(e=>(e.q||'').trim()&&!mbSpecIsConc(e.q));
-  const QS=spOpenQs(), qLoc='4.기술사양 맨 마지막 절 「확인 필요 사항」 표'+(o.ppt?'(구사양서는 맨 끝 「확인 필요 사항」 슬라이드에 같은 번호·같은 내용의 표)':'');
-  // 작성 근거 - 프롬프트와 함께 받은 자료(문장·목업·첨부 파일·이미지·SQL·소스) 전체가 사양서 근거 (2026-10-15)
-  { const dv0=mbSpecDevType(b.devType);
-    P('- **작성 근거(반드시 지킨다)**: 사양서의 근거는 이 프롬프트와 함께 받은 자료 전체다. 1) 이 프롬프트의 문장(항목 입력·컨설턴트 서술 원문·테이블 정보·추가 지침) 2) 목업 html(화면 구성) 3) 함께 첨부한 파일·이미지(요청서·화면 캡처·테이블 정의서·엑셀 등) 4) 함께 준 SQL 5) 분석할 수 있는 소스(프로그램 소스·프로시저·뷰·DDL 등). 이 프롬프트에서 「입력」「사양서에 명시된 내용」은 이 자료 전체를 말한다.');
-    P('  - 프롬프트와 목업만 받았으면 그 안에서 해결한다. 받지 않은 자료를 받은 것처럼 쓰거나 내용을 짐작하지 않고, 근거가 부족한 부분은 「확인 필요 사항」으로 올린다.');
-    P('  - 첨부 파일·이미지·SQL·소스를 함께 받았으면 모두 읽고 분석해, 확인되는 내용(화면 항목의 테이블·컬럼, 조회조건, 업무 규칙·체크 로직, 처리 순서·담당자, 메시지, 코드값, 테이블·컬럼 정의)을 사양서의 해당 시트·절(1.개요~6.단위테스트'+(o.summary?', 7.요약사양':'')+(o.ppt?', 구사양서':'')+')·4.기술사양 Table정보·5.테이블 레이아웃'+(o.sqlFile?'·참고 SQL 파일':'')+'에 빠짐없이 반영한다. 현행 화면 캡처를 받으면 2.화면LO에 「■ 현행 화면(…)」 그림을 목업 그림 앞에 넣는다.');
-    P('  - 함께 받은 자료와 이 프롬프트의 문장이 서로 다르면 이 프롬프트의 문장(목업 포함)을 따르고, 다른 점은 응답 끝 「첨부 자료 차이」 표(구분 | 프롬프트·목업 | 첨부 자료(자료명) | 적용)로 알려준다. 단, 같은 테이블·컬럼의 정의(타입·길이·키·NULL)나 같은 업무 규칙이 서로 다르면 한쪽으로 정하지 않고 「확인 필요 사항」에 올린다.');
-    P('  - 아래 6절에 번호가 정해진 확인 필요 항목이 함께 받은 자료로 확인되면 그 값을 현재 값으로 보고 아래 「확인 필요 사항」의 표시 방식 2)대로 값 뒤에 「(확인 필요 Qn)」을 붙여 모든 위치에 같게 쓴다. 「확인 필요 사항」 표의 그 행은 지우지 않고 「선택지 · 근거」 칸에 「첨부 자료(자료명) 기준 반영 - 확정 필요」를 적는다. 번호는 바꾸지 않는다.');
-    if(dv0==='mod') P('  - 수정 개발 화면에서 기준 표준 프로그램의 소스·SQL을 함께 받았으면 표준 대비 추가·수정·삭제를 판단하는 근거로 쓴다.');
-    else if(dv0==='mig') P('  - 이관 화면에서 레거시 프로그램의 소스·SQL을 함께 받았으면 레거시 기능(조회조건·처리 로직·체크·메시지)을 빠짐없이 대응시키는 근거로 쓴다. 레거시 화면명·레거시 테이블은 이 프롬프트에 대응 관계가 적힌 경우에만 쓴다.'); }
-  if(pr.aiFill) P('- 아래 입력·목업과 함께 받은 자료(위 「작성 근거」)에 있는 내용을 사실로 쓴다. 그 자료에 없는 코드·테이블은 만들지 말고 「확인 필요 사항」으로 올린다. 그 자료에 없는 업무 처리는 아래 「AI 보완」 원칙에 따라 제안으로만 다룬다.');
-  else P('- 아래 입력·목업과 함께 받은 자료(위 「작성 근거」)에 있는 내용만 사실로 쓴다. 그 자료에 없는 업무 규칙·코드·테이블은 만들지 말고 「확인 필요 사항」으로 올린다.');
-  // 확인 필요 사항(정해지지 않은 것) - 한 곳(표)에 모은다. 답변 칸은 컨설턴트가 적도록 비워 둔다 (2026-10-14 · 2026-10-28 답변 칸)
-  P(`- **확인 필요 사항(반드시 지킨다)**: 값을 모르는 항목, 정하지 않은 업무 규칙·데이터 출처, 입력끼리 상충하는 내용, 입력에 「${Q}」로 표시된 값은 지어내지 않고 ${qLoc}에 모은다.`);
-  P('  - 표 머리글: `No | 확인 내용 / 현재 사양서 | 결정 주체 | 선택지 · 근거 | 답변`. No는 Q1, Q2 …로 매긴다. 「확인 내용 / 현재 사양서」 칸은 「1. 확인 내용 — …」 / 「2. 현재 사양서 — …」 두 줄로 쓴다. **「답변」 칸은 비워 둔다**(컨설턴트가 방향을 적는다).'+(QS.length?' 아래 6절에 번호가 정해진 항목은 그 번호를 그대로 쓰고, 새로 생긴 항목은 Q'+(QS.length+1)+'부터 이어서 붙인다.':''));
-  P('  - 표시 방식(모든 시트'+(o.ppt?'·구사양서':'')+(o.sqlFile?'·참고 SQL 파일':'')+'에서 한 Q는 같은 방식으로 쓴다): 1) 정해진 값이 없으면 값 대신 「확인 필요 Q1」처럼 번호로만 가리킨다'+(o.sqlFile?'(참고 SQL은 아래 「참고 SQL 파일」대로 `NULL AS 별칭 -- 확인 필요 Q1`)':'')+'. 2) 현재 값(표 「확인 내용 / 현재 사양서」 칸에 적은 현재 사양서 값, 위 「작성 근거」의 첨부 자료로 확인된 값)이 있으면 그 값 뒤에 「(확인 필요 Q1)」을 붙인다'+(o.sqlFile?'(참고 SQL은 그 줄 우측 주석 `-- 확인 필요 Q1`)':'')+'. 현재 사양서 칸이 「-」·빈칸이거나 값이 없다는 뜻이면 1)로 보고, 아래 2절·3절에 적힌 값이 선택지 중 하나여도 그 값을 쓰지 않는다.');
-  P('  - 한 Q를 어떤 곳은 값으로, 어떤 곳은 빈칸·다른 값으로 쓰지 않는다. 같은 사실을 시트마다 다르게 쓰거나, 선택지 중 하나를 정한 것처럼 쓰지 않는다. 표의 모든 Q는 본문 어딘가에서 「확인 필요 Qn」으로 가리킨다.');
-  P('  - 서식: 모든 시트'+(o.ppt?'와 슬라이드':'')+'에서 「확인 필요 Qn」 문구만 빨간 글자(#FF0000)로 하고 나머지 글자는 그대로 둔다. 「확인 필요 사항」 표의 No 칸(Q1…)도 빨간 글자로 한다. (엑셀: openpyxl `CellRichText` + `TextBlock(InlineFont(color=\'FF0000\'), …)` · 스킬 출력에 이 서식이 없으면 xlsx를 만든 뒤 openpyxl로 덧입힌다)');
-  P('  - 확인할 것이 하나도 없으면 이 표 대신 "없음" 한 줄을 쓴다. 스킬 출력에 이 표가 없으면 xlsx를 만든 뒤 4.기술사양 마지막 행 아래에 같은 서식으로 덧붙인다(행 삽입 없이 - 아래 「엑셀 열 범위·병합」).');
-  P('  - 꼭 점검해 올릴 것: 테넌트 컬럼(TENANT_ID·CO_CD) 없는 테이블 · 키(PK)·중복 기준 미정 · NOT NULL인데 화면 필수가 아닌 컬럼 · 화면에 연결되지 않은 컬럼 · 같은 의미 컬럼의 길이 차이 · 정렬순서(ORDER BY) 미정 · 콤보 serviceUid 미정 · 입력 제한 미정 · 항목 입력·목업·첨부 간 상충 · 처리 후 입력값을 남기면 다음 입력이 이어 붙는지 · 문자열 앞뒤 공백을 저장·비교에도 적용하는지.');
-  // 사람이 나중에 채우는 칸·환경마다 다른 값은 공란 - 확인 필요로 올리지 않는다
-  P('  - 예외(공란으로 두고 올리지 않는다): 프로그램ID, 1.개요의 요청자·요청일·예상 개발기간·완료희망일·개발자·개발완료일·우선순위·난이도처럼 사람이 나중에 채우는 칸.');
-  if(fAny) P('  - 항목 입력과 컨설턴트 서술 원문이 서로 다른 것, 항목이 「'+Q+'」여도 서술 원문에 값이 있는 것은 상충으로 보지 않고 아래 「컨설턴트 서술 원문」 원칙대로 처리한다.');
-  if((S.policyExtra||'').trim()) P('  - 맨 아래 「추가 지침」에 적힌 내용은 입력된 사실·지침이므로 확인 필요로 올리지 않는다.');
-  P(`- 컬럼ID가 "${NOID}"이거나 컬럼의 테이블이 "(자동)"이면 unierp-ax-db-schema 스킬로 해당 테이블의 실제 스키마를 조회해 채운다(함께 받은 SQL·소스·테이블 정의 자료에서 확인되면 그 값을 먼저 쓴다). 조회로 채운 값은 응답 끝 "스키마 조회로 채운 항목" 표로 알려주고, 찾지 못하면 「확인 필요 사항」에 올린다.`);
-  if((S.newCols||'').trim()){
-    P('- 4절 「테이블 정보」는 컨설턴트가 붙여 넣은 테이블·컬럼 정의 원문이다. 형식이 일정하지 않아도 테이블ID·테이블명·컬럼ID·한글명·타입·길이·PK·NULL을 인식해 쓴다. 화면 항목의 컬럼ID·소속 테이블(한글명으로 대응)은 스키마 조회보다 이 정보를 먼저 쓰고(함께 받은 SQL·소스·테이블 정의 자료와 다르면 위 「작성 근거」 원칙대로 처리), 2.1/2.2·4.기술사양 Table정보·5.테이블 레이아웃(4절 구분이 신규 테이블·컬럼 추가·추가(확장) 테이블인 것과 사이트 테이블)'+(o.sqlFile?'·참고 SQL 파일':'')+'에 반영한다. 어느 테이블인지 정해지지 않은 항목은 이 정보에서 판단하고, 대응을 확정할 수 없으면 「확인 필요 사항」에 올린다.');
-    P('  - 「테이블 정보」가 빌더 「테이블 정보 조회 쿼리」 결과(머리글 SCHEMA_NAME·TABLE_NAME·OBJECT_TYPE … VIEW_DEFINITION)이면 행마다 한 컬럼이다. OBJECT_TYPE(TABLE/VIEW)으로 테이블·뷰를 구분하고, IS_PRIMARY_KEY·IS_FOREIGN_KEY·IS_UNIQUE_KEY·INDEX_INFO·FK_INFO·REFERENCED_BY로 PK·FK·UNIQUE·인덱스·참조 관계를, IS_IDENTITY·IDENTITY_SEED·IDENTITY_INCREMENT·IS_COMPUTED·COMPUTED_DEFINITION으로 자동 채번·계산 컬럼을 읽는다. 뷰는 VIEW_DEFINITION에서 원천 테이블을 확인해 4.기술사양 Table정보 비고에 「뷰」와 원천 테이블을 적고, 5.테이블 레이아웃에는 넣지 않는다. 한 셀의 여러 줄 값(뷰 정의 등)이 여러 줄로 나뉘어 붙어 있어도 같은 행의 값으로 읽는다.');
-    P('- 테이블 정보 점검: 「테이블 정보」에서 1) 같은 의미 컬럼끼리의 길이·타입 차이(예: 품목코드 18자 vs 50자, 사용자ID 13자 vs 30자) 2) 번호만 다른 컬럼끼리의 길이·타입 차이(예: 대체품1~3 18자, 대체품4 50자) 3) 화면 항목명과 컬럼 설명이 다른 컬럼(다른 용도의 컬럼을 재사용하는지) 4) 화면 항목에 연결되지 않은 컬럼(키 컬럼·TENANT_ID·CO_CD·입력자/수정자·입력/수정일시 같은 시스템 컬럼과, 4절 구분이 「기존」인 표준 테이블의 컬럼은 빼고)을 찾아 「확인 필요 사항」에 올린다.');
-  }
-  P('- 한 화면 항목의 데이터가 여러 테이블에 걸칠 수 있다. 조회는 데이터 출처 테이블을 함께 읽고, 저장·삭제는 컬럼이 속한 테이블별로 나누되 한 트랜잭션으로 처리한다는 점을 3.기능사양·4.기술사양 Table정보(CRUD·비고)에 쓴다.');
-  if(S.tables.some(t=>t.kind==='확장'&&(t.id||'').trim())) P('- 추가(확장) 테이블(4절 구분)은 부모 테이블과 같은 키로 1:1 연결되는 테이블이다. 조회는 부모 테이블 기준으로 함께 읽고, 저장은 행 상태별로(신규 행 → 부모 등록 후 같은 키로 등록 / 수정 행 → 수정, 행이 없으면 등록 / 삭제 행 → 부모 삭제와 함께 삭제) 한 트랜잭션으로 처리한다는 점을 3.기능사양에 쓴다.');
-  // 컬럼 표기: 화면 항목 표는 실제 테이블·컬럼 (2026-10-14)
-  P('- 컬럼 표기: 2.1/2.2 표의 영문컬럼ID·저장 테이블 칸에는 그 항목의 실제 테이블·컬럼을 그대로 쓴다(여러 행이 같은 테이블·컬럼이어도 된다. 예: 대체품명1~4 = B_ITEM_UV.ITEM_NM). 조회만 하는 항목은 「테이블ID (R)」, 저장하지 않는 항목은 「저장안함」.');
-  P('- 입력 제한: 편집 가능한 품목·코드 입력 컬럼(콤보·팝업)에 넣을 수 있는 값의 제한(자기 자신·상위 항목 금지, 같은 값 중복 금지 등)이 입력에 없으면 제한을 지어내지 말고 「확인 필요 사항」에 올린다.');
-  if((b.refList||[]).some(r=>(r.pgm||'').trim())) P('- 참고 프로그램: 1절 연관 프로그램에서 가져올 정보(콤보 Service UID·공통코드·저장 방식 등)는 「참고」로 미루지 말고 사양서에 실제 값·방식으로 옮긴다. 확인할 수 없으면 「확인 필요 사항」에 올린다.');
-  // 업무 흐름 - 프로세스 및 배경 → 업무 흐름 - 프로그램 두 절 (2026-10-14)
-  { const pq=QS.find(q=>q.src==='proc'), me=b.name||screenTitle()||'이 화면';
-    P('- **업무 흐름(반드시 지킨다)**: 3.기능사양은 「1. 업무 흐름 - 프로세스 및 배경」 절을 먼저, 「2. 업무 흐름 - 프로그램」 절을 그 다음에 두고, 이어서 업무 규칙·제약 → 예외 처리 순서로 쓴다. 「화면 개요」 절은 쓰지 않는다(2.화면LO와 중복).');
-    P('  - 「업무 흐름 - 프로세스 및 배경」(업무 프로세스: 담당자·업무 단계·처리 순서 중심): 「1-1. ○○ 업무 프로세스」(○○ = 이 화면이 속한 업무 이름) 아래에 누가 → 무엇을 확인·입력하고 → 어떤 조건이면 어떻게 분기하며 → 결과 상태와 다음 담당자·다음 단계가 무엇인지를 「1) 2) 3)」으로 한 줄에 한 단계씩 쓴다. 근거는 1-2절의 업무 프로세스 설명·사용자·권한·업무 규칙·예외 상황·앞뒤 단계와 업무·프로세스 서술 원문, 그리고 함께 받은 자료(위 「작성 근거」)다.');
-    P('  - 배경(선택): 이 프로그램을 왜 만드는지(기존 업무의 문제·요청 사유·개선 목적)가 입력에 있으면 「1-1.」 앞에 「배경 — …」 한 줄로 쓴다. 입력에 없으면 쓰지 않고 지어내지 않으며 「확인 필요 사항」에도 올리지 않는다. 1.개요 프로그램 개요(목적)와 같은 문장을 되풀이하지 않는다.');
-    P(`  - 「업무 흐름 - 프로그램」(화면 처리: 이 화면에서 수행하는 작업 중심): 제목 「2. 업무 흐름 - 프로그램 (${cv(me)} 프로그램)」 아래 「2-1. 입력」 「2-2. 저장 전 체크」 「2-3. 저장」 「2-4. 처리 후」 「2-5. 결과 표시」 「2-6. 연계」처럼 해당하는 것만 나눠 쓴다. 체크가 여러 개면 체크 순서를 한 줄로 먼저 적는다. 문자열 분해 규칙은 종류별로 쓰는 값의 범위(그 뒤 값 미사용)와 값이 빠진 경우를 모두 적는다. 처리 후 커서 복귀는 정상·오류 모두 적는다. 다른 화면에서 일어나는 처리(예: 앞 단계 화면의 삭제)는 이 절에 연계 설명으로만 적는다.`);
-    P('  - 1-2절의 업무 규칙·예외 상황은 3.기능사양 「업무 규칙·제약」「예외 처리」 절로도 쓰고, 관련 메시지·단위테스트에 반영한다. 단위테스트는 규칙 기준이며, 업무 흐름 문장만으로 테스트 케이스를 만들지 않는다.');
-    P('  - 입력에 없는 담당자·승인 단계·상태값은 지어내지 않는다.'+(pq?` 함께 받은 자료(요청서·업무 문서·소스 등)에 이 업무의 담당자·업무 단계·처리 순서가 있으면 그것으로 「업무 흐름 - 프로세스 및 배경」을 쓰고, 그 절 제목 바로 다음 줄에 「※ 첨부 자료 기준 작성 - 확인 필요 ${pq.id}」를 넣는다(위 「작성 근거」의 번호 항목 예외 원칙). 그런 자료가 없을 때:`+(pr.aiFill?` 업무 프로세스 설명이 없으므로 모듈 업무 가이드 스킬의 표준 업무 흐름으로 「업무 흐름 - 프로세스 및 배경」을 쓰고, 그 절 제목 바로 다음 줄에 「※ 표준 업무 흐름 기준 작성 - 확인 필요 ${pq.id}」를 넣는다(확인 필요 문구는 빨간 글자). 이 절에 한해 AI 보완 내용을 본문에 쓰며, 다른 절에는 넣지 않는다.`:` 업무 프로세스 설명이 없으므로 「업무 흐름 - 프로세스 및 배경」 절에는 제목 다음에 「확인 필요 ${pq.id}」만 쓴다.`):(pr.aiFill?' 입력에 없는 업무 단계는 「AI 보완」 원칙대로 「확인 필요 사항」에 제안으로만 올린다.':'')));
-    if(mbSpecDevType(b.devType)==='mod') P('  - 수정 개발 화면이어도 두 업무 흐름 절은 「변경분만 기술」 원칙과 관계없이 이 화면의 업무 흐름 전체로 쓰고, 표준 대비 바뀐 단계·작업만 앞에 (추가)/(수정)/(삭제)를 붙인다.');
-    if(o.ppt) P('  - 구사양서: 풀 포맷은 1.개요 슬라이드에 「업무 흐름 - 프로세스 및 배경」(제목·단계 + 스윔레인과 절차표 `No | 상세업무절차 | 담당자·시점 | ERP화면`, 같은 단계·순서) → 「업무 흐름 - 프로그램」 순서로 쓰고, 넘치면 1.개요 슬라이드를 복제해 「1. 개요 (계속)」으로 이어 쓴다(2.메뉴 정보는 마지막 개요 슬라이드). 간이 포맷은 0.개요 슬라이드에 목적 1~2줄 다음 같은 순서로 쓰고, 넘치면 0.개요 슬라이드를 복제해 이어 쓴다. 4.처리 프로세스 슬라이드는 버튼 단위 처리 로직을 쓴다. ERP화면 칸에는 앞·다음 단계의 AX 화면명도 쓰고, 레거시 화면명은 쓰지 않는다.'); }
-  if(pr.aiFill){ const md=(b.module||'').trim();
-    P(`- AI 보완: 입력에 없지만 업무상 필요한 처리(업무 흐름·규칙·예외·권한·기본값 등)는 해당 모듈의 업무 가이드 스킬(unierp-ax-{모듈}-guide${md?', 모듈: '+md:''})을 참고해 제안하되, 사양서 시트(1.개요~6.단위테스트${o.summary?', 7.요약사양':''}${o.ppt?', 구사양서':''})의 본문·메시지·단위테스트${o.sqlFile?'·참고 SQL':''}에는 넣지 않는다. 제안은 「확인 필요 사항」 표에 「AI 제안: …」으로 올리고(결정 주체: 컨설턴트, 선택지: 1. 적용 2. 미적용), 응답 끝 "AI 제안 항목" 표로도 알려준다.${QS.some(q=>q.src==='proc')?' 단, 업무 프로세스 설명이 없을 때의 「업무 흐름 - 프로세스 및 배경」 절은 위 「업무 흐름」 원칙(표준 업무 흐름 기준 작성 + 확인 필요 표시)을 따른다.':''}`); }
-  if(fAny){
-    P(`- 각 절 끝의 「컨설턴트 서술 원문」은 컨설턴트가 메모장 등에 서술형으로 정리한 사양이다. 항목 입력과 같은 무게의 사실로 읽고, 내용(화면 항목·조회조건·컬럼 속성·버튼·팝업·업무 규칙·테이블·쿼리·코드 등)을 해당 시트·절에 빠짐없이 반영한다. 서술 원문에 값이 있으면 항목이 「${Q}」여도 확인 필요로 올리지 않고 그 값을 쓴다.`);
-    P('- 서술 원문의 「[규칙]」「표준 정책」「지침」처럼 작성 방식을 정한 내용은 위 작성 원칙과 같은 수준으로 따른다. 작성 원칙과 다르면 서술 원문의 지침을 따르되, 「반드시 지킨다」로 표시된 원칙은 그대로 지킨다.');
-    P({text:'- 항목 입력과 서술 원문의 내용이 서로 다르면 서술 원문을 따른다. 다른 점은 응답 끝 「항목·서술 차이」 표(구분 | 항목 입력 | 서술 원문 | 적용)로 알려준다.',
-       item:'- 항목 입력과 서술 원문의 내용이 서로 다르면 항목 입력을 따른다. 다른 점은 응답 끝 「항목·서술 차이」 표(구분 | 항목 입력 | 서술 원문 | 적용)로 알려준다.',
-       ask:'- 항목 입력과 서술 원문의 내용이 서로 다르면, 파일을 만들기 전에 다른 점을 질문 목록(구분 | 항목 입력 | 서술 원문)으로 먼저 보여주고 내가 고른 뒤에 만든다. 다른 점이 없으면 바로 만든다.'}[S.freePri]||'');
-  }
-  if((S.policyExtra||'').trim()) P('- 맨 아래 「추가 지침」은 컨설턴트가 이 화면에 정한 지침이다. 위 작성 원칙과 같은 수준으로 따르고, 서로 다르면 추가 지침을 따르되 「반드시 지킨다」로 표시된 원칙은 그대로 지킨다.');
-  // 작성 후 대조 - 시트 간 충돌·누락을 개발 전달 전에 잡는다 (2026-10-14 · 2026-10-28 보강)
-  { const ck=['같은 화면 항목의 테이블·컬럼·필수·자리수·기본값이 2.1/2.2 · 3.기능사양 · 4.기술사양 · 5.테이블 레이아웃 · 6.단위테스트'+(o.ppt?' · 구사양서':'')+'에서 서로 같은지','메시지·처리 결과가 3.기능사양과 6.단위테스트에서 같은지(단위테스트는 「메시지」로 표기)','「확인 필요 Qn」 번호가 표와 본문에서 짝이 맞는지(본문에만 있거나 표에만 있는 Q가 없는지)와, 한 Q를 모든 위치에서 같은 표시 방식(값 없음 / 현재 값 + Qn)으로 썼는지','중복 서술이 남아 있지 않은지(위 「중복 삭제」)와 개요 번호 체계·규칙 ID 미표기·너비 「-」·0.변경이력 「최초 작성」·목업 링크 없음을 지켰는지','빈 표, 이 화면과 관계없는 다른 화면·테이블의 내용(스킬 샘플·템플릿 견본에서 남은 것)이 남아 있지 않은지','엑셀 시트마다 열 범위가 템플릿(1행 제목바 폭)을 벗어나거나 모자란 행이 없는지(「엑셀 열 범위·병합」 점검 코드 결과 「이상 없음」)','함께 받은 자료(첨부 파일·이미지·SQL·소스)가 있으면 그 내용이 해당 시트·테이블 레이아웃'+(o.sqlFile?'·참고 SQL 파일':'')+'에 빠짐없이 반영됐는지'];
-    if(o.sqlFile) ck.push('참고 SQL 파일의 테이블·컬럼·조건·확인 필요 번호가 사양서와 다르지 않은지, SQL 주석이 「참고 SQL 파일」 원칙대로인지');
-    if((S.newCols||'').trim()) ck.push('5.테이블 레이아웃에 넣은 테이블마다 「테이블 정보」 원문의 그 테이블 정의와 행 수·순서·컬럼ID-이름 짝이 같은지'+(mbSpecDevType(b.devType)==='mod'?'(「컬럼 추가」 테이블은 추가한 컬럼끼리 비교)':''));
-    if(o.ppt) ck.push('엑셀과 구사양서의 내용·확인 필요 번호가 서로 같은지');
-    P('- **작성 후 대조(반드시 지킨다)**: '+ck.map((t,k)=>(k+1)+') '+t).join(' ')+'를 확인하고 고친 뒤 파일을 전달한다. 결과는 응답 끝 「시트 간 대조 결과」 표(점검 항목 | 결과 | 고친 내용)로 알려준다.'); }
-  if(alAny){
-    P('- 2절 표의 「라벨 서식」「서식」 열과 「기타 화면 텍스트 서식」은 화면 글자의 가로 정렬(왼쪽/가운데/오른쪽)이며, 값에 적힌 대상에만 적용된다. 대상: 헤더 = 그리드 컬럼 헤더 셀의 글자, 데이터 = 그리드 컬럼 데이터 셀의 값, 라벨 = 항목 라벨 글자, 입력값 = 입력칸 안의 값, 체크박스·라디오 글자 = 선택 박스 옆 글자, 버튼 글자 = 버튼 위 글자, 제목 글자 = 해당 제목. 값이 비어 있으면 기본 정렬(왼쪽)이며 사양서에 쓰지 않는다.');
-    P('- 그리드 헤더 정렬과 데이터 정렬은 서로 다른 속성이다. 헤더 정렬 값을 데이터 정렬로(또는 반대로) 옮기거나 추정하지 않는다. 라벨 정렬과 입력값 정렬도 서로 다른 속성이다.');
-    P('- 사양서에 옮길 때는 대상 이름을 붙인 문구 그대로 쓴다(예: "헤더 가운데 정렬", "데이터 오른쪽 정렬", "라벨 오른쪽 정렬"). 대상 없이 "가운데 정렬"·"정렬: 가운데"처럼 쓰지 않는다. 위치: 2.1/2.2 표의 해당 행 「기본값 등 설명」(2.1은 「설명」) 칸'+(o.summary?', 7.요약사양의 해당 행':'')+(o.ppt?', 구사양서 4.칼럼정의(간이 포맷은 2.항목설명)의 해당 항목 설명':'')+'. 「정렬」은 화면 글자 정렬, 「정렬순서(Sort)」는 조회 결과 행 순서로 구분해 쓴다.');
-  }
-  { const dv=mbSpecDevType(b.devType);
-    if(dv==='mod'){
-      const bs=(b.base||'').trim();
-      P(`- 이 화면은 기준 표준 프로그램${bs?'('+bs+')':''}을 복사해 만드는 화면이다. 사양서 전체(모든 시트)에는 표준 대비 추가·수정·삭제된 내용만 쓴다. 손대지 않은 부분(테이블·컬럼·화면 항목·버튼·메시지·처리 로직 등 표준 정보)은 표준을 따르므로 기술하지 않는다. 예외(각 원칙대로 쓴다): 0.변경이력·1.개요의 기본정보, 3.기능사양의 두 업무 흐름 절, 4.기술사양 「확인 필요 사항」 표, 6.단위테스트 공통 체크리스트.`);
-      P('  - 아래 2절 「화면 항목」은 목업 전체(표준 항목 포함)다. 시트에는 그중 추가·수정·삭제된 항목만 넣는다. 무엇이 바뀌었는지는 이 프롬프트의 규칙·메모·서술 원문·테이블 구분(신규 테이블·컬럼 추가·추가(확장) 테이블)과 기준 표준 프로그램(모듈 업무 가이드 스킬)을 비교해 판단하고, 판단할 수 없는 항목은 「확인 필요 사항」에 올린다.');
-      P('  - 2.1/2.2 표·4.기술사양 Table정보·3.기능사양 절·6.단위테스트에는 변경된 항목만 넣고, 각 행의 설명·비고 칸 맨 앞에 (추가)/(수정)/(삭제)를 붙인다. 툴바 버튼 설명은 「-」.');
-      if(rules.some(r=>r.chg)) P('  - 3절 규칙 중 이름 앞에 (추가)/(수정)/(삭제)가 붙은 규칙은 표준 대비 변경이다. 해당 항목의 2.1/2.2 행(설명 칸 맨 앞 표시)·3.기능사양·6.단위테스트에 반드시 반영한다.');
-      { const so=rules.filter(r=>r.stdOnly).map(r=>r.id);
-        P('  - 3절 규칙 중 표준 항목만 다루거나 표준과 같은 내용인 규칙(또는 그 부분)은 시트·단위테스트'+(o.trace?'·규칙 반영표':'')+'에 쓰지 않는다.'+(so.length?' 특히 '+so.join(', ')+'는 하는 일이 「표준과 동일」이고 따로 적은 처리·막기가 없으므로 쓰지 않는다.':'')+' 하는 일이 「표준과 동일」인 버튼에 처리 내용·막기가 따로 적혀 있으면 그 내용만 쓴다.'); }
-      if(o.sqlFile) P('  - 참고 SQL 파일: 새로 만들거나 바뀐 SQL문만 쓴다. 바뀐 SQL문은 문장 전체를 쓰고 바뀐 줄 끝에 `-- (추가)` / `-- (수정)` 주석을 단다. 손대지 않은 표준 SQL은 쓰지 않는다. 바뀐 SQL문 안의 표준 그대로인 줄에는 판단·규칙 주석을 달지 않는다.');
-      P('  - 5.테이블 레이아웃은 신규 테이블·추가 컬럼과 사이트 테이블만 쓴다. 변경 내용이 없는 절·표는 행을 나열하지 않고 "변경 없음 (표준을 따른다)" 한 줄로 쓴다.');
-      P(`  - 2.화면LO 화면설명의 마지막 줄에 "※ 변경되지 않은 부분은 표준 프로그램${bs?'('+bs+')':''}을 따른다."를 넣는다.`);
-      P('  - 1.개요에는 「표준 프로그램 자체는 수정하지 않는다」 같은 문구를 쓰지 않는다. 기준 표준 프로그램은 재사용 PGM-ID와 기타 특성에 적는다.'); }
-    else if(dv==='mig') P('- 이관 대상 레거시 프로그램과 같은 기능을 하는 신규 프로그램으로 쓴다. 레거시 프로그램의 기능이 빠짐없이 대응되도록 한다.'); }
-  P('- 기준·참고·이동 대상 프로그램은 1.개요 기타 특성에 반드시 적는다(없으면 「없음」).');
-  P('- 3.기능사양은 사용자 매뉴얼 문체(「…합니다」)로 쓰고, 한 문장에는 한 가지 사실만 쓴다. 화면 항목명은 [대괄호]. 메시지코드는 쓰지 않는다.');
-  P('- 단위테스트는 사양서에 쓴 규칙마다 정상 1건을 작성하고, 그 규칙에 막기·검증·예외 처리가 있으면 각각 예외 테스트를 1건 이상 작성한다.');
-  // 6.단위테스트 - 사양서에 없는 기능·내용 기술 금지 (2026-10-13)
-  P('- **6.단위테스트 작성 금지(반드시 지킨다)**: 사양서(1.개요~5.테이블 레이아웃)에 기술되지 않은 기능·규칙·버튼·화면 항목·메시지·데이터·처리는 테스트 케이스로 만들지 않는다. 「확인 필요 사항」 표의 미정 내용(선택지·AI 제안)은 테스트 근거로 쓰지 않는다. 현재 값으로 시트에 쓴 내용(「(확인 필요 Qn)」 표시)은 다른 시트와 같은 내용으로 테스트하고, 그 케이스에도 「(확인 필요 Qn)」을 붙인다.');
-  P('  - 테스트 절차·테스트 데이터·예상결과는 사양서에 적힌 내용으로만 쓴다. 테스트 데이터는 실제 값 없이 무엇을 입력/미입력하는지만 쓴다(위 「시트별 고정 규칙」).');
-  // 6.단위테스트 예상결과 - 특정 메시지 문구 대신 「메시지」 (2026-10-13)
-  P('  - 예상결과에는 특정 메시지 문구(따옴표로 인용한 안내 문구·메시지코드)를 쓰지 않고 「메시지」로 대체한다.');
-  P('    예) [\"(필수 조건)을(를) 입력하세요.\" 안내 후 조회 중단] → [메시지 안내 후 조회 중단] · [\"선택된 행이 없습니다.\" 안내, 변경 없음] → [메시지 안내, 변경 없음]');
-  P('  - 「표준 처리」로 적힌 상황(예: 조회 결과 0건)은 예상결과를 "UNIERP 표준 메시지·처리를 따른다"로만 쓰고 구체적인 문구·동작을 만들지 않는다.');
-  P('  - 성능·권한·대량 데이터·보안·트랜잭션 롤백·화면 버튼 유무 같은 일반 점검 케이스는 규칙에 그 내용이 적혀 있을 때만 넣는다(공통 체크리스트는 템플릿 문구 그대로 둔다).');
-  P('  - 작성 후 테스트 케이스마다 근거가 되는 사양서 위치(시트·절)가 있는지 대조하고, 근거가 없는 케이스는 지운다.');
-  P('- 근거·정정·추정 메모는 응답 본문에만 쓰고 시트에는 넣지 않는다(정정 이력 표도 만들지 않는다. 입력끼리 다른 내용은 1순위 원칙의 「입력이 서로 다를 때」대로 처리한다).');
-  // 다른 사용자가 먼저 수정한 데이터(동시 수정) - 사양서 전체에서 제외 (2026-10-13)
-  P('- 동시 수정 제외(반드시 지킨다): 「다른 사용자(사람)가 같은 데이터를 먼저 수정한 경우」(동시 수정·동시성·잠금(Lock)·수정일시/버전 비교 등) 관련 내용과 이슈는 고려 대상이 아니다. 사양서의 모든 시트(1.개요~6.단위테스트, 7.요약사양 포함)'+(o.ppt?'와 구사양서':'')+(o.sqlFile?'·참고 SQL 파일':'')+'의 업무 규칙·예외 처리·체크로직·메시지·단위테스트·공통 체크리스트·응답 끝 표에 쓰지 않는다. 입력·서술 원문·현업 원문·함께 받은 자료에 있어도 제외하고, 「확인 필요 사항」에도 올리지 않는다.');
-  // 엑셀 열 범위·병합 - 후처리에서 openpyxl insert_rows를 쓰면 병합이 밀리지 않아 표가 깨진다 (2026-10-15)
-  P('- **엑셀 열 범위·병합(반드시 지킨다)**: 각 시트의 열 범위는 템플릿 그대로다(시트 폭 = 1행 제목바의 병합 범위). 모든 행을 이 폭에 맞춘다. 섹션 배너·본문 문단은 시트 폭 끝까지 병합하고, 표는 표의 열 수가 시트 폭보다 적으면 마지막 열을 시트 폭 끝까지 병합한다. 시트 폭 밖의 열에는 아무것도 쓰지 않는다.');
-  P('  - xlsx를 만든 뒤 openpyxl로 고칠 때(「확인 필요 사항」 표 덧붙이기 등) `insert_rows`·`delete_rows`·`move_range`로 행을 끼우거나 지우지 않는다. openpyxl은 행을 끼워도 병합 범위·행 높이·서식을 함께 옮기지 않아서 표가 깨진다. 중간에 행을 넣어야 하면 그 시트를 다시 만든다(스킬이 입력 파일로 만드는 방식이면 입력을 고쳐 다시 만든다). 마지막 행 아래에 덧붙이는 것은 그대로 해도 된다.');
-  P('  - 병합하기 전에 병합할 범위의 둘째 칸부터 값이 있으면 병합하지 않는다(병합하면 그 값이 지워진다). 글자가 잘리지 않게 행 높이를 줄 수에 맞춘다.');
-  P('  - 파일을 전달하기 전에 아래 점검 코드로 모든 시트를 확인한다. 나온 행을 고치고 다시 실행해 「이상 없음」이 나와야 전달한다.');
-  P('```python'); ['import openpyxl', 'wb = openpyxl.load_workbook(PATH)', 'bad = []', 'for ws in wb.worksheets:', '    top = [m for m in ws.merged_cells.ranges if m.min_row == 1]', '    W = top[0].max_col if top else ws.max_column  # 시트 폭 = 1행 제목바 병합 끝 열', '    right = {}', '    for m in ws.merged_cells.ranges:', '        for r in range(m.min_row, m.max_row + 1): right[r] = max(right.get(r, 0), m.max_col)', '    for row in ws.iter_rows(min_row=2):', "        if not any(c.value not in (None, '') for c in row): continue", "        used = [c.column for c in row if c.value not in (None, '') or any(getattr(c.border, k).style for k in ('left', 'right', 'top', 'bottom'))]", '        r, last = row[0].row, max(used)', "        if last > W: bad.append((ws.title, r, '시트 폭 밖의 열'))", "        elif max(last, right.get(r, 0)) < W: bad.append((ws.title, r, '시트 폭까지 병합 안 됨'))", "print(bad or '이상 없음')"].forEach(l=>P(l)); P('```');
-  // 참고 SQL 파일 - 사양서에는 SQL을 넣지 않고 설계자 확인용 별도 .sql (2026-10-28)
-  if(o.sqlFile){
-    P('- **참고 SQL 파일(반드시 지킨다)**: SQL은 사양서에 넣지 않고 별도 파일 `{프로그램명}_참고SQL.sql`(설계자 확인용)로 만든다. 사양서 어디에도 SQL·SQL 파일·바인드 변수를 쓰거나 가리키지 않는다. 개발자 전달 여부는 설계자가 정하며, 개발자는 사양서(테이블 정보·레이아웃·기능)로 SQL을 직접 작성하는 것이 기본이다.');
-    P('  - 파일 머리 주석에 프로그램명·「참고 SQL (설계자 확인용)」·근거 자료·바인드 변수 목록을 쓰고, 절 제목에는 「참고」를 넣는다(예: 「1. 조회 참고 SQL」, 「2. 저장 참고 SQL」). SQL 문은 `;`로 끝낸다.');
-    P('  - 모든 SQL 문의 바로 위 줄에 아래 주석을 문구 그대로 넣는다(SQL이 여러 개면 각각).');
-    P('    `-- '+SQL_REF_NOTE+'`');
-    P('  - SQL 규칙: ANSI 표준으로 한 벌만 작성(ANSI JOIN, COALESCE·NULLIF 등). 모든 WHERE의 첫 조건은 TENANT_ID, 둘째는 CO_CD(바인드 :tenantId, :coCd · 그 컬럼이 없는 테이블은 「확인 필요 Qn」). 테이블 뒤 `${nolock}` 힌트 플레이스홀더(뷰 제외). 바인드 변수는 컬럼ID의 camelCase(:itemCd). 조회 정렬순서(ORDER BY)가 입력에 없으면 임의로 정하지 않고 「확인 필요 사항」에 올린다.');
-    P('  - 조회조건: 필수가 아닌 조회조건은 값이 비어 있으면(NULL 또는 \'\') 그 조건을 적용하지 않도록 작성한다. 이 처리는 SQL에만 쓰고, 사양서에 「입력하지 않은 조건은 전체 조회」 같은 문장으로 쓰지 않는다.');
-    P("    - 같음: `AND (COALESCE(:itemCd, '') = '' OR a.item_cd = :itemCd)` · 포함: `AND (COALESCE(:itemNm, '') = '' OR a.item_nm LIKE CONCAT('%', :itemNm, '%'))` · 기간: `AND a.update_dt BETWEEN COALESCE(NULLIF(:updateDtFrom, ''), '1900-01-01') AND COALESCE(NULLIF(:updateDtTo, ''), '2999-12-31')`(datetime이면 To 날짜의 하루 끝까지) · 필수 조건: `AND a.plant_cd = :plantCd`");
-    P('  - SQL 작성 및 주석 지침: 1) 사양서(위 「작성 근거」의 자료 전체 포함)에 명시된 테이블·컬럼·업무 규칙·처리 조건은 별도 주석 없이 구현한다. 함께 준 SQL·소스·첨부 파일에서 확인되는 테이블·컬럼·JOIN·조건도 명시된 것으로 본다. 2) 업무 프로세스와 테이블 레이아웃으로 요건은 알지만 구현 방식이 사양서에 없는 부분(JOIN·서브쿼리·조회 방식·성능 등)은 기술적으로 판단해 구현하고 코드 우측에 `-- '+SQL_TECH_NOTE+'` 를 문구 그대로 단다. 근거 없이 업무 규칙·데이터 관계를 만들지 않으며, 근거가 부족하면 `NULL AS 별칭 -- 확인 필요 Qn`처럼 자리표시로 두고 「확인 필요 사항」 표에 같은 번호로 올린다. 3) 사양서에 없지만 내부 개발 규칙(ANSI, TENANT_ID·CO_CD, `${nolock}`, camelCase 등)으로 정해지는 부분은 그 줄 우측에 `-- '+SQL_RULE_NOTE+'` 를 단다(한 SQL문에서 처음 적용한 줄에만). 4) 받은 기존 SQL의 별칭·컬럼 순서·형식은 최대한 유지한다. 5) SQL 안의 주석은 참고문 주석, 수정 개발의 `-- (추가)`/`-- (수정)`, 위 두 문구, 「확인 필요 Qn」만 쓴다. 한 줄에 둘 이상이면 `--` 하나 뒤에 「 · 」로 잇는다.');
-  } else P('- SQL: 사양서에 SQL·바인드 변수를 쓰지 않고, 참고 SQL 파일도 만들지 않는다.');
-  if(o.trace) P(`- 응답 끝에 규칙 반영표(아래 3절 규칙 번호 | 반영된 시트·절 | 단위테스트 번호)를 표로 붙인다(사양서에는 규칙 번호를 쓰지 않는다).${prRules.length&&prAny?' (R… 규칙과 P… 업무 규칙 모두)':''}`);
-  if(o.dbq) P('- 응답 끝에 「개발 DB 확인 쿼리」(SELECT만)를 붙인다: 사용 테이블의 컬럼 길이·타입 비교, 다른 용도로 재사용하는 컬럼의 값별 건수, 사이트(추가) 테이블의 기존 데이터, 메시지 문구 검색(B_MESSAGE), 공통코드 값 조회 등 「확인 필요 사항」을 확인할 쿼리를 Q 번호와 함께 쓴다. 사양서 시트에는 넣지 않는다.');
+  const QS=spOpenQs();
+  P('[사양서 작성 요청]');
+  P(`첨부한 목업 html 파일(「${screenTitle()||b.name||'목업'}」 화면)과 아래 입력으로 UNIERP AX 엑셀 프로그램사양서(xlsx)와 참고 SQL 파일(.sql)을 작성해줘. 한 번에 만들지 말고 【진행 방식】대로 단계마다 멈춰줘.`);
+  P('- AX사양서도구의 스크립트·빌더·DB 접속과 API 키·토큰·비밀번호·.env 같은 비밀값은 쓰지 않는다(작업 폴더에 있어도 열거나 실행하지 않는다). 필요한 자료는 【자료 요청】으로 받는다.');
+  P('- 설치된 사양서 작성 스킬이 있으면 xlsx 생성·점검을 돕는 데만 쓴다. 시트 구성·내용·표기는 【작성 기준】을 따른다(스킬 규칙·예시와 다르면 【작성 기준】).');
+  P('- 읽는 법: 진행·질문·자료 요청은 【진행 방식】【자료 요청】을, 사양서 내용·형식은 【작성 기준】을, 입력을 읽는 법은 【입력 해석 규칙】을 따른다. 같은 대상에 서로 다른 지시가 보이면 한쪽으로 정하지 말고 ② 질문에서 묻는다.');
+  P('');
+  P('【이번 요청】');
+  P(`- 프로그램: ${b.name||screenTitle()||Q}${(b.pgmId||'').trim()?' ('+b.pgmId.trim()+')':' (프로그램ID 없음)'}`);
+  P(`- 대상 DB: ${dbl}`);
+  P(`- 개발 방식: ${DEV[dv]||'신규'}`);
+  P(`- 기준 표준 프로그램: ${dv==='mod'?((b.base||'').trim()||Q):'없음'}${dv==='mig'?' (이관 대상 레거시 프로그램: '+((b.base||'').trim()||Q)+')':''}`);
+  P(`- 요약 시트(7.요약사양): ${o.summary?'예':'아니오'}`);
+  P(`- html 목업: ${o.mockup?'예':'아니오'}`);
+  P(`- 규칙 반영표: ${o.trace?'예':'아니오'}`);
+  P(`- AI 보완: ${pr.aiFill?'예':'아니오'}`);
+  P('- 참고 SQL 파일: 예(항상 · 사양서에는 SQL을 넣지 않는다)');
+  P(`- 적용 작성 기준: ${rule.label}`);
+  P('');
+  SP_FLOW_LINES.forEach(x=>P(x));
+  P('');
+  SP_DATAREQ_LINES.forEach(x=>P(x));
+  P('');
+  rule.text.split('\n').forEach(x=>P(x));
+  P('');
+  spInputRules({S,b,o,dv,fAny,pr,prRules,QS,rules,alAny}).forEach(x=>P(x));
   P('');
   const Q1=String(S.free.s1||'').trim()?'(서술 원문 참고)':Q;
   P('## 1. 기본정보');
@@ -10106,7 +10316,6 @@ function spBuildPrompt(){
     P('| No | 확인 내용 | 현재 사양서 | 결정 주체 | 선택지 · 근거 |'); P('|---|---|---|---|---|');
     QS.forEach(q=>P(`| ${q.id} | ${cv(q.what)} | ${cv(q.now)||'-'} | ${cv(q.who)||Q} | ${cv(q.opts)||Q} |`)); }
   if((S.policyExtra||'').trim()){ P(''); P('## 추가 지침'); S.policyExtra.split('\n').filter(s=>s.trim()&&!mbSpecIsConc(s)).forEach(s=>P('- '+s.trim().replace(/^[-·•]\s*/,''))); }
-  if(o.fallback){ P(''); spFallbackSpec(o,prAny,alAny).forEach(x=>P(x)); }
   return L.join('\n');
 }
 function spBuildSummary(){
@@ -10135,9 +10344,14 @@ function spProcSummary(){
 window.spBuildPromptText=function(){ return spBuildPrompt(); };
 // 점검용 읽기 전용 헬퍼(화면 동작에는 쓰지 않음)
 window.__spDbg={srcsGet:o=>srcsGet(o),itemState:it=>itemState(it),items:()=>spItems()};
-window.spCopy=function(){
-  const txt=spBuildPrompt();
-  const done=()=>spToast('복사했어요 · Claude 새 대화에 목업 html 파일과 함께 붙여 넣으세요');
+// 복사 직전에 DB의 「작성 기준」을 다시 확인한다(관리자가 방금 바꿨어도 최신으로) - 최대 6초 기다리고, 못 받으면 가진 것으로 만든다
+let spCopyBusy=false;
+window.spCopy=async function(){
+  if(spCopyBusy) return; spCopyBusy=true;
+  try{ await Promise.race([spRuleLoad(true),new Promise(r=>setTimeout(r,6000))]); }catch(e){}
+  spCopyBusy=false;
+  const txt=spBuildPrompt(), rc=spRuleCurrent();
+  const done=()=>{ spToast(rc.src==='db'?'복사했어요 · Claude 새 대화에 목업 html 파일과 함께 붙여 넣으세요':'복사했어요 · DB 작성 기준을 쓰지 못해 내장 기본 기준으로 만들었어요'); try{ spRuleInfoRefresh(); }catch(e){} };
   const fallback=()=>{ const ta=document.createElement('textarea'); ta.value=txt; ta.style.cssText='position:fixed;left:-9999px;top:0'; document.body.appendChild(ta); ta.select();
     let ok=false; try{ ok=document.execCommand('copy'); }catch(e){} ta.remove(); if(ok) done(); else mbAlert('복사하지 못했습니다. 프롬프트를 직접 선택해서 복사해 주세요.'); };
   try{ if(navigator.clipboard&&window.isSecureContext) navigator.clipboard.writeText(txt).then(done,fallback); else fallback(); }catch(e){ fallback(); }
@@ -10599,7 +10813,9 @@ const mbAdmin={
   usage:null, usageLoaded:false, usageTotal:0,
   userUsageLoaded:false, userBytes:{}, userBytesTotal:0,
   promptMode: mbSkinLabel(mbGetSkin()),
-  promptCache:{}, promptLoaded:{}, promptSaving:false, promptDirty:false
+  promptCache:{}, promptLoaded:{}, promptSaving:false, promptDirty:false,
+  // 📋 사양서 프롬프트 탭 - view: extract(규칙 추출 프롬프트) | rule(작성 기준) · draft: 탭을 오갈 때 남겨 두는 저장 전 내용
+  spp:{view:'extract', mode:'Thin', cache:{}, loaded:{}, draft:{}, dirty:false}
 };
 const MB_ADMIN_PAGE_SIZE=100;
 // 일자별 통계 탭은 무한스크롤 창(logsLimit) 안의 일부만으로는 정확한 건수를 낼 수 없으므로,
@@ -10705,17 +10921,24 @@ function mbAdminRender(){
     <div class="cl-tab ${mbAdmin.tab==='feedback'?'on':''}" onclick="mbAdminSwitchTab('feedback')">💬 Feedback</div>
     <div class="cl-tab ${mbAdmin.tab==='usage'?'on':''}" onclick="mbAdminSwitchTab('usage')">💾 사용량</div>
     <div class="cl-tab ${mbAdmin.tab==='prompts'?'on':''}" onclick="mbAdminSwitchTab('prompts')">🤖 AI프롬프트</div>
+    <div class="cl-tab ${mbAdmin.tab==='specprompt'?'on':''}" onclick="mbAdminSwitchTab('specprompt')">📋 사양서 프롬프트</div>
   </div></div>`;
   let content;
   if(mbAdmin.tab==='logs') content=mbAdminRenderLogs();
   else if(mbAdmin.tab==='users') content=mbAdminRenderUsers();
   else if(mbAdmin.tab==='feedback') content=mbAdminRenderFeedback();
   else if(mbAdmin.tab==='usage') content=mbAdminRenderUsage();
+  else if(mbAdmin.tab==='specprompt') content=mbAdminRenderSpecPrompts();
   else content=mbAdminRenderPrompts();
   body.innerHTML=tabs+content;
   if(mbAdmin.tab==='prompts') mbAdminFillPromptTextarea();
+  if(mbAdmin.tab==='specprompt') mbAdminSppFill();
 }
-function mbAdminSwitchTab(t){ mbAdmin.tab=t; mbAdminRender(); mbAdminEnsureLoaded(); }
+function mbAdminSwitchTab(t){
+  const go=()=>{ if(mbAdmin.tab==='specprompt'&&t!=='specprompt'){ mbAdmin.spp.dirty=false; mbAdmin.spp.draft={}; } mbAdmin.tab=t; mbAdminRender(); mbAdminEnsureLoaded(); };
+  if(mbAdmin.tab==='specprompt'&&t!=='specprompt'&&mbAdmin.spp.dirty) mbConfirm('저장하지 않은 변경사항이 있습니다. 그래도 이동할까요?',go);
+  else go();
+}
 // 회원 목록+임시저장 한도를 불러온다. 「회원 정보」 탭과 「사용량」 탭(사용자별 사용량 패널)이
 // 똑같이 이 데이터가 필요하므로 한 곳으로 뽑아 공유한다 - 둘 중 어느 쪽을 먼저 열어도 한 번만
 // 받아오고, usersLoaded 플래그로 재요청을 막는다.
@@ -10789,6 +11012,8 @@ async function mbAdminEnsureLoaded(){
     if(!mbAdmin.usersLoaded) tasks.push(mbAdminEnsureUsersLoaded());
     if(!mbAdmin.userUsageLoaded) tasks.push(mbAdminLoadUserBytes());
     if(tasks.length){ await Promise.all(tasks); if(mbAdmin.tab==='usage') mbAdminRender(); }
+  } else if(mbAdmin.tab==='specprompt'){
+    await mbAdminSppEnsureLoaded();
   } else if(mbAdmin.tab==='prompts'){
     const m=mbAdmin.promptMode;
     if(!mbAdmin.promptLoaded[m]){
@@ -11269,6 +11494,118 @@ async function mbAdminSavePromptClick(){
     if(st){ st.textContent='❌ 저장 실패: '+esc(e.message); st.className='adm-prompt-status err'; }
   }
   if(btn){ btn.disabled=false; btn.textContent='💾 저장'; }
+}
+
+// ---- 📋 사양서 프롬프트(관리자) — 「규칙 추출 프롬프트」와 「작성 기준」을 DB(mb_spec_prompts)로 관리 (2026-12-01) ----
+// 흐름: ① 「규칙 추출 프롬프트」 복사 → AX사양서도구 파일(.env 제외)과 함께 Claude에 넣어 실행 → ② 결과의 「작성 기준」 블록을
+//       「작성 기준 · Thin」에 붙여 넣고 저장 → 사양서 프롬프트 5.완성 「프롬프트 복사」가 이 작성 기준으로 완성 프롬프트를 만든다.
+// 조회(mb_get_spec_prompt)는 공개 RPC, 저장(mb_admin_update_spec_prompt)은 RPC 안에서 mb_users.auth_yn='Y'를 다시 확인한다.
+// 「규칙 추출 프롬프트」는 DB에 저장된 것이 없으면 아래 내장 기본값을 쓴다(고정 결정을 바꿀 때 배포 없이 고치도록 DB 저장 가능).
+const SPEC_EXTRACT_PROMPT_DEFAULT="[목업빌더 사양서 프롬프트 — 「작성 기준」 생성 요청]\n\n함께 첨부한 AX사양서도구(컨설턴트판) 파일 전체를 분석해서, 목업빌더 사양서 프롬프트에 들어갈 「작성 기준」을 처음부터 다시 만들어줘.\n이 결과물은 목업빌더 「목업관리 → 사양서 프롬프트」에 그대로 붙여 넣어 DB에 저장되고, 이후 모든 사양서 작성 요청에 쓰인다. 누락·오류·충돌·잘못된 규칙이 하나라도 있으면 모든 사양서가 잘못 만들어지므로, 아래 절차와 점검을 빠짐없이 지켜줘.\n\n==================================================\n1. 이 「작성 기준」이 쓰이는 환경 (반드시 이해하고 시작)\n==================================================\n- 사양서를 쓰는 AI(Claude 등)는 도구·빌더·DB·런타임·인터넷에 연결되지 않는다. 스크립트·명령·폴더·토큰을 쓸 수 없다. 가진 것은 목업빌더가 만든 프롬프트, 목업 html, 컨설턴트가 첨부한 파일·이미지·텍스트뿐이다.\n- 산출물: 엑셀 프로그램사양서 xlsx 1개(AI가 Python openpyxl 등으로 직접 만든다) + 별도 참고 SQL 파일(.sql) 1개.\n- 목업빌더가 만드는 완성 프롬프트는 아래 순서이며, 네가 만드는 것은 그중 ③ 「작성 기준」 하나뿐이다. ①②④⑤는 목업빌더가 넣으므로 「작성 기준」에 다시 쓰지 말고, 필요하면 이름으로 가리키기만 한다.\n  ① 【이번 요청】 — 목업빌더가 채우는 값(이 이름 그대로): 프로그램 · 대상 DB(Oracle / MySQL / MSSQL / 미지정) · 개발 방식(신규 / 수정 / 이관) · 기준 표준 프로그램 · 요약 시트(7.요약사양)(예/아니오) · html 목업(예/아니오) · 규칙 반영표(예/아니오) · AI 보완(예/아니오) · 참고 SQL 파일(항상 예) · 적용 작성 기준(표시용)\n  ② 【진행 방식】 — 한 번에 만들지 않는다: ①분석 → ②정할 것(Q, 권장안 포함)·받을 자료(D)를 한 번에 묶어 질문하고 멈춤 → ③답 반영(미정·못 받은 자료는 확인 필요로) → ④초안 1판(xlsx + 참고 SQL) · 작성 후 점검 · 파일 점검(열 범위·병합 점검 코드) 후 멈춤 → ⑤수정은 새 판(_2…) → ⑥\"확정\"이라고 할 때만 완료. 묻지 않는 것 = 입력·첨부·【작성 기준】으로 답이 나오는 것과 「작성 기준」이 사람이 나중에 채우도록 비워 두라고 한 칸.\n  ③ 【작성 기준】 — 네가 만드는 것\n  ④ 【자료 요청】 — 필요한 소스·데이터는 프로그램명을 적거나 대상 DB 문법의 SELECT 한 문장(필요 컬럼·행 수 제한·TENANT_ID/CO_CD 자리표시 · SELECT만)으로 요청하고 결과를 받는다. 번호 D1, D2… 표준 사양서 템플릿 xlsx도 여기서 요청하고, 받으면 그 서식을 그대로 쓴다.\n  ⑤ 【입력 해석 규칙】 — 목업빌더 입력 표시(「[확인필요]」 = 아직 안 정한 값 · 「(스키마 조회)」「(자동)」 = 컬럼·테이블 미정), 2절 표의 칸 뜻, 정렬 서식, 규칙 번호(R…/P…)와 막기 표시, 1-2절 업무 프로세스, 4절 테이블 구분·테이블 정보 형식, 6절 번호 고정, 서술 원문·추가 지침, 개발 방식 판단, 화면 종류 → 프로그램 유형(등록 → 등록(M) · 조회 → 조회(Q) · 리포트(출력) → 출력(O)), 규칙 반영표. 그 뒤에 입력 데이터 1~6절(기본정보 · 업무 프로세스 · 화면 항목 · 규칙 · 테이블 · 공통코드 · 번호 고정 확인 필요 사항 · 추가 지침)\n- 「작성 기준」 안에서 이번 요청 값에 따라 달라지는 규칙은 조건 문장으로 쓴다. 예) \"【이번 요청】의 개발 방식이 「수정」이면 …\", \"요약 시트가 「예」이면 …\". 위 ①에 없는 이름의 값을 새로 만들어 조건으로 쓰지 않는다.\n\n==================================================\n2. 매번 전체를 새로 만든다\n==================================================\n- 이번 판의 「이번_판_바뀐_것.md」·_엔진판.json의 변경 목록만 보고 고치지 않는다. 중간 판을 건너뛰었을 수 있으므로, 첨부한 파일 전체를 처음부터 읽고 「작성 기준」 전체를 새로 쓴다. 변경 목록은 \"놓치기 쉬운 곳\"을 찾는 참고로만 쓴다.\n- 예전에 만든 「작성 기준」이 대화에 있어도 근거로 쓰지 않는다. 근거는 이번에 첨부한 파일과 아래 3절 고정 결정뿐이다.\n- 판 정보는 _엔진판.json(또는 처음_읽어주세요.md)의 version 값을 쓴다.\n\n==================================================\n3. 고정 결정 — 도구 파일보다 항상 우선 (바꾸거나 빼지 말 것)\n==================================================\nD-01 외부 연결 없음: 도구가 빌더·DB·런타임·Data Studio·스크립트로 하던 일(기준 화면 찾기·읽기, 서비스 요약, 목업 생성, 현행 화면 캡처, 고객 DB 조회, 도메인 판단, 검사기 실행, 확정·업로드, 채번대장·폴더 관리, 업데이트)은 「작성 기준」에 절차로 쓰지 않는다. 그 결과가 사양서 내용에 필요하면 \"첨부·입력에 있으면 그것을 쓰고, 없으면 【자료 요청】으로 받는다(받지 못하면 「확인 필요 Qn」)\"로 바꿔 쓴다.\nD-02 진행: 업무 판단이 필요한 것은 권장안을 붙여 【진행 방식】의 질문(Q)으로 묻고 답을 기다린다. 도구의 \"권장안으로 진행하고 묻지 않는다\"·\"장부에 올리고 진행한다\"는 쓰지 않는다. 규칙·입력·첨부로 답이 나오는 것은 묻지 않고 정한다.\nD-03 미확정 표기: 사양서에는 「확인 필요 Qn」만 쓴다(값이 없으면 「확인 필요 Q1」, 현재 값이 있으면 「값 (확인 필요 Q1)」). 내용은 4.기술사양 맨 마지막 절 「확인 필요 사항」 표 `No | 확인 내용 / 현재 사양서 | 결정 주체 | 선택지 · 근거 | 답변`(답변 칸은 비움)에 모은다. 「확인 필요 Qn」 문구와 표의 No 칸은 빨간 글자(#FF0000). 도구의 `[확인필요: …]` 대괄호 표기와 미확정 장부는 쓰지 않는다. 질문 단계에서 답을 받은 것은 표에 넣지 않는다.\nD-04 메시지코드: 필요하면 【자료 요청】으로 B_MESSAGE 조회 쿼리를 주고 결과를 받는다. 결과로 확인된 코드만 코드와 문구를 함께 쓴다. 결과가 없거나 쓰지 않기로 하면 메시지코드를 적지 않는다(문구만 · 문구도 없으면 「메시지 안내 후 …」). 메시지코드를 잠정 채번하거나 지어내지 않는다. 표준코드(B_MAJOR/B_MINOR)도 같은 원칙으로 조회해서 확인된 값만 쓴다.\nD-05 SQL: 사양서(모든 시트)에 SQL·쿼리문·바인드 변수·SQL 파일 언급을 넣지 않는다. SQL은 늘 별도 파일 `{프로그램명}_참고SQL.sql`로 만든다. 도구의 \"4.기술사양에 콤보·조회 SQL\" 규칙은 참고 SQL 파일 규칙으로 옮긴다. 참고 SQL 파일 규칙(그대로 넣는다):\n  - 파일 머리 주석: 프로그램명 · 「참고 SQL (설계자 확인용)」 · 근거 자료 · 바인드 변수 목록. 절 제목에 「참고」(예: 1. 조회 참고 SQL). SQL 문은 `;`로 끝낸다.\n  - 모든 SQL 문 바로 위 줄에 문구 그대로: `-- 해당 SQL 은 참고문이며, 실제 개발에 필요한 부분은 사양서를 기반으로  Code & Sql 을 사용하여 Logic을 개발한다.`\n  - ANSI 표준 한 벌(ANSI JOIN, COALESCE·NULLIF). 모든 WHERE의 첫 조건 TENANT_ID, 둘째 CO_CD(바인드 :tenantId, :coCd · 그 컬럼이 없는 테이블은 「확인 필요 Qn」). 테이블 뒤 `${nolock}`(뷰 제외). 바인드 변수는 컬럼ID의 camelCase. 정렬순서(ORDER BY)가 입력에 없으면 정하지 않고 확인 필요.\n  - 필수가 아닌 조회조건은 값이 비면 조건을 적용하지 않게 쓴다(SQL에만 · 사양서에 이 문장을 쓰지 않는다).\n  - 주석: 사양서에 근거가 있으면 주석 없음 / 근거는 있으나 구현 방식이 없으면 `-- 해당 부분은 사양서의 업무 프로세스 및 테이블 레이아웃을 근거로 기술적 판단하에 구현` / 내부 개발 규칙으로 정해지면 `-- 사양서 미기술: 내부 개발 규칙에 따라 적용`(한 문장에서 처음 적용한 줄만) / 근거가 없으면 `NULL AS 별칭 -- 확인 필요 Qn` / 수정 개발은 `-- (추가)` `-- (수정)`.\nD-06 너비: 2.1·2.2의 「너비」 칸(그리드 열 포함)은 입력·첨부에 너비가 명시된 경우에만 그 값을 쓰고, 그 밖에는 「자동」으로 쓴다. 목업 캔버스에 그려진 칸 폭은 명시로 보지 않는다. 도구의 \"실화면 폭 중앙값\" 규칙은 쓰지 않는다. 그리드 높이도 명시가 없으면 「자동」.\nD-07 구사양서(PPT)는 만들지 않는다. PPT 관련 규칙은 모두 뺀다.\nD-08 프로그램ID: 채번하지 않는다. 입력에 있으면 그대로, 없으면 시트의 프로그램ID 칸은 공란. 파일명은 ID가 있으면 `{프로그램ID}_{프로그램명}_excel_{YYYYMMDD}_{판}.xlsx`, 없으면 `_ID미정_{프로그램명}_excel_{YYYYMMDD}_{판}.xlsx`. 판은 1부터, 수정할 때마다 올린다.\nD-09 사양서는 개발자가 읽는다: 최종 결과만 쓰고 대화 경위·누가 언제 정했는지·정정 이력·근거 메모를 시트에 쓰지 않는다(응답 본문에만). 규칙 번호(R01·P01 등)를 사양서에 쓰지 않는다.\nD-10 다른 사용자가 같은 데이터를 먼저 수정한 경우(동시 수정·잠금·버전 비교)는 사양서 어디에도 쓰지 않고 확인 필요로도 올리지 않는다.\nD-11 사양서 내용끼리 충돌하면 안 된다: 같은 대상(항목·테이블·컬럼·규칙·메시지·코드값·확인 필요 번호)은 모든 시트·참고 SQL 파일에서 같은 내용으로 쓴다. 같은 내용은 처음 기술한 곳에만 두고 뒤에서는 지운다(예외: 모듈·서브모듈·프로그램ID·작성자·프로그램명·작성일).\nD-12 엑셀 서식: 표준 템플릿(02_현행자료수집/2.1…/FIAAMUI0011_… .xlsx)의 시트 구성·열 범위·머리 영역·표 머리글·병합·글꼴·색을 따른다. 모든 행은 1행 제목바 폭에 맞추고 바깥 틀·표 테두리가 끊기지 않게 하며, 줄바꿈 셀은 글자가 잘리지 않게 행 높이를 맞춘다. 만든 뒤 openpyxl로 행을 끼우거나 지우지(insert_rows·delete_rows·move_range) 않는다.\n\n==================================================\n4. 분석 절차 (순서대로 · 건너뛰지 않는다)\n==================================================\n4-1. 파일 목록: 첨부 안의 파일을 모두 나열하고 아래로 분류한다.\n  [규칙 원본] 컨설턴트판_헌법.md · .claude/agents/consultant_spec-agent.md · .claude/skills/excel-spec-from-request/SKILL.md · .claude/skills/project-guideline/SKILL.md · 03_Policy_Rule작성/3.1…/엑셀_프로그램사양서 작성기준.md · 엑셀_작성지침.md · 3.2…/excel_spec.json · 엑셀_프로그램사양서_Inspection_Rule_작성지침.md · 3.4.1…/guide_excel.json · 3.6…/단위테스트_작성기준.md · unit_test_spec.json · 3.8…/design_qc.json · spec_intake.json · 02_현행자료수집/2.5…/개발Objects_명명규칙.md · 처음_읽어주세요.md\n  [서식 원본] 02_현행자료수집/2.1…/ 표준 사양서 xlsx(FIAAMUI0011 판 우선, MM.PO 판은 비교용)\n  [데이터 스냅샷] B_MESSAGE.json · B_MINOR.json · 002_ax_erp_table_schema.json 등 — 규칙 근거로만 보고 값을 「작성 기준」에 옮기지 않는다(필요한 값은 사양서 작성 때 【자료 요청】으로 받는다)\n  [범위 밖] 목업 킷·목업 샘플 그림·코딩 규칙(3.4.2·3.4.3)·스크립트(.py)·Loop 전용 문서 — 엑셀 사양서 내용을 정하는 문장이 있을 때만 그 문장을 본다\n  [열지 않음] .env·토큰·비밀값 파일 — 열거나 인용하지 않는다\n  ※ 위 [규칙 원본] 중 없는 파일이 있거나 이름·자리가 바뀌었으면, 「작성 기준」을 만들기 전에 그 목록을 보여 주고 멈춰서 물어본다. 짐작해서 채우지 않는다. 새로 생긴 규칙 파일이 보이면 분류해서 함께 분석한다.\n4-2. 규칙 후보 추출: [규칙 원본]의 모든 규칙(번호가 있는 규칙은 번호마다 · 번호가 없는 문서는 절마다)을 후보로 뽑고 출처(파일·번호/절)를 붙인다. JSON 규칙은 id·제목·본문·severity·적용 범위(컨설턴트판 전용 / Loop 전용 / 공통)를 모두 읽는다.\n4-3. 분류: 후보마다 하나로 정한다.\n  - 반영: 엑셀 사양서·참고 SQL 내용을 정하는 규칙\n  - 변환: 도구·연결을 전제로 하지만 내용 규칙이 들어 있는 것(→ 3절 D-01 방식으로 바꿔 반영)\n  - 제외: 도구 조작·배포·개발·런타임 테스트·Loop 전용·md 사양서·목업 그리기 규칙 / 3절 고정 결정과 반대인 것\n4-4. 우선순위: 1) 3절 고정 결정 2) 컨설턴트판 헌법 3) 컨설턴트 에이전트·스킬 4) 엑셀 작성기준.md(본문의 「정정」 표시가 우선) 5) guide_excel·excel_spec·design_qc·단위테스트 기준 6) 그 밖. 같은 단계 안에서는 컨설턴트판 전용 표시가 공통·Loop보다, 더 최근 정정이 예전 문장보다 우선한다. 판정한 충돌은 모두 보고서 「충돌 해소」 표에 적는다.\n4-5. 검사 규칙 변환: excel_spec.json·design_qc.json·spec_intake.json 중 사양서 내용으로 확인할 수 있는 것은 「작성 기준」 끝 「작성 후 자체 점검」 목록으로 옮긴다(도구·DB 대조가 필요한 부분은 빼고 내용 기준만).\n4-6. 서식 추출: 표준 템플릿 xlsx를 직접 열어 시트별로 시트 이름·순서, 1행 제목바 병합 범위(시트 폭), 머리 영역 라벨/값 배치, 표 머리글 문구와 열 수, 공통 체크리스트 문구, 열 너비, 색(제목바·라벨·노란 변경 칸), 글꼴·크기를 읽어 「서식」 절에 적는다. 템플릿을 열 수 없으면 멈추고 알린다. 다른 문서와 템플릿 실물이 다르면 실물을 따른다.\n\n==================================================\n5. 「작성 기준」 구성 (이 절 제목·순서를 그대로 쓴다)\n==================================================\n0. 적용 범위와 우선순위 — 이 기준과 【진행 방식】【자료 요청】【입력 해석 규칙】·입력 데이터의 관계, 충돌 시 우선순위(입력 데이터의 사실 > 이 기준의 작성 방식, 단 「반드시 지킨다」 표시 규칙은 그대로)\n1. 공통 원칙 — 임의 생성 금지, 근거(프롬프트·목업·첨부·받은 자료), 무모순, 중복 삭제와 정본 위치, 문체(3.기능사양은 사용자 매뉴얼 문체 · 한 문장 한 사실 · 화면 항목명은 [대괄호]), 개요 번호 체계(1. → 1-1. → 1) → ·)\n2. 산출물 — 파일명, 시트 구성(0.변경이력~6.단위테스트 9시트 · 요약 시트가 「예」이면 7.요약사양), 참고 SQL 파일\n3. 시트별 작성 기준 — 0.변경이력 / 1.개요 / 2.화면LO / 2.1.Selection Layout / 2.2.Display Layout / 3.기능사양(맨 앞 「처리 흐름」 표 포함) / 4.기술사양(절 순서 포함) / 5.테이블 레이아웃 / 6.단위테스트 / 7.요약사양 — 시트마다 머리 영역, 표 머리글, 칸별로 무엇을 어떻게 쓰는지. 1.개요에서는 칸마다 「입력값 / 질문해서 정함 / 사람이 나중에 채우므로 「-」·공란(묻지 않음)」 중 무엇인지 밝힌다(【진행 방식】이 이것을 보고 물을지 정한다).\n4. 통제 어휘 — 표시타입(기본어·쓰는 모양 전체 표 · 어휘 밖일 때 옮기는 법), 필수, CRUD, 우선순위, 난이도, 수행빈도, 프로그램 유형 — 원본 표를 빠짐없이\n5. 명명 규칙 — 필드ID·컬럼·테이블 접두·필수 구조 컬럼 등 사양서에 필요한 것만\n6. 업무 설계 규칙 — 표준 서비스는 고치지 말고 확장으로((다)·(가)·(나) 판정과 4.기술사양 기재 방식 · 판정 근거는 첨부나 【자료 요청】으로 받은 소스), 돋보기(콤보 검색창 / 진짜 팝업) 구분, 콤보 출처 표기, 은행·계좌 표준 쌍, 공통 팝업, 개발 방식별(신규 / 수정 = 변경분만·★추가 ★변경 ★삭제·노란 바탕 / 이관) 작성법, 그 밖의 반영 규칙\n7. 메시지·코드 — 3절 D-04 그대로 + 원본의 메시지 관련 내용 규칙\n8. 확인 필요 사항 — 3절 D-03 그대로 + 꼭 점검해 올릴 항목(원본에서 뽑은 것)\n9. 참고 SQL 파일 — 3절 D-05 그대로 + 원본의 SQL 내용 규칙(ANSI 등)\n10. 단위테스트 — 사양서에 쓴 내용만 테스트, 정상·예외 케이스 기준, 테스트 데이터·예상결과 표기, 공통 체크리스트(템플릿 문구 그대로)\n11. 서식(엑셀) — 4-6에서 읽은 템플릿 실물 기준(시트별 표로)\n12. 【자료 요청】으로 받을 수 있는 자료 — 사양서 작성 중 자주 필요한 자료와 요청 방법(예: 메시지 B_MESSAGE, 표준코드 B_MAJOR·B_MINOR, 테이블·컬럼 정의, 뷰·프로시저 정의, 기준 화면 소스·워크플로우는 프로그램ID·명으로)\n13. 작성 후 자체 점검 — 4-5에서 옮긴 점검 + 무모순·중복·Q 번호 짝·서식 점검 목록\n\n==================================================\n6. 쓰는 법\n==================================================\n- 사양서를 쓰는 AI가 그대로 따를 수 있게 \"무엇을 · 어디에 · 어떻게\"로 쓴다. 설명·배경·역사·정정 경위는 쓰지 않는다.\n- 도구 이름·스크립트·명령·폴더 경로·규칙 번호(XL-R…·S2-…·DQ-…·UT-…)·Loop·QAO·07·2.4 같은 내부 용어를 「작성 기준」에 쓰지 않는다. 원본 규칙의 뜻만 옮긴다.\n- 원본에 없는 값·규칙·예시를 만들지 않는다. 원본 예시는 뜻이 맞을 때만 옮긴다.\n- 같은 규칙을 두 절에 쓰지 않는다. 다른 절에서 필요하면 \"○절 참고\"로 가리킨다.\n- 길이를 줄이려고 규칙을 빼지 않는다. 다만 같은 말을 되풀이하지 않는다.\n\n==================================================\n7. 제출 전 점검 (모두 통과할 때까지 고친 뒤 제출)\n==================================================\nC-01 커버리지: 4-2의 모든 후보가 보고서 「커버리지」 표에 있고, 반영·변환 후보는 「작성 기준」의 실제 위치(절)가 있다. 위치가 없는 반영 후보가 0건이다.\nC-02 고정 결정: 3절 D-01~D-12가 모두 「작성 기준」에 들어 있고, 이와 반대되는 문장이 0건이다(특히 `[확인필요` 표기, 메시지코드 잠정 채번, 사양서 안 SQL, 실화면 폭 너비, PPT, 프로그램ID 채번, 권장안으로 진행하고 묻지 않기).\nC-03 금지 표현: 「작성 기준」에 .py·python·명령어·스크립트 이름·빌더 토큰·extract·find·svc·mockup 생성기·cust_db·Data Studio 등록·finalize·채번대장·delta·폴더 경로·.env·규칙 번호가 0건이다.\nC-04 내부 충돌: 「작성 기준」의 절끼리 서로 다른 지시가 0건이다(같은 칸·같은 시트에 대한 지시를 모두 모아 대조한다).\nC-05 경계: 【진행 방식】【자료 요청】【입력 해석 규칙】과 겹치거나 반대되는 지시가 0건이고, 【이번 요청】에 없는 값 이름을 조건으로 쓴 곳이 0건이다.\nC-06 어휘: 통제 어휘 표의 값 수가 원본 표와 같다(표시타입 기본어 수·쓰는 모양, 필수, 수행빈도, 프로그램 유형 등 — 원본 개수와 함께 보고).\nC-07 서식: 시트 수·이름·순서와 표 머리글이 템플릿 실물과 같다.\nC-08 근거: 「작성 기준」의 모든 규칙이 원본 또는 3절에서 나왔다. 근거 없는 규칙 0건.\nC-09 형식: 결과물이 아래 8절 형식(시작·끝 표지 포함)이다.\nC-10 비밀값: 결과물(보고서·작성 기준)에 API 키·토큰·비밀번호·접속 정보가 0건이다. 첨부에 .env 같은 파일이 있어도 열거나 인용하지 않는다(목업빌더는 비밀값으로 보이는 내용이 있으면 저장을 막는다).\n\n==================================================\n8. 응답 형식\n==================================================\n[보고서] — 코드 블록 밖에 쓴다.\n 1) 판 정보(version · 생성일)와 분석한 파일 목록(분류 포함 · 없는 파일)\n 2) 커버리지 표: 출처 | 규칙 요지 | 처리(반영/변환/제외) | 「작성 기준」 위치 | 제외·변환 사유\n 3) 충돌 해소 표: 위치 | 충돌 내용 | 따른 쪽 | 근거(우선순위)\n 4) 지난 판과 무관하게 이번 원본에서 새로 보인 규칙·사라진 규칙(알 수 있는 범위에서)\n 5) 7절 점검 결과: C-01~C-10 각각 통과/건수\n 6) 사람이 판단해야 할 것(원본끼리 충돌해서 우선순위로도 못 정한 것 등) — 있으면 「작성 기준」을 내기 전에 먼저 묻고 멈춘다\n\n[작성 기준] — 아래 형식의 코드 블록 하나(```text … ```)로만 낸다. 이 블록 안의 내용이 그대로 DB에 저장된다. 블록 밖 설명을 블록 안에 넣지 않는다.\n첫 줄: 【작성 기준 — AX사양서도구 {version} 기준 · 생성일 {YYYY-MM-DD}】\n마지막 줄: 【작성 기준 끝】";
+const SPP_RULE_KIND={Thin:'rule_thin',Fat:'rule_fat',Mobile:'rule_mobile'};
+function mbAdminSppKind(){ const p=mbAdmin.spp; return p.view==='extract'?'extract':SPP_RULE_KIND[p.mode]; }
+function mbAdminRenderSpecPrompts(){
+  const p=mbAdmin.spp, kind=mbAdminSppKind(), rec=p.cache[kind], loaded=!!p.loaded[kind], ex=p.view==='extract';
+  const onDb=rec&&rec.db&&(rec.content||'').trim();
+  const at=rec&&rec.at?(window.mbSpecRule?window.mbSpecRule.fmtAt(rec.at):rec.at):'';
+  let info;
+  if(!loaded) info='불러오는 중…';
+  else if(rec&&rec.err) info='❌ 불러오지 못했습니다: '+esc(rec.err)+' — DB에 mb_spec_prompts 테이블·함수를 만들었는지 확인해 주세요.';
+  else if(ex) info=onDb?`DB 저장본 · ${esc(at)}${rec.by?' · '+esc(rec.by):''}`:'DB에 저장된 것이 없어 <b>내장 기본값</b>을 보여 줍니다(수정 후 저장하면 DB 저장본을 씁니다).';
+  else info=onDb?`DB 저장본 · ${esc(at)}${rec.by?' · '+esc(rec.by):''} — 사양서 프롬프트 「프롬프트 복사」가 이 내용을 씁니다.`:'DB에 저장된 작성 기준이 없습니다 — 사양서 프롬프트는 <b>목업빌더 내장 기본 기준</b>을 씁니다.';
+  const help=ex
+    ?`<b>① 규칙 추출</b> — 「📋 클로드용 프롬프트 복사」 → Claude 새 대화에 AX사양서도구 새 판 파일과 함께 붙여 넣기(<b>00_common_env/.env 같은 API 키·접속 정보 파일은 빼고</b> 넣으세요) → 보고서를 확인하고, 결과의 <b>「작성 기준」 코드 블록</b>만 복사해 「② 작성 기준 · Thin」에 붙여 넣고 저장합니다. 판을 건너뛰어도 매번 전체를 새로 만듭니다.`
+    :`<b>② 작성 기준</b> — 규칙 추출 결과의 「【작성 기준 — …】」부터 「【작성 기준 끝】」까지를 붙여 넣고 저장하세요. 앞뒤 설명·코드 블록 표시가 함께 붙어도 표지 사이만 저장합니다. 비밀값(API 키·토큰·비밀번호)으로 보이는 내용이 있으면 저장하지 않습니다. 비워서 저장하면 내장 기본 기준을 씁니다.`;
+  const seg=`<div class="cl-lineage-seg adm-mode-seg" style="flex-shrink:0;">
+      <span class="${ex?'on on-thin':''}" onclick="mbAdminSppSwitch('extract')">① 규칙 추출 프롬프트</span>
+      <span class="${!ex&&p.mode==='Thin'?'on on-thin':''}" onclick="mbAdminSppSwitch('rule','Thin')">② 작성 기준 · Thin</span>
+      <span class="adm-spp-off" title="준비 중 - 사양서 프롬프트는 씬모드 전용입니다">Fat (준비 중)</span>
+      <span class="adm-spp-off" title="준비 중 - 사양서 프롬프트는 씬모드 전용입니다">Mobile (준비 중)</span>
+    </div>`;
+  const btns=ex
+    ?`<button type="button" class="cl-btn-primary-sm" onclick="mbAdminSppCopyExtract()" ${loaded?'':'disabled'}>📋 클로드용 프롬프트 복사</button>
+      <button type="button" class="cl-btn-sm" onclick="mbAdminSppResetExtract()" ${loaded?'':'disabled'} title="내장 기본값을 칸에 넣습니다(저장해야 DB에 반영)">↺ 기본값 넣기</button>
+      <button type="button" class="cl-btn-sm" id="adm-spp-savebtn" onclick="mbAdminSppSave()" ${loaded&&!(rec&&rec.err)?'':'disabled'}>💾 저장</button>`
+    :`<button type="button" class="cl-btn-primary-sm" id="adm-spp-savebtn" onclick="mbAdminSppSave()" ${loaded&&!(rec&&rec.err)?'':'disabled'}>💾 저장</button>`;
+  return `<div class="cl-toolbar">${seg}<div style="flex:1;"></div><span class="adm-prompt-status" id="adm-spp-status"></span>${btns}</div>
+  <div class="adm-spp-help">${help}<div class="adm-spp-info">${info}</div></div>
+  <div class="adm-prompt-wrap">
+    ${loaded?`<textarea id="adm-spp-textarea" class="adm-prompt-textarea" spellcheck="false" oninput="mbAdminSppDirty()" placeholder="${ex?'':'【작성 기준 — AX사양서도구 … 기준 · 생성일 …】 … 【작성 기준 끝】'}"></textarea>`:`<div class="cl-empty">불러오는 중...</div>`}
+  </div>`;
+}
+function mbAdminSppFill(){
+  const ta=document.getElementById('adm-spp-textarea'); if(!ta) return;
+  const p=mbAdmin.spp, kind=mbAdminSppKind(), rec=p.cache[kind];
+  if(p.draft[kind]!=null){ ta.value=p.draft[kind]; return; }
+  const c=rec&&typeof rec.content==='string'?rec.content:'';
+  ta.value=(kind==='extract'&&!c.trim())?SPEC_EXTRACT_PROMPT_DEFAULT:c;
+}
+async function mbAdminSppEnsureLoaded(){
+  const p=mbAdmin.spp, kind=mbAdminSppKind();
+  if(p.loaded[kind]) return;
+  try{
+    if(!window.mbSpecRule) throw new Error('사양서 프롬프트 기능을 찾지 못했습니다.');
+    const r=await window.mbSpecRule.get(kind);
+    p.cache[kind]={content:r&&typeof r.content==='string'?r.content:'',at:r&&r.updated_at||'',by:r&&r.updated_by||'',db:!!(r&&typeof r.content==='string')};
+  }catch(e){ p.cache[kind]={content:'',err:String(e&&e.message||e)}; }
+  p.loaded[kind]=true;
+  if(mbAdmin.tab==='specprompt'&&mbAdminSppKind()===kind) mbAdminRender();
+}
+function mbAdminSppSwitch(view,mode){
+  const p=mbAdmin.spp; if(p.view===view&&(!mode||p.mode===mode)) return;
+  const ta=document.getElementById('adm-spp-textarea'); if(ta&&p.dirty) p.draft[mbAdminSppKind()]=ta.value; // 탭을 오가도 고치던 내용은 남긴다(저장 전까지)
+  p.view=view; if(mode) p.mode=mode;
+  mbAdminRender(); mbAdminSppEnsureLoaded();
+  p.dirty=p.draft[mbAdminSppKind()]!=null;
+  if(p.dirty) mbAdminSppDirty();
+}
+function mbAdminSppDirty(){
+  mbAdmin.spp.dirty=true;
+  const st=document.getElementById('adm-spp-status');
+  if(st){ st.textContent='저장하지 않은 변경사항 있음'; st.className='adm-prompt-status dirty'; }
+}
+function mbAdminSppCopyExtract(){
+  const ta=document.getElementById('adm-spp-textarea'); const txt=ta?ta.value:SPEC_EXTRACT_PROMPT_DEFAULT;
+  const sec=window.mbSpecRule&&window.mbSpecRule.findSecret(txt);
+  if(sec){ mbAlert('규칙 추출 프롬프트에 API 키·토큰·비밀번호로 보이는 값이 있어 복사하지 않았습니다.\n\n'+sec); return; }
+  const st=document.getElementById('adm-spp-status');
+  const done=()=>{ if(st){ st.textContent='✅ 복사했습니다 — AX사양서도구 파일(.env 제외)과 함께 Claude에 붙여 넣으세요'; st.className='adm-prompt-status ok'; } };
+  const fallback=()=>{ const t=document.createElement('textarea'); t.value=txt; t.style.cssText='position:fixed;left:-9999px;top:0'; document.body.appendChild(t); t.select(); let ok=false; try{ ok=document.execCommand('copy'); }catch(e){} t.remove(); if(ok) done(); else mbAlert('복사하지 못했습니다. 칸의 내용을 직접 선택해서 복사해 주세요.'); };
+  try{ if(navigator.clipboard&&window.isSecureContext) navigator.clipboard.writeText(txt).then(done,fallback); else fallback(); }catch(e){ fallback(); }
+}
+function mbAdminSppResetExtract(){
+  const ta=document.getElementById('adm-spp-textarea'); if(!ta) return;
+  const go=()=>{ ta.value=SPEC_EXTRACT_PROMPT_DEFAULT; mbAdminSppDirty(); };
+  if(ta.value!==SPEC_EXTRACT_PROMPT_DEFAULT) mbConfirm('칸의 내용을 내장 기본값으로 바꿀까요? (저장해야 DB에 반영됩니다)',go); else go();
+}
+async function mbAdminSppSave(){
+  const ta=document.getElementById('adm-spp-textarea'); if(!ta||!window.mbSpecRule) return;
+  const p=mbAdmin.spp, kind=mbAdminSppKind(), ex=kind==='extract', R=window.mbSpecRule;
+  let content=ex?ta.value.replace(/\r\n?/g,'\n').trim():R.normalize(ta.value);
+  const sec=R.findSecret(content);
+  if(sec){ mbAlert('API 키·토큰·비밀번호로 보이는 값이 들어 있어 저장하지 않았습니다.\n해당 부분을 지운 뒤 다시 저장해 주세요.\n\n'+sec); return; }
+  const doSave=async()=>{
+    const btn=document.getElementById('adm-spp-savebtn'), st=document.getElementById('adm-spp-status');
+    if(btn){ btn.disabled=true; btn.textContent='저장 중...'; }
+    try{
+      const r=await R.save(kind,content);
+      p.cache[kind]={content,at:(r&&r.updated_at)||new Date().toISOString(),by:(r&&r.updated_by)||'',db:true};
+      delete p.draft[kind]; p.dirty=false;
+      if(!ex&&kind===R.kindThin) R.invalidate(); // 이 브라우저의 사양서 프롬프트가 다음 복사 때 새 작성 기준을 다시 읽도록
+      mbAdminRender();
+      const st2=document.getElementById('adm-spp-status');
+      if(st2){ st2.textContent='✅ 저장했습니다'+(ex?' (규칙 추출 프롬프트)':content?' (작성 기준 · Thin)':' — 비워 두었으므로 내장 기본 기준을 씁니다'); st2.className='adm-prompt-status ok'; }
+    }catch(e){
+      if(st){ st.textContent='❌ 저장 실패: '+esc(e.message); st.className='adm-prompt-status err'; }
+      if(btn){ btn.disabled=false; btn.textContent='💾 저장'; }
+    }
+  };
+  if(ex){ if(!content){ mbConfirm('비워서 저장하면 내장 기본값을 씁니다. 저장할까요?',doSave); return; } doSave(); return; }
+  if(!content){ mbConfirm('작성 기준을 비워서 저장하면 사양서 프롬프트가 목업빌더 내장 기본 기준을 씁니다. 저장할까요?',doSave); return; }
+  if(content!==ta.value.trim()) ta.value=content; // 표지 밖 설명·코드 블록 표시를 걷은 결과를 보여 준다
+  const ck=R.check(content);
+  if(ck.warns.length) mbConfirm('저장 전 점검에서 확인할 것이 있습니다.\n\n· '+ck.warns.join('\n· ')+'\n\n그래도 저장할까요?',doSave);
+  else doSave();
 }
 
 // ---- 피드백 ----
@@ -14476,3 +14813,6 @@ function mbIsReloadNavigation(){
   // mode 컬럼만 보고 그 시점의 모드를 그대로 읽을 수 있다.
   window.mbLogAccess = function(){ return logMockupAccess(); };
 })();
+
+// (2026-12-01) 저장 파일에 함께 들어가는 완성 프롬프트(specPrompt)도 DB 「작성 기준」으로 만들어지도록, 페이지를 연 뒤 한 번 미리 불러 둔다.
+setTimeout(function(){ try{ if(window.mbSpecRule&&typeof mbSpecIsThin==='function'&&mbSpecIsThin()) window.mbSpecRule.load(); }catch(e){} },1500);
