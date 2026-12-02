@@ -49,8 +49,8 @@ const pairK = (a, b) => (a < b ? a + '\u0002' + b : b + '\u0002' + a);
 // 같은 프로그램으로 볼 이름: 빈칸 · 끝의 (S) · - _ · . 를 빼고 대소문자 무시
 const looseName = (n) => String(n || '').replace(/\s/g, '').replace(/\(S\)$/i, '').replace(/[-_·.]/g, '').toUpperCase();
 let scope = ls.get('sf.scope') || '';
-const KIND = { name: '화면 이름', col: '컬럼', tbl: '테이블', sql: '쿼리', logic: '로직', svc: '서비스', cmb: '콤보', ov: '요약', memo: '결정 메모', req: '요청 글', rev: '검토', hist: '변경 이력', full: '본문', old: '옛 판에만' };
-const KC = { col: 'var(--k-col)', tbl: 'var(--k-tbl)', sql: 'var(--k-sql)', logic: 'var(--k-logic)', svc: 'var(--k-svc)', cmb: 'var(--k-cmb)', old: 'var(--warn)' };
+const KIND = { name: '화면 이름', col: '컬럼', tbl: '테이블', sql: '쿼리', logic: '로직', svc: '서비스', cmb: '콤보', ov: '요약', memo: '결정 메모', req: '요청 글', rev: '검토', hist: '변경 이력', full: '본문', ev: '근거', old: '옛 판에만' };
+const KC = { col: 'var(--k-col)', tbl: 'var(--k-tbl)', sql: 'var(--k-sql)', logic: 'var(--k-logic)', svc: 'var(--k-svc)', cmb: 'var(--k-cmb)', ev: 'var(--ok)', old: 'var(--warn)' };
 const kindTag = (k) => `<span class="kind" style="--kc:${KC[k] || 'var(--k-etc)'}">${KIND[k]}</span>`;
 const MODN = { APPR: '결재', BC: '기준정보', BA: '기준정보', IM: '재고', MM: '구매', PP: '생산', SD: '영업', QM: '품질', FI: '재무', CO: '원가', HR: '인사', AC: '회계' };
 // 모듈 배지 색 — 흰 글자와 대비 4.5:1 이상 (밝게 · 어둡게 둘 다)
@@ -140,6 +140,7 @@ function prepare(index) {
   if (!scopeValid(scope)) scope = '';
   buildRelations();
   rebuild();
+  try { buildEvidence(); } catch (e) { console.warn('근거 계산 실패', e); EV = { items: [], bySpec: {}, homes: [], srcs: [] }; }
 }
 
 /* ---------------- 같은 프로그램 · 다른 사양서 ----------------
@@ -610,6 +611,7 @@ function searchAll(qx, sc) {
     if (s.memo) s.memo.split('\n').filter((l) => l.trim().startsWith('-')).forEach((l) => add('memo', l, l, 1));
     s.history.forEach((h) => add('hist', h.join(' · '), h.join(' '), 1));
     if (!s.parsed && s.fulltext) s.fulltext.split('\n').forEach((l) => add('full', l, l, 1));
+    if (s.isLatest) evOkOf(s).forEach((x) => add('ev', `${evMD(x.src.date)} ${evShort(x.src)} · ${x.line.t}`, x.line.t + ' ' + x.src.title + ' ' + (x.memo || ''), 1.5));
     if (ok(covered)) {
       hits.sort((a, b) => b.score - a.score);
       out.push({ s, hits, score: hits.reduce((a, h) => a + h.score, 0) });
@@ -793,7 +795,8 @@ function render() {
   const hasData = !!IDX;
   updateBack();
   $('tsearch').style.visibility = hasData && r ? 'visible' : 'hidden';
-  $('scopeTop').innerHTML = hasData && r && r !== 'settings' ? scopeSelect('scTop') : ''; bindScope('scTop');
+  $('scopeTop').innerHTML = hasData && r && r !== 'settings' && r !== 'manual' ? scopeSelect('scTop') : ''; bindScope('scTop');
+  if (r === 'manual') { lastQ = null; return renderManual(a); }
   if (r === 'q') {
     if (!hasData) return renderOnboard();
     // 새 검색어(또는 다른 화면에서 온 검색)는 맨 위부터 — 같은 검색 안에서 거르기만 바꿀 때는 자리 유지
@@ -804,10 +807,17 @@ function render() {
   }
   lastQ = null;
   window.scrollTo(0, 0);
-  if (r === 'settings') return renderSettings();
+  if (r === 'settings') return renderSettings(a);
   if (!hasData) return renderOnboard();
+  if (r === 'evidence') return renderEvidence();
   if (r === 's') return renderSpec(a, b || 'sum');
   if (r === 't') return renderTable(a);
+  if (r === 'c') return renderColumn(a, b);
+  if (r === 'impact') return renderImpact();
+  if (r === 'check') return renderCheck();
+  if (r === 'progress') return renderProgress();
+  if (r === 'gallery') return renderGallery();
+  if (r === 'memos') return renderMemos();
   if (r === 'm') { fMod = a; return go(link('q', '') ); }
   renderHome();
 }
@@ -893,6 +903,7 @@ function renderHome() {
   const nCols = SC.reduce((a, s) => a + s.columns.length, 0), nSql = SC.reduce((a, s) => a + s.sql.length, 0), nMock = SC.reduce((a, s) => a + s.mockups.length, 0);
   const colEx = (() => { for (const t of tops) { const c = Object.keys(TBL[t.id].cols).find((c) => c.length > 6); if (c) return c; } return ''; })();
   const sugg = [tops[0] && ['테이블', tops[0].id], colEx && ['컬럼', colEx], SC[0] && ['화면', SC[0].name.replace(/\(S\)$/, '')], ['로직', '확정']].filter(Boolean);
+  const favs = favSpecs(), recs = recentSpecs();
   $('app').innerHTML = `
   <section class="hero">
     <h1>무엇을 찾을까요?</h1>
@@ -909,6 +920,15 @@ function renderHome() {
     <div class="card stat"><div class="v">${nSql}</div><div class="l">쿼리 파일</div></div>
     <div class="card stat"><div class="v">${nMock}</div><div class="l">목업</div></div>
   </div>
+  ${(() => { const nc = evScopeItems().filter((x) => x.st === 'cand').length, ns = new Set(evScopeItems().filter((x) => x.st === 'cand').map((x) => x.spec.key)).size; return nc ? `<a class="evalert" onclick="evGo('cand')"><span class="ti"><svg viewBox="0 0 24 24">${ICO.evidence}</svg></span><span><b>근거 후보 ${nc}건 — 확인 대기</b><small>회의록 · 교육 자료의 줄이 사양서 ${ns}건과 이어질 수 있습니다 · 눌러서 ✓ 맞음 / ✕ 아님</small></span><span class="r">확인하기 →</span></a>` : ''; })()}
+  <div class="tools">${TOOLS.map((t) => `<a class="toolt" style="--tc:${t.c}" onclick="go('${t.to}')"><span class="ti"><svg viewBox="0 0 24 24">${t.i}</svg></span><span><b>${t.t}</b><small>${t.d}</small></span></a>`).join('')}</div>
+  ${favs.length || recs.length ? `<div class="grid2" style="margin:0 0 14px">
+    <div class="card"><div class="ch">즐겨찾기 <span class="muted">${favs.length} · 사양서 화면의 ☆ 로 넣고 뺍니다</span></div><div class="cb"><ul class="list">
+      ${favs.slice(0, 12).map((s) => `<li>${specLink(s)}<span class="r">${esc(pidTxt(s))}</span></li>`).join('') || '<li class="muted">사양서 이름 옆 ☆ 를 누르면 여기에 모입니다</li>'}
+      ${favs.length > 12 ? `<li class="muted small">외 ${favs.length - 12}건</li>` : ''}</ul></div></div>
+    <div class="card"><div class="ch">최근 본 사양서 <span class="muted">이 브라우저</span>${recs.length ? '<a class="r small" id="recClr">지우기</a>' : ''}</div><div class="cb"><ul class="list">
+      ${recs.slice(0, 8).map((x) => `<li>${specLink(x.s)}<span class="r">${agoTxt(x.t)}</span></li>`).join('') || '<li class="muted">아직 없음</li>'}</ul></div></div>
+  </div>` : ''}
   <div class="card"><div class="ch">모듈별 <span class="muted">눌러서 그 모듈만 보기</span></div><div class="cb"><div class="mods">
     ${Object.entries(mods).sort((a, b) => b[1] - a[1]).map(([m, n]) => `<div class="modt" style="--mc:${modColor(m)}" data-m="${esc(m)}">${modTag(m)}<div><b>${esc(MODN[m] || m)}</b><span>${n}건</span></div></div>`).join('')}
   </div></div></div>
@@ -921,6 +941,7 @@ function renderHome() {
     </div></div>
   </div>`;
   bindSearch($('q1')); bindScope('scHome'); bindQHelp($('q1'), $('qhelp'));
+  if ($('recClr')) $('recClr').onclick = () => { ls.set(recLS(), '[]'); renderHome(); toast('최근 본 목록을 지웠습니다'); };
   document.querySelectorAll('.sugg button').forEach((b) => (b.onclick = () => go(link('q', b.dataset.q))));
   document.querySelectorAll('.modt').forEach((d) => (d.onclick = () => { fMod = d.dataset.m; fSrc = fKind = null; go(link('q', '*')); }));
 }
@@ -1006,6 +1027,8 @@ function staleBadges(s, r) {
   if (r && r.oldRev) b.push(`<span class="chip stale" title="검색어가 지금 판에는 없고 옛 판에만 있습니다">옛 판(${esc(revName(r.oldRev.no))})에만 있음</span>`);
   if (!s.isLatest) b.push(s.stale === 'old' ? '<span class="chip stale" title="같은 프로그램의 더 새 판이 있습니다">최신 판 아님</span>' : '<span class="chip" title="같은 날짜 · 같은 판의 같은 프로그램 사양서가 다른 폴더에도 있어 그쪽을 대표로 보입니다">같은 판 · 다른 폴더</span>');
   const sp = spAll(s);
+  const ev = evOkOf(s).length, evc = evCandOf(s).length;
+  if (ev || evc) b.push(`<span class="chip evb" title="회의 · 교육 근거 — 확인됨 ${ev}건${evc ? ` · 후보 ${evc}건` : ''}">근거 ${ev}${evc ? ` · 후보 ${evc}` : ''}</span>`);
   if (sp.length) b.push(`<span class="chip spc" title="같은 프로그램 · 다른 사양서: ${esc(sp.map((e) => `${e.t.name} (${e.t.source} · ${wName(e.t)} · ${e.t.confirmedAt || '날짜 없음'})`).join(', '))}">같은 프로그램 사양서 +${sp.length}</span>`);
   if (!b.length) return '';
   const L1 = BYKEY[s.latest];
@@ -1101,14 +1124,14 @@ function mapView(s, toks, o, redraw) {
 }
 function drawMapInto(el, s, toks, o) { const v = mapView(s, toks, o, (o2) => drawMapInto(el, s, toks, o2)); el.innerHTML = v.html; v.bind(el); }
 
-const ORDER = ['old', 'col', 'tbl', 'sql', 'logic', 'svc', 'cmb', 'ov', 'memo', 'req', 'rev', 'hist', 'full'];
+const ORDER = ['old', 'col', 'tbl', 'sql', 'logic', 'svc', 'cmb', 'ov', 'ev', 'memo', 'req', 'rev', 'hist', 'full'];
 function preview(r, toks) {
   const s = r.s;
   const groups = {}; r.hits.forEach((h) => { if (h.kind !== 'name' && (!fKind || h.kind === fKind) && !(h.kind === 'col' && s.columns.length)) (groups[h.kind] = groups[h.kind] || []).push(h); });
   const seen = new Set();
   const body = ORDER.filter((k) => groups[k]).map((k) => {
     const list = groups[k].filter((h) => { const id = k + JSON.stringify(h.obj).slice(0, 200); if (seen.has(id)) return false; seen.add(id); return true; });
-    const tab = { col: 'col', tbl: 'col', sql: 'sql', logic: 'logic', svc: 'flow', cmb: 'logic', memo: 'memo', req: 'mat', rev: 'mat', hist: 'mat', old: 'mat' }[k] || 'sum';
+    const tab = { col: 'col', tbl: 'col', sql: 'sql', logic: 'logic', svc: 'flow', cmb: 'logic', memo: 'memo', req: 'mat', rev: 'mat', hist: 'mat', old: 'mat', ev: 'ev' }[k] || 'sum';
     return `<div class="hg"><div class="hgh">${kindTag(k)}<span class="n">${list.length}곳</span></div>
       ${list.slice(0, 6).map((h) => `<div class="hrow">${pvRow(h, toks)}</div>`).join('')}
       ${list.length > 6 ? `<a class="more" onclick="go('${link('s', s.key, tab)}')">${list.length - 6}곳 더 →</a>` : ''}</div>`;
@@ -1171,9 +1194,13 @@ function renderSpec(key, tab) {
   const s = BYKEY[key]; if (!s) return renderHome();
   const rels = relList(s);
   const nMat = s.prompts.length + s.reviews.length + s.outputs.length + s.files.length + s.revisions.length + s.history.length;
-  const tabs = [['sum', '요약'], ['col', '테이블 · 컬럼', s.columns.length || s.tables.length], ['logic', '로직', s.func.length + s.tech.length],
+  const evN = evOkOf(s).length, evCN = evCandOf(s).length;
+  const tabs = [['sum', '요약'], ['ev', '근거' + (evCN ? `<span class="n evc" title="확인 대기 후보">후보 ${evCN}</span>` : ''), evN || null], ['col', '테이블 · 컬럼', s.columns.length || s.tables.length], ['logic', '로직', s.func.length + s.tech.length],
     ...(s.sql.length ? [['sql', '쿼리', s.sql.length]] : []), ['flow', '흐름', s.services.length || null],
-    ...(s.memo ? [['memo', '결정 메모']] : []), ['test', '테스트', s.tests.length], ['rel', '연관', rels.length], ...(nMat ? [['mat', '자료', nMat]] : []), ['deep', '심층']];
+    ...(s.memo ? [['memo', '결정 메모']] : []), ['test', '테스트', s.tests.length], ['rel', '연관', rels.length], ...(nMat ? [['mat', '자료', nMat]] : []),
+    ...(s.olds.length ? [['diff', '판 비교', s.olds.length]] : []), ...(hasStd(s) ? [['std', '표준 대비', s.columns.filter((c) => c.change).length || null]] : []), ['sim', '비슷한 화면'], ['deep', '심층']];
+  if (!tabs.some((t) => t[0] === tab)) tab = 'sum';
+  pushRecent(s.key);
   const par = s.parent && BYKEY[s.parent], kids = s.children.map((k) => S[k]);
   // 같은 프로그램의 다른 판 · 사본 / 이름만 같은 다른 모듈 사양서
   const copies = s.copies.map((k) => BYKEY[k]).filter(Boolean);
@@ -1184,7 +1211,7 @@ function renderSpec(key, tab) {
   <div class="crumb"><a onclick="go('#/')">홈</a>›<a onclick="setScope('p:${esc(s.project)}')">${esc(pName(s.project))}</a><span>(${esc(wName(s))})</span>›<a onclick="fMod='${esc(s.module)}';fSrc=fKind=null;go('${link('q', '*')}')">${esc(MODN[s.module] || s.module)}</a>›<span>${esc(s.name)}</span></div>
   ${staleNote(s, null)}
   <div class="card dhero" style="--mc:${modColor(s.module)}">
-    <h1>${modTag(s.module)}${esc(s.name)}</h1>
+    <h1>${modTag(s.module)}${esc(s.name)}${favBtn(s)}</h1>
     <div class="chips"><span class="chip id">${esc(pidTxt(s))}</span>${s.reqId ? `<span class="chip id" title="요구ID">${esc(s.reqId)}</span>` : ''}${srcChip(s)}${revTag(s)}${!s.isLatest ? `<span class="chip stale">${s.stale === 'old' ? '최신 판 아님' : '같은 판 · 다른 폴더'}</span>` : ''}
       ${s.base.map((b) => `<span class="chip id" title="기준 화면">기준 ${esc(b)}</span>`).join('')}
       ${s.parsed ? `<span class="chip ok" title="읽은 방식">${esc(s.adapter)}</span>` : s.adapter === '자료만' ? '<span class="chip">엑셀 없음 · 자료만</span>' : '<span class="chip warn">구조 미해석 · 본문만</span>'}
@@ -1226,7 +1253,7 @@ function renderSpec(key, tab) {
       <div class="card"><div class="ch">흐름 <a class="r small" onclick="go('${link('s', s.key, 'flow')}')">크게</a></div><div class="cb flowsvg">${flowSvg(s, true)}</div></div>
     </div>
   </div>`;
-  ({ sum: tabSum, col: tabCol, logic: tabLogic, sql: tabSql, flow: tabFlow, memo: tabMemo, test: tabTest, rel: tabRel, mat: tabMat, deep: tabDeep }[tab] || tabSum)(s, rels);
+  ({ sum: tabSum, ev: tabEv, col: tabCol, logic: tabLogic, sql: tabSql, flow: tabFlow, memo: tabMemo, test: tabTest, rel: tabRel, mat: tabMat, diff: tabDiff, std: tabStd, sim: tabSim, deep: tabDeep }[tab] || tabSum)(s, rels);
   hydrate($('app'));
 }
 const fileName = (ref) => String(ref).split('/').pop();
@@ -1259,12 +1286,12 @@ function tableCards(s) {
 }
 function tabSum(s) {
   const added = s.columns.filter((c) => c.change === '추가'), changed = s.columns.filter((c) => c.change === '변경');
-  $('tb').innerHTML = `
+  $('tb').innerHTML = `${evWhyHtml(s)}
     ${s.screenDesc ? `<div class="sec">화면 구성</div><div class="lines">${esc(s.screenDesc)}</div>` : ''}
     ${s.devStyle ? `<div class="sec">개발 방식</div><div>${esc(s.devStyle.replace('개발 방식: ', ''))}</div>` : ''}
     <div class="sec">쓰는 테이블 ${s.tables.length}</div>
     ${tableCards(s)}
-    ${added.length || changed.length ? `<div class="sec">표준 대비 바꾼 것 — 추가 ${added.length} · 변경 ${changed.length}</div>
+    ${added.length || changed.length ? `<div class="sec">표준 대비 바꾼 것 — 추가 ${added.length} · 변경 ${changed.length} <a class="small" style="font-weight:600" onclick="go('${link('s', s.key, 'std')}')">자세히 →</a></div>
       <div style="display:flex;flex-wrap:wrap;gap:6px">${added.map((c) => `<span class="chip add">+ ${esc(c.label)}</span>`).join('')}${changed.map((c) => `<span class="chip chg">~ ${esc(c.label)}</span>`).join('')}</div>` : ''}
     ${!s.parsed && s.fulltext ? `<div class="sec">본문 (엑셀에서 읽은 글)</div><div class="lines" style="max-height:440px;overflow:auto;font-size:12px">${esc(trim(s.fulltext, 8000))}</div>` : ''}`;
 }
@@ -1295,8 +1322,30 @@ function tabLogic(s) {
     ${s.combos.length ? `<div class="sec">콤보 · 값 출처</div><table class="t"><tr><th>콤보 서비스</th><th>쓰는 곳</th><th>설명</th></tr>${s.combos.map((c) => `<tr><td><code>${esc(c.id)}</code></td><td>${esc(c.usedBy)}</td><td class="desc">${sent(esc(c.name))}</td></tr>`).join('')}</table>` : ''}`;
 }
 let sqlPick = 0, sqlFind = '';
+/* 쿼리 줄 정리(보기만 · 복사는 원문): 글자('…') · 주석은 그대로 두고 FROM · WHERE · JOIN … 앞에서 줄을 바꾸고 AND · OR 는 들여 쓴다 */
+let SQLFMT = ls.get('sf.sqlfmt') === '1';
+const SQL_SPLIT = /('(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\/)/;
+function sqlPretty(t) {
+  return String(t || '').split(SQL_SPLIT).map((p, i) => (i % 2 ? p : p
+    .replace(/\b(BETWEEN\s+\S+\s+)AND\b/gi, '$1\u0001')
+    .replace(/[ \t]*\n(?:[ \t]*\n){2,}/g, '\n\n')
+    .replace(/[ \t\r\n]+\b((?:INNER|CROSS|(?:LEFT|RIGHT|FULL)(?:\s+OUTER)?)\s+JOIN|JOIN|FROM|WHERE|GROUP\s+BY|ORDER\s+BY|HAVING|UNION(?:\s+ALL)?|VALUES|SET)\b/gi, (m, k) => '\n' + k.toUpperCase().replace(/\s+/g, ' '))
+    .replace(/[ \t\r\n]+\b(AND|OR)\b[ \t]*/gi, (m, k) => '\n   ' + k.toUpperCase() + ' ')
+    .replace(/\u0001/g, 'AND'))).join('');
+}
+const sqlShow = (t) => (SQLFMT ? sqlPretty(t) : t || '');
+/* 파라미터: @이름 · :이름 · #{…} · ${…} (글자 · 주석 밖에서만) */
+function sqlParams(t) {
+  const code = String(t || '').split(SQL_SPLIT).filter((p, i) => !(i % 2)).join(' ');
+  const set = new Set();
+  for (const m of code.matchAll(/(^|[^\w@:&#])(@[A-Za-z_]\w*|:[A-Za-z_]\w*|#\{[^}\n]+\}|\$\{[^}\n]+\})/g)) set.add(m[2]);
+  return [...set];
+}
+const sqlParamsHtml = (t) => { const p = sqlParams(t); return p.length ? `<div class="sqlparams"><span class="muted small">파라미터 ${p.length}</span>${p.slice(0, 40).map((x) => `<span class="p">${esc(x)}</span>`).join('')}${p.length > 40 ? `<span class="muted small">외 ${p.length - 40}</span>` : ''}</div>` : ''; };
+const fmtBtn = (id) => `<button class="btn sm${SQLFMT ? ' on' : ''}" id="${id}" title="긴 줄의 쿼리를 FROM · WHERE · JOIN · AND 앞에서 나눠 봅니다 (보기만 바뀌고 복사는 원문)">줄 정리${SQLFMT ? ' 켬' : ''}</button>`;
 function sqlHtml(text, find) {
   let h = esc(text);
+  h = h.replace(/(^|[^\w@:&#])(@[A-Za-z_]\w*|:[A-Za-z_]\w*|#\{[^}<\n]+\}|\$\{[^}<\n]+\})/g, '$1<span class="p">$2</span>');
   h = h.replace(/(--[^\n]*)/g, '<span class="c">$1</span>');
   h = h.replace(/\b(SELECT|FROM|WHERE|AND|OR|INNER|LEFT|RIGHT|OUTER|JOIN|ON|GROUP BY|ORDER BY|HAVING|INSERT|INTO|VALUES|UPDATE|SET|DELETE|MERGE|UNION|ALL|CASE|WHEN|THEN|ELSE|END|AS|IN|IS|NOT|NULL|EXISTS|WITH|DISTINCT|TOP)\b/g, '<span class="k">$1</span>');
   h = h.replace(/\b([A-Z][A-Z0-9]{0,6}_[A-Z0-9_]{2,})\b/g, (m) => (TBL[m] ? `<span class="tbl" onclick="go('${link('t', m)}')">${m}</span>` : m));
@@ -1337,12 +1386,13 @@ window.openSql = (key, pick, find) => {
       <span class="muted">${(f.size / 1024).toFixed(1)}KB${f.aux ? ' · 확인용' : ''}${cut(f) ? ' · <b>앞부분만</b>' : ''}</span>
       ${cut(f) && !DEMO ? '<button class="btn sm" id="sqlFull">전체 불러오기</button>' : ''}
       <span class="sp"></span>${st.q ? `<span class="muted">${cnt(f) ? cnt(f) + '곳' : '쿼리 글에는 없음'}</span>` : ''}
-      <button class="btn sm" id="sqlCopy">복사</button></div><pre class="code" id="sqlCode">${sqlHtml(txt(f) || '(빈 파일)', st.q)}</pre>`;
+      ${fmtBtn('sqlFmt')}<button class="btn sm" id="sqlCopy">복사</button></div>${sqlParamsHtml(txt(f))}<pre class="code" id="sqlCode">${sqlHtml(sqlShow(txt(f)) || '(빈 파일)', st.q)}</pre>`;
   };
   const draw = (keepFocus) => {
     $('sqlList').innerHTML = list(); $('sqlView').innerHTML = view();
     $('sqlList').querySelectorAll('li[data-k]').forEach((li) => (li.onclick = () => { st.k = +li.dataset.k; draw(); }));
     $('sqlCopy').onclick = () => navigator.clipboard.writeText(txt(s.sql[st.k])).then(() => toast('쿼리를 복사했습니다'), () => toast('복사하지 못했습니다'));
+    $('sqlFmt').onclick = () => { SQLFMT = !SQLFMT; ls.set('sf.sqlfmt', SQLFMT ? '1' : '0'); draw(); };
     const fb = $('sqlFull');
     if (fb) fb.onclick = async () => {
       const f = s.sql[st.k]; fb.disabled = true; fb.textContent = '불러오는 중…';
@@ -1372,8 +1422,9 @@ function tabSql(s) {
     const f = s.sql[sqlPick];
     const cut = sqlCut(f);
     $('sqlv').innerHTML = `<div class="sqlhead"><code>${esc(f.dir ? f.dir + '/' : '')}${esc(f.name)}</code><span class="muted">${(f.size / 1024).toFixed(1)}KB${f.aux ? ' · 확인용' : ''}${cut ? ' · 앞부분만' : ''}</span>
-      <span class="sp"></span><button class="btn sm" onclick="openSql('${esc(s.key)}', ${sqlPick}, document.getElementById('sf').value)">크게 보기${cut ? ' · 전체' : ''}</button><button class="btn sm" id="sqlCopyT">복사</button></div><pre class="code">${sqlHtml(f.text || '(빈 파일)', sqlFind)}</pre>`;
+      <span class="sp"></span>${fmtBtn('sqlFmtT')}<button class="btn sm" onclick="openSql('${esc(s.key)}', ${sqlPick}, document.getElementById('sf').value)">크게 보기${cut ? ' · 전체' : ''}</button><button class="btn sm" id="sqlCopyT">복사</button></div>${sqlParamsHtml(f.text)}<pre class="code">${sqlHtml(sqlShow(f.text) || '(빈 파일)', sqlFind)}</pre>`;
     $('sqlCopyT').onclick = () => navigator.clipboard.writeText(f.text || '').then(() => toast('쿼리를 복사했습니다'), () => toast('복사하지 못했습니다'));
+    $('sqlFmtT').onclick = () => { SQLFMT = !SQLFMT; ls.set('sf.sqlfmt', SQLFMT ? '1' : '0'); draw(); };
     document.querySelectorAll('.sqllist li[data-k]').forEach((li) => li.classList.toggle('on', +li.dataset.k === sqlPick));
   };
   $('tb').innerHTML = `${used.length ? `<div class="sec">쿼리에서 쓰는 테이블 ${used.length} <span class="muted small" style="font-weight:400">확인용 쿼리는 빼고 셉니다</span></div><div class="tgrid">${used.map(([t, c]) => `<span>${tblHtml(t)}${crudHtml(mergeCrud('', c))}</span>`).join('')}</div>` : ''}
@@ -1507,14 +1558,1056 @@ function renderTable(id) {
     <div class="kpis"><div class="kpi"><div class="v">${sp.length}</div><div class="l">사양서</div></div><div class="kpi"><div class="v">${writers.length}</div><div class="l">저장하는 화면</div></div><div class="kpi"><div class="v">${readers.length}</div><div class="l">읽기만</div></div><div class="kpi"><div class="v">${cols.length}</div><div class="l">화면에 나온 컬럼</div></div></div></div>
   <div class="grid2"><div class="card"><div class="ch">값을 저장하는 화면 <span class="muted">C · U · D</span></div><div class="cb"><ul class="list">${writers.map(li).join('') || '<li class="muted">사양서 중에는 없음 — 표준 화면이 저장</li>'}</ul></div></div>
     <div class="card"><div class="ch">값을 보여 주는 화면 <span class="muted">R</span></div><div class="cb"><ul class="list">${readers.map(li).join('') || '<li class="muted">없음</li>'}</ul></div></div></div>
-  <div class="card" style="margin-top:14px"><div class="ch">컬럼 × 화면 <span class="muted">칸 = 그 화면의 라벨 · 컬럼을 누르면 검색</span></div><div class="cb">
+  <div class="card" style="margin-top:14px"><div class="ch">컬럼 × 화면 <span class="muted">칸 = 그 화면의 라벨 · 컬럼을 누르면 그 컬럼의 영향도(화면 · 쿼리 · 로직)</span></div><div class="cb">
     ${cols.length ? `<div class="mx"><table><thead><tr><th class="c0">컬럼</th>${sp.map((x) => `<th><a onclick="go('${link('s', x.s.key, 'col')}')">${esc(x.s.name)}</a><div class="muted small" style="font-weight:400">${esc(x.s.module)} ${crudHtml(x.c)}</div></th>`).join('')}</tr></thead>
-    <tbody>${cols.map((c) => `<tr><td class="c0"><a onclick="go('${link('q', c)}')">${esc(c)}</a></td>${sp.map((x) => { const us = t.cols[c].filter((z) => z.s === x.s.i); return us.length ? `<td class="on" title="${esc(us.map((u) => u.area + ' · ' + u.label).join('\n'))}">${esc(labelsTxt(us.map((u) => u.label)))}${us.length > 1 ? ` <span class="muted small">(${us.length}칸)</span>` : ''}</td>` : '<td></td>'; }).join('')}</tr>`).join('')}</tbody></table></div>`
-    : '<div class="muted">화면 컬럼에 직접 매핑된 컬럼이 없습니다 (조인 · 조건 · 쿼리에만 쓰임).</div>'}</div></div>${oldCard}`;
+    <tbody>${cols.map((c) => `<tr><td class="c0"><a onclick="go('${link('c', t.id, c)}')" title="컬럼 영향도">${esc(c)}</a></td>${sp.map((x) => { const us = t.cols[c].filter((z) => z.s === x.s.i); return us.length ? `<td class="on" title="${esc(us.map((u) => u.area + ' · ' + u.label).join('\n'))}">${esc(labelsTxt(us.map((u) => u.label)))}${us.length > 1 ? ` <span class="muted small">(${us.length}칸)</span>` : ''}</td>` : '<td></td>'; }).join('')}</tr>`).join('')}</tbody></table></div>`
+    : '<div class="muted">화면 컬럼에 직접 매핑된 컬럼이 없습니다 (조인 · 조건 · 쿼리에만 쓰임).</div>'}
+    <div class="impin sm"><span class="muted small">다른 컬럼 영향도</span><input id="tcQ" placeholder="컬럼 이름 — 쿼리에만 쓰는 컬럼도 됩니다" autocomplete="off" spellcheck="false"><button class="btn sm" id="tcGo">보기</button></div></div></div>${oldCard}`;
+  const tcGo = () => { const v = $('tcQ').value.trim().toUpperCase().replace(/\s/g, ''); if (v) go(link('c', t.id, v.split('.').pop())); };
+  $('tcGo').onclick = tcGo;
+  $('tcQ').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) tcGo(); };
+}
+
+/* ======================================================================
+ * 살펴보기 도구 — 컬럼 영향도 · 일관성 검사 · 진척 현황판 · 목업 모음 · 결정 메모 · 즐겨찾기 · 최근 본
+ * 모두 「지금 범위(콤보)」 · 최신 판 기준. 이 브라우저에 저장하는 것은 즐겨찾기 · 최근 본 · 쿼리 줄 정리 켬/끔뿐.
+ * ====================================================================== */
+const SCL = () => L.filter((s) => inScope(s));
+const ICO = {
+  impact: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22"/>',
+  progress: '<path d="M4 19V5M4 19h16"/><path d="M8 15l3-4 3 2 5-6"/>',
+  check: '<path d="M9 11l2.5 2.5L16 9"/><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+  gallery: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5"/>',
+  memos: '<path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6M9 18h3"/>',
+  evidence: '<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>',
+  manual: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7M9 11.5h5"/>',
+};
+const TOOLS = [
+  { k: 'impact', t: '영향도', d: '바꾸면 볼 사양서', c: 'var(--k-col)', to: '#/impact' },
+  { k: 'progress', t: '진척 현황판', d: '초안 · 확정 · 고칠 것', c: 'var(--ok)', to: '#/progress' },
+  { k: 'check', t: '일관성 검사', d: '이름 · 컬럼 · 콤보 어긋남', c: 'var(--k-cmb)', to: '#/check' },
+  { k: 'gallery', t: '목업 모음', d: '모든 목업을 한곳에', c: 'var(--brand2)', to: '#/gallery' },
+  { k: 'memos', t: '결정 메모', d: '결정 · 미확정 모아 보기', c: 'var(--k-logic)', to: '#/memos' },
+  { k: 'evidence', t: '근거 확인', d: '회의 · 교육 ↔ 사양서', c: 'var(--k-tbl)', to: '#/evidence' },
+  { k: 'manual', t: '매뉴얼', d: '기능 설명 · 바로 가기', c: 'var(--k-etc)', to: '#/manual' },
+].map((t) => ({ ...t, i: ICO[t.k] }));
+const toolCrumb = (t) => `<div class="crumb"><a onclick="go('#/')">홈</a>›<span>${t}</span>›<span>${esc(scopeLabel())}</span></div>`;
+const wordRe = (w) => new RegExp('(^|[^A-Za-z0-9_])' + reEsc(w) + '(?![A-Za-z0-9_])', 'i');
+const normLabel = (l) => String(l || '').replace(/\s/g, '').toUpperCase();
+const specLink = (s, tab) => `${modTag(s.module)}<a onclick="go('${link('s', s.key, ...(tab ? [tab] : []))}')" title="${esc(s.name)}">${esc(s.name)}</a>`;
+/* 엑셀(.xlsx)로 받기 — 머리 줄 + 행들 */
+function xlsxDownload(fname, head, rows) {
+  try {
+    const ws = XLSX.utils.aoa_to_sheet([head, ...rows]);
+    ws['!cols'] = head.map((h, k) => ({ wch: Math.min(60, Math.max(String(h).length * 2, ...rows.slice(0, 200).map((r) => String(r[k] ?? '').length)) + 2) }));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '목록');
+    XLSX.writeFile(wb, fname);
+    toast(`${fname} 를 받았습니다`);
+  } catch (e) { toast('엑셀을 만들지 못했습니다: ' + (e.message || e)); }
+}
+const todayTxt = () => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; };
+
+/* ---------------- 즐겨찾기 · 최근 본 (이 브라우저에만 · 예시 데이터는 따로) ---------------- */
+const favLS = () => (DEMO ? 'sf.fav.demo' : 'sf.fav'), recLS = () => (DEMO ? 'sf.recent.demo' : 'sf.recent');
+const lsArr = (k) => { try { const v = JSON.parse(ls.get(k) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+const isFav = (k) => lsArr(favLS()).includes(k);
+const FAV_TIP = ['즐겨찾기에 넣기 — 처음 화면에 모아 보입니다', '즐겨찾기에서 빼기'];
+const favBtn = (s) => `<button class="favbtn${isFav(s.key) ? ' on' : ''}" data-fk="${esc(s.key)}" onclick="toggleFav(this.dataset.fk)" title="${FAV_TIP[isFav(s.key) ? 1 : 0]}"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg></button>`;
+window.toggleFav = (k) => {
+  const a = lsArr(favLS()), i = a.indexOf(k);
+  if (i >= 0) a.splice(i, 1); else a.unshift(k);
+  ls.set(favLS(), JSON.stringify(a.slice(0, 300)));
+  toast(i >= 0 ? '즐겨찾기에서 뺐습니다' : '즐겨찾기에 넣었습니다');
+  document.querySelectorAll('.favbtn').forEach((b) => { if (b.dataset.fk === k) { b.classList.toggle('on', i < 0); b.title = FAV_TIP[i < 0 ? 1 : 0]; } });
+  if (!route()[0] && IDX) renderHome();
+};
+function pushRecent(k) { const a = lsArr(recLS()).filter((x) => x && x.k !== k); a.unshift({ k, t: Date.now() }); ls.set(recLS(), JSON.stringify(a.slice(0, 30))); }
+/* 저장한 자리가 지금 색인에 있으면 그 프로그램의 최신 판으로 (없으면 뺀다) */
+const favSpecs = () => lsArr(favLS()).map((k) => BYKEY[k] && progOfKey(k)).filter(Boolean).filter((s, i, a) => a.indexOf(s) === i);
+const recentSpecs = () => lsArr(recLS()).map((x) => x && BYKEY[x.k] && { s: progOfKey(x.k), t: x.t }).filter(Boolean).filter((x, i, a) => a.findIndex((y) => y.s === x.s) === i);
+const agoTxt = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? '방금' : m < 60 ? m + '분 전' : m < 1440 ? Math.round(m / 60) + '시간 전' : Math.round(m / 1440) + '일 전'; };
+
+/* ---------------- 컬럼 영향도 ---------------- */
+// 한 컬럼(테이블.컬럼)을 바꾸면 함께 볼 곳: 화면 칸 · 쿼리 · 로직 · 컬럼 설명
+function colImpact(tid, col) {
+  const re = wordRe(col), tre = wordRe(tid), SCs = SCL();
+  const T = TBL[tid];
+  const screen = ((T && T.cols[col]) || []).map((u) => ({ s: S[u.s], label: u.label, area: u.area }));
+  const sql = [], logic = [], other = [];
+  SCs.forEach((s) => {
+    s.sql.forEach((f, k) => {
+      const t = f.text || ''; if (!re.test(t) || !tre.test(t)) return;
+      const ls2 = t.split('\n').filter((l) => re.test(l));
+      sql.push({ s, f, k, n: ls2.length, ls: ls2.slice(0, 3) });
+    });
+    [...s.func, ...s.tech].forEach((l) => { if (re.test(l)) logic.push({ s, l, w: '로직' }); });
+    s.columns.forEach((c) => {
+      if (c.desc && re.test(c.desc) && !(c.tbl === tid && colOf(c) === col)) logic.push({ s, l: `${c.label}: ${c.desc}`, w: '컬럼 설명' });
+      if (colOf(c) === col && c.tbl && c.tbl !== tid) other.push({ s, c });
+    });
+  });
+  const by = new Map();
+  const get = (s) => { if (!by.has(s.key)) by.set(s.key, { s, labels: new Set(), sql: 0, logic: 0 }); return by.get(s.key); };
+  screen.forEach((x) => get(x.s).labels.add(x.label));
+  sql.forEach((x) => (get(x.s).sql += 1));
+  logic.forEach((x) => (get(x.s).logic += 1));
+  const specs = [...by.values()].sort((a, b) => a.s.module.localeCompare(b.s.module) || a.s.name.localeCompare(b.s.name));
+  return { screen, sql, logic, other, specs };
+}
+function renderColumn(tid, col) {
+  tid = String(tid || '').toUpperCase(); col = String(col || '').toUpperCase();
+  const T = TBL[tid], x = colImpact(tid, col);
+  const crud = (s) => (T && T.specs[s.i]) || '';
+  const writers = x.specs.filter((e) => /[CUD]/.test(crud(e.s))).length;
+  $('app').innerHTML = `
+  ${toolCrumb('컬럼 영향도')}
+  <div class="card dhero" style="--mc:var(--k-col)"><h1><span class="mono">${esc(tid)}.${esc(col)}</span>${T && T.name ? ` <span class="muted" style="font-size:16px;font-weight:500">${esc(T.name)}</span>` : ''}</h1>
+    <div class="ov">이 컬럼을 바꾸거나 지우면 <b>아래 사양서를 함께 확인</b>하세요.<br><span class="muted small">화면 칸 = 사양서 컬럼 매핑 · 쿼리 = 쿼리 파일에 테이블과 컬럼이 함께 나옴 · 로직 = 기능 · 기술 · 컬럼 설명 글</span></div>
+    <div class="acts"><button class="btn" onclick="go('${link('t', tid)}')">테이블 보기</button><button class="btn" onclick="go('${link('q', col)}')">이 컬럼으로 검색</button></div>
+    <div class="kpis"><div class="kpi"><div class="v">${x.specs.length}</div><div class="l">영향받는 사양서</div></div><div class="kpi"><div class="v">${writers}</div><div class="l">이 테이블에 저장</div></div><div class="kpi"><div class="v">${x.screen.length}</div><div class="l">화면 칸</div></div><div class="kpi"><div class="v">${x.sql.length}</div><div class="l">쿼리 파일</div></div><div class="kpi"><div class="v">${x.logic.length}</div><div class="l">로직 · 설명 줄</div></div></div></div>
+  <div class="card" style="margin-top:14px"><div class="ch">영향받는 사양서 <span class="muted">${x.specs.length}건</span></div><div class="cb">
+    ${x.specs.length ? `<div class="tscroll"><table class="t"><tr><th>사양서</th><th>화면 라벨</th><th style="width:70px">쿼리</th><th style="width:70px">로직</th><th style="width:110px">테이블 CRUD</th></tr>
+      ${x.specs.map((e) => `<tr><td class="nm">${specLink(e.s, 'col')}</td><td>${esc(labelsTxt([...e.labels])) || '<span class="muted">—</span>'}</td><td>${e.sql ? `<a onclick="openSql('${esc(e.s.key)}', null, '${esc(col)}')">${e.sql}개</a>` : '<span class="muted">—</span>'}</td><td>${e.logic || '<span class="muted">—</span>'}</td><td>${crudHtml(crud(e.s))}</td></tr>`).join('')}</table></div>`
+      : `<div class="empty" style="padding:24px">${esc(scopeLabel())} 의 최신 판 사양서에서 이 컬럼을 찾지 못했습니다.<br><span class="small">테이블 · 컬럼 이름을 확인하거나 범위를 「전체 프로젝트」로 바꿔 보세요.</span></div>`}</div></div>
+  ${x.sql.length ? `<div class="card" style="margin-top:14px"><div class="ch">쿼리에 나온 곳 <span class="muted">${x.sql.length}개 파일 · 줄을 누르면 그 쿼리를 엽니다</span></div><div class="cb">
+    ${x.sql.map((h) => `<div class="imrow"><div class="imh">${specLink(h.s, 'sql')}<code class="muted small">${esc(h.f.dir ? h.f.dir + '/' : '')}${esc(h.f.name)}</code>${h.f.aux ? '<span class="aux">확인용</span>' : ''}<span class="r muted small">${h.n}줄</span></div>
+      ${h.ls.map((l) => `<div class="imln" onclick="openSql('${esc(h.s.key)}', ${h.k}, '${esc(col)}')">${hl(trim(l.trim(), 220), [col])}</div>`).join('')}</div>`).join('')}</div></div>` : ''}
+  ${x.logic.length ? `<div class="card" style="margin-top:14px"><div class="ch">로직 · 컬럼 설명에 나온 곳 <span class="muted">${x.logic.length}줄</span></div><div class="cb">
+    ${x.logic.slice(0, 300).map((h) => `<div class="imrow"><div class="imh">${specLink(h.s, 'logic')}<span class="chip" style="height:20px">${h.w}</span></div><div class="imln static">${hl(trim(h.l, 300), [col])}</div></div>`).join('')}</div></div>` : ''}
+  ${x.other.length ? `<div class="card" style="margin-top:14px"><div class="ch">같은 컬럼 이름 · 다른 테이블 <span class="muted">참고 — 같은 뜻인지 확인</span></div><div class="cb"><ul class="list">
+    ${x.other.slice(0, 200).map((o) => `<li>${specLink(o.s, 'col')}<span class="r">${esc(o.c.label)} ← <span class="tbl" onclick="go('${link('c', o.c.tbl, col)}')">${esc(o.c.tbl)}</span></span></li>`).join('')}</ul></div></div>` : ''}`;
+}
+/* 영향도 첫 화면: 테이블 · 컬럼을 넣거나 많이 쓰는 컬럼에서 고른다 */
+function renderImpact() {
+  const cols = [];
+  Object.values(TBL).forEach((t) => Object.entries(t.cols).forEach(([c, us]) => cols.push({ t: t.id, c, n: new Set(us.map((u) => u.s)).size })));
+  cols.sort((a, b) => b.n - a.n || a.t.localeCompare(b.t) || a.c.localeCompare(b.c));
+  const tbls = Object.values(TBL).map((t) => ({ id: t.id, name: t.name, n: Object.keys(t.specs).length, w: Object.values(t.specs).filter((c) => /[CUD]/.test(c)).length })).sort((a, b) => b.n - a.n).slice(0, 30);
+  $('app').innerHTML = `
+  ${toolCrumb('영향도')}
+  <div class="card dhero" style="--mc:var(--k-col)"><h1>영향도 — 바꾸면 어디를 봐야 하나</h1>
+    <div class="ov">테이블이나 컬럼을 바꾸기 전에 <b>함께 확인할 사양서</b>를 모읍니다.<br><span class="muted small">예) <code>S_SO_DTL</code> → 테이블 · <code>S_SO_DTL.DLVY_DT</code> → 컬럼 하나</span></div>
+    <div class="impin"><input id="impQ" placeholder="테이블 또는 테이블.컬럼 — 예) S_SO_DTL.DLVY_DT" autocomplete="off" spellcheck="false" list="impList"><datalist id="impList">${Object.keys(TBL).sort().map((t) => `<option value="${esc(t)}">`).join('')}</datalist><button class="btn pri" id="impGo">보기</button></div></div>
+  <div class="grid2">
+    <div class="card"><div class="ch">많이 쓰는 컬럼 <span class="muted">화면에 매핑한 사양서 수 · 누르면 영향도</span></div><div class="cb"><ul class="list">
+      ${cols.slice(0, 30).map((c) => `<li><a class="mono" onclick="go('${link('c', c.t, c.c)}')">${esc(c.t)}.${esc(c.c)}</a><span class="r">${c.n}건</span></li>`).join('') || '<li class="muted">없음</li>'}</ul></div></div>
+    <div class="card"><div class="ch">많이 쓰는 테이블 <span class="muted">사양서 수 · 저장 화면 수</span></div><div class="cb"><ul class="list">
+      ${tbls.map((t) => `<li>${tblHtml(t.id)}<span class="muted small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.name)}</span><span class="r">${t.n}건${t.w ? ` · 저장 ${t.w}` : ''}</span></li>`).join('') || '<li class="muted">없음</li>'}</ul></div></div>
+  </div>`;
+  const goImp = () => {
+    const v = $('impQ').value.trim().toUpperCase().replace(/\s/g, ''); if (!v) return;
+    const [t, c] = v.split('.');
+    if (c) go(link('c', t, c)); else if (TBL[t]) go(link('t', t)); else toast(`${t} 를 쓰는 사양서가 ${scopeLabel()} 안에 없습니다`);
+  };
+  $('impGo').onclick = goImp;
+  $('impQ').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) goImp(); };
+}
+
+/* ---------------- 일관성 검사 ---------------- */
+// ① 같은 컬럼 · 다른 화면 이름  ② 같은 화면 이름 · 다른 컬럼  ③ 같은 칸 · 다른 콤보(공통코드)
+function checkData() {
+  const SCs = SCL();
+  const A = new Map(), B = new Map(), C = new Map();
+  const put = (m, k, sub, s, extra) => { if (!m.has(k)) m.set(k, new Map()); const g = m.get(k); if (!g.has(sub)) g.set(sub, { name: extra, specs: new Set() }); g.get(sub).specs.add(s.i); };
+  SCs.forEach((s) => {
+    s.columns.forEach((c) => {
+      const col = colOf(c); if (!c.tbl || !col || !c.label) return;
+      // 숫자만 다른 라벨(1월 수량 · 2월 수량)은 같은 이름으로 본다
+      put(A, c.tbl + '.' + col, normLabel(c.label).replace(/\d+/g, '#'), s, c.label);
+      if (c.label.replace(/\s/g, '').length >= 3) put(B, normLabel(c.label), col, s, c.label);
+    });
+    s.combos.forEach((cb) => { const u = String(cb.usedBy || '').replace(/\(.*?\)/g, '').trim(); if (!u || !cb.id) return; put(C, normLabel(u), cb.id, s, u); });
+  });
+  // 서로 다른 이름(값)을 쓴 사양서 묶음이 실제로 갈릴 때만 (한 화면 안에서만 두 이름을 쓴 것은 빼고)
+  const flag = (m) => [...m.entries()].map(([k, g]) => ({ k, items: [...g.entries()].map(([v, o]) => ({ v, name: o.name, specs: [...o.specs].map((i) => S[i]) })).sort((a, b) => b.specs.length - a.specs.length) }))
+    .filter((x) => x.items.length > 1 && new Set(x.items.flatMap((i) => i.specs)).size > 1 && x.items.some((a) => x.items.some((b) => a !== b && a.specs.map((s) => s.i).sort().join() !== b.specs.map((s) => s.i).sort().join())))
+    .sort((a, b) => b.items.length - a.items.length || new Set(b.items.flatMap((i) => i.specs)).size - new Set(a.items.flatMap((i) => i.specs)).size || a.k.localeCompare(b.k));
+  return { A: flag(A), B: flag(B), C: flag(C) };
+}
+let chkTab = 'A', chkQ = '';
+const CHK = {
+  A: { t: '같은 컬럼 · 다른 이름', d: '같은 테이블.컬럼을 화면마다 다른 이름으로 부릅니다. 가장 많이 쓴 이름(맨 위)으로 맞출지 보세요.', k: '테이블.컬럼', v: '화면 이름' },
+  B: { t: '같은 이름 · 다른 컬럼', d: '같은 화면 이름이 서로 다른 컬럼을 가리킵니다. 뜻이 다르면 이름을 나누고, 같으면 컬럼을 맞추세요.', k: '화면 이름', v: '컬럼' },
+  C: { t: '같은 칸 · 다른 콤보', d: '같은 이름의 칸이 서로 다른 콤보 · 공통코드 서비스를 씁니다. 같은 코드를 써야 하는지 보세요.', k: '칸 이름', v: '콤보 서비스' },
+};
+function renderCheck() {
+  const D = checkData();
+  if (!CHK[chkTab]) chkTab = 'A';
+  const list = D[chkTab].filter((x) => !chkQ || has(x.k, chkQ) || x.items.some((i) => has(i.name, chkQ) || has(i.v, chkQ) || i.specs.some((s) => has(s.name, chkQ))));
+  const shown = (i) => (chkTab === 'A' ? i.name : i.v);
+  $('app').innerHTML = `
+  ${toolCrumb('일관성 검사')}
+  <div class="card dhero" style="--mc:var(--k-cmb)"><h1>일관성 검사</h1>
+    <div class="ov">사양서끼리 <b>이름 · 컬럼 · 콤보가 어긋난 곳</b>을 찾습니다.<br><span class="muted small">틀렸다는 뜻은 아닙니다 — 맞출지 사람이 판단합니다. 최신 판 · ${esc(scopeLabel())} 기준.</span></div>
+    <div class="kpis">${Object.entries(CHK).map(([k, o]) => `<div class="kpi click${chkTab === k ? ' on' : ''}" data-ck="${k}"><div class="v">${D[k].length}</div><div class="l">${o.t}</div></div>`).join('')}</div></div>
+  <div class="card" style="margin-top:14px"><div class="ch">${CHK[chkTab].t} <span class="muted">${list.length}건</span><span class="r"><button class="btn sm" id="chkX">엑셀로 받기</button></span></div><div class="cb">
+    <div class="muted small" style="margin-bottom:10px">${CHK[chkTab].d}</div>
+    <div class="filterline"><input id="chkQ" placeholder="거르기 — 컬럼 · 이름 · 화면" value="${esc(chkQ)}"></div>
+    ${list.length ? `<div class="chk">${list.slice(0, 400).map((x) => `<div class="chkrow"><div class="chkk">${chkTab === 'A' ? `<a class="mono" onclick="go('${link('c', ...x.k.split('.'))}')" title="컬럼 영향도">${esc(x.k)}</a>` : `<b>${esc(x.items[0].name)}</b>`}<span class="muted small">${x.items.length}가지</span></div>
+      <div class="chkv">${x.items.map((i, n) => `<div class="chki"><span class="chkn${n ? '' : ' top'}" title="${n ? '' : '가장 많이 쓴 것'}">${chkTab === 'C' || chkTab === 'B' ? `<code>${esc(shown(i))}</code>` : esc(shown(i))}</span><span class="muted small">${i.specs.length}건</span><span class="chks">${i.specs.slice(0, 8).map((s) => `<a onclick="go('${link('s', s.key, chkTab === 'C' ? 'logic' : 'col')}')">${esc(s.name)}</a>`).join('')}${i.specs.length > 8 ? `<span class="muted small">외 ${i.specs.length - 8}</span>` : ''}</span></div>`).join('')}</div></div>`).join('')}
+      ${list.length > 400 ? `<div class="muted small" style="margin-top:8px">앞 400건만 보입니다 — 거르기로 좁히거나 엑셀로 받으세요.</div>` : ''}</div>`
+      : '<div class="empty" style="padding:24px">어긋난 곳이 없습니다.</div>'}</div></div>`;
+  document.querySelectorAll('[data-ck]').forEach((b) => (b.onclick = () => { chkTab = b.dataset.ck; renderCheck(); }));
+  $('chkQ').oninput = (e) => { chkQ = e.target.value.trim(); const p = e.target.selectionStart; renderCheck(); const i = $('chkQ'); i.focus(); i.setSelectionRange(p, p); };
+  $('chkX').onclick = () => xlsxDownload(`일관성검사_${CHK[chkTab].t.replace(/[ ·]+/g, '_')}_${todayTxt()}.xlsx`, [CHK[chkTab].k, CHK[chkTab].v, '사양서 수', '사양서'],
+    list.flatMap((x) => x.items.map((i) => [chkTab === 'A' ? x.k : x.items[0].name, shown(i), i.specs.length, i.specs.map((s) => s.name).join(', ')])));
+}
+
+/* ---------------- 진척 현황판 ---------------- */
+// 도구 작업공간의 프로그램 폴더(초안만 있는 것 포함 · IDX.programs) + 수기 사양서. 옛 색인(programs 없음)은 확정본만.
+function progRows() {
+  const rows = [], seen = new Set();
+  (IDX.programs || []).forEach((p) => {
+    const sp = BYKEY[p.key];
+    if (sp) seen.add(sp.key);
+    const project = (!DEMO && PMERGE[p.project]) || p.project;
+    rows.push({ ...p, projectRaw: p.project, project, source: '도구', spec: sp || null, idNone: !p.programId || p.programId === '미정' });
+  });
+  S.forEach((s) => {
+    if (seen.has(s.key) || (s.source !== '수기' && IDX.programs) || !s.isLatest) return;
+    const mo = SF.memoOpen(s.memo);
+    rows.push({ key: s.key, project: s.project, workspace: s.workspace, module: s.module, programId: s.programId, name: s.name, folder: s.folder, source: s.source,
+      draft: '', draftAt: '', conf: s.excel ? fileName(s.excel) : s.name /* 수기 사양서는 있는 엑셀이 곧 확정본 */, confAt: s.confirmedAt, newer: false, mockups: s.mockups.length, memo: !!s.memo, memoAt: mo.at, open: mo.open.length, openLines: mo.open.slice(0, 6), spec: s, idNone: !s.programId || s.programId === '미정' });
+  });
+  rows.forEach((r) => {
+    r.status = !r.conf ? 'draft' : r.newer ? 'newer' : 'done';
+    const s = r.spec; r.add = s ? s.columns.filter((c) => c.change === '추가').length : 0; r.chg = s ? s.columns.filter((c) => c.change === '변경').length : 0;
+    r.rev = s ? s.rev : 0;
+  });
+  return rows.filter((r) => inScope(r));
+}
+const PST = { draft: ['초안만', 'warn'], newer: ['확정 뒤 고침', 'chg'], done: ['확정', 'ok'] };
+let pgF = '', pgMod = '', pgQ = '', pgSort = 'mod';
+function renderProgress() {
+  const all = progRows();
+  const cnt = { all: all.length, done: all.filter((r) => r.status === 'done').length, newer: all.filter((r) => r.status === 'newer').length, draft: all.filter((r) => r.status === 'draft').length, idNone: all.filter((r) => r.idNone).length, open: all.filter((r) => r.open).length };
+  const F = { '': ['전체', cnt.all], done: ['확정', cnt.done], newer: ['확정 뒤 고침', cnt.newer], draft: ['초안만', cnt.draft], idNone: ['ID 미정', cnt.idNone], open: ['확인할 말', cnt.open] };
+  if (!F[pgF]) pgF = '';
+  const mods = [...new Set(all.map((r) => r.module))].sort();
+  if (pgMod && !mods.includes(pgMod)) pgMod = '';
+  let rows = all.filter((r) => (!pgF || (pgF === 'idNone' ? r.idNone : pgF === 'open' ? r.open : r.status === pgF)) && (!pgMod || r.module === pgMod)
+    && (!pgQ || has(r.name, pgQ) || has(r.programId, pgQ) || has(r.workspace, pgQ)));
+  const last = (r) => [r.draftAt, r.confAt, r.memoAt].filter(Boolean).sort().pop() || '';
+  rows = rows.sort(pgSort === 'new' ? (a, b) => last(b).localeCompare(last(a)) || a.name.localeCompare(b.name) : (a, b) => a.module.localeCompare(b.module) || a.name.localeCompare(b.name));
+  const old = !IDX.programs;
+  const nameCell = (r) => r.spec ? `<a onclick="go('${link('s', r.spec.key)}')">${esc(r.name)}</a>` : DEMO || !r.folder ? `<span class="nmx">${esc(r.name)}</span>` : `<a onclick="copyPath('${esc(r.folder)}')" title="확정본이 없어 사양서 화면이 없습니다 — 누르면 폴더 경로를 복사합니다">${esc(r.name)}</a>`;
+  $('app').innerHTML = `
+  ${toolCrumb('진척 현황판')}
+  <div class="card dhero" style="--mc:var(--ok)"><h1>진척 현황판</h1>
+    <div class="ov">프로그램마다 <b>초안 · 확정 · 고칠 것</b>을 한눈에 봅니다.<br><span class="muted small">숫자를 누르면 그것만 거릅니다 · 확인할 말 = 대화 메모의 마지막 날짜에 미확정 · 확인 필요 · 대기 · 질문이 나온 줄</span></div>
+    <div class="kpis">${Object.entries(F).map(([k, [l, n]]) => `<div class="kpi click${pgF === k ? ' on' : ''}" data-pf="${k}"><div class="v">${n}</div><div class="l">${l}</div></div>`).join('')}</div></div>
+  ${old ? '<div class="bn" style="margin-top:14px">지금 색인에는 확정본만 있습니다. 「초안만」 · 「확정 뒤 고침」을 보려면 위쪽 동기화를 한 번 눌러 주세요.</div>' : ''}
+  <div class="card" style="margin-top:14px"><div class="ch">프로그램 <span class="muted">${rows.length}건</span><span class="r"><button class="btn sm" id="pgX">엑셀로 받기</button></span></div><div class="cb">
+    <div class="filterline"><input id="pgQ" placeholder="거르기 — 화면 이름 · 프로그램ID · 작업공간" value="${esc(pgQ)}">
+      ${mods.length > 1 ? `<span class="seg"><button class="${pgMod ? '' : 'on'}" data-pm="">모든 모듈</button>${mods.map((m) => `<button class="${pgMod === m ? 'on' : ''}" data-pm="${esc(m)}">${esc(m)}</button>`).join('')}</span>` : ''}
+      <span class="seg"><button class="${pgSort === 'mod' ? 'on' : ''}" data-ps="mod">모듈순</button><button class="${pgSort === 'new' ? 'on' : ''}" data-ps="new">최근 작업순</button></span></div>
+    ${rows.length ? `<div class="tscroll"><table class="t prog"><tr><th>프로그램</th><th>상태</th><th>확정</th><th>최근 초안</th><th title="표준(기준 화면) 대비 추가 · 변경한 컬럼">표준 대비</th><th>목업</th><th>확인할 말</th><th>작업공간</th></tr>
+      ${rows.map((r) => `<tr><td class="nm">${modTag(r.module)}${nameCell(r)}<span class="chip id${r.idNone ? ' warn' : ''}" style="height:20px">${esc(r.idNone ? 'ID 미정' : r.programId)}</span>${r.source === '수기' ? '<span class="chip src-m" style="height:20px">수기</span>' : ''}</td>
+        <td><span class="chip ${PST[r.status][1]}" style="height:22px">${PST[r.status][0]}</span></td>
+        <td class="nw">${esc(r.confAt || '—')}${r.rev ? ` <span class="muted small">${esc(revName(r.rev))}</span>` : ''}</td>
+        <td class="nw">${esc(r.draftAt || (r.source === '수기' ? '' : '—'))}</td>
+        <td class="nw">${r.add || r.chg ? `${r.add ? `<span class="chip add" style="height:20px">+${r.add}</span>` : ''}${r.chg ? ` <span class="chip chg" style="height:20px">~${r.chg}</span>` : ''}` : '<span class="muted">—</span>'}</td>
+        <td>${r.mockups || '<span class="muted">—</span>'}</td>
+        <td>${r.open ? `<details class="pgopen"><summary>${r.open}줄${r.memoAt ? ` <span class="muted small">${esc(r.memoAt.slice(5))}</span>` : ''}</summary><ul>${r.openLines.map((l) => `<li>${esc(trim(l, 200))}</li>`).join('')}</ul></details>` : '<span class="muted">—</span>'}</td>
+        <td class="muted small">${esc(wName(r))}</td></tr>`).join('')}</table></div>`
+      : '<div class="empty" style="padding:24px">조건에 맞는 프로그램이 없습니다.</div>'}</div></div>`;
+  document.querySelectorAll('[data-pf]').forEach((b) => (b.onclick = () => { pgF = b.dataset.pf; renderProgress(); }));
+  document.querySelectorAll('[data-pm]').forEach((b) => (b.onclick = () => { pgMod = b.dataset.pm; renderProgress(); }));
+  document.querySelectorAll('[data-ps]').forEach((b) => (b.onclick = () => { pgSort = b.dataset.ps; renderProgress(); }));
+  $('pgQ').oninput = (e) => { pgQ = e.target.value.trim(); const p = e.target.selectionStart; renderProgress(); const i = $('pgQ'); i.focus(); i.setSelectionRange(p, p); };
+  $('pgX').onclick = () => xlsxDownload(`진척현황_${todayTxt()}.xlsx`, ['모듈', '프로그램ID', '화면 이름', '상태', '확정일', '판', '최근 초안', '표준 대비 추가', '표준 대비 변경', '목업', '확인할 말', '확인할 말 내용', '프로젝트', '작업공간', '출처'],
+    rows.map((r) => [r.module, r.idNone ? 'ID 미정' : r.programId, r.name, PST[r.status][0], r.confAt || '', r.rev ? revName(r.rev) : '', r.draftAt || '', r.add, r.chg, r.mockups, r.open, r.openLines.join('\n'), pName(r.project), wName(r), r.source]));
+}
+
+/* ---------------- 목업 모음 ---------------- */
+let galMod = '', galQ = '';
+function renderGallery() {
+  const items = SCL().flatMap((s) => s.mockups.map((m) => ({ s, m })));
+  const mods = [...new Set(items.map((x) => x.s.module))].sort();
+  if (galMod && !mods.includes(galMod)) galMod = '';
+  const shown = items.filter((x) => (!galMod || x.s.module === galMod) && (!galQ || has(x.s.name, galQ) || has(fileName(x.m), galQ) || has(x.s.programId, galQ)))
+    .sort((a, b) => a.s.module.localeCompare(b.s.module) || a.s.name.localeCompare(b.s.name));
+  $('app').innerHTML = `
+  ${toolCrumb('목업 모음')}
+  <div class="card dhero" style="--mc:var(--brand2)"><h1>목업 모음</h1>
+    <div class="ov">모든 사양서의 <b>목업 화면</b>을 한곳에 모아 봅니다.<br><span class="muted small">그림을 누르면 크게 엽니다 · 화면 이름을 누르면 사양서로 갑니다 · 보이는 그림만 그때그때 불러옵니다</span></div>
+    <div class="kpis"><div class="kpi"><div class="v">${items.length}</div><div class="l">목업</div></div><div class="kpi"><div class="v">${new Set(items.map((x) => x.s.key)).size}</div><div class="l">사양서</div></div></div></div>
+  <div class="card" style="margin-top:14px"><div class="cb">
+    <div class="filterline"><input id="galQ" placeholder="거르기 — 화면 이름 · 파일 이름 · 프로그램ID" value="${esc(galQ)}">
+      ${mods.length > 1 ? `<span class="seg"><button class="${galMod ? '' : 'on'}" data-gm="">모든 모듈</button>${mods.map((m) => `<button class="${galMod === m ? 'on' : ''}" data-gm="${esc(m)}">${esc(m)}</button>`).join('')}</span>` : ''}</div>
+    ${shown.length ? `<div class="gal">${shown.map((x) => `<div class="galc"><div class="thumb" onclick="openMock('${esc(x.m)}')"><iframe data-lazy="${esc(x.m)}" tabindex="-1" loading="lazy"></iframe><span class="cap">${esc(fileName(x.m))}</span></div>
+      <div class="galm">${specLink(x.s)}<span class="muted small">${esc(pidTxt(x.s))}</span></div></div>`).join('')}</div>`
+      : '<div class="empty" style="padding:24px">목업이 없습니다.</div>'}</div></div>`;
+  document.querySelectorAll('[data-gm]').forEach((b) => (b.onclick = () => { galMod = b.dataset.gm; renderGallery(); }));
+  $('galQ').oninput = (e) => { galQ = e.target.value.trim(); const p = e.target.selectionStart; renderGallery(); const i = $('galQ'); i.focus(); i.setSelectionRange(p, p); };
+  hydrateLazy($('app'));
+}
+/* 화면에 들어온 목업만 불러온다 (목업이 많아도 가볍게) */
+let LAZY_IO = null;
+function hydrateLazy(root) {
+  if (LAZY_IO) LAZY_IO.disconnect();
+  const els = [...root.querySelectorAll('[data-lazy]')];
+  const load = (el) => { el.dataset.ref = el.dataset.lazy; el.removeAttribute('data-lazy'); hydrate(el.closest('.thumb') || el.parentNode); };
+  if (!('IntersectionObserver' in window)) { els.forEach(load); return; }
+  LAZY_IO = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { LAZY_IO.unobserve(e.target); load(e.target); } }), { rootMargin: '300px' });
+  els.forEach((el) => LAZY_IO.observe(el));
+}
+
+/* ---------------- 결정 · 미확정 메모 ---------------- */
+// 대화 메모(_대화메모.md)에서 결정 줄 · 미확정 · 확인 필요 줄을 모은다. 날짜 = 그 줄 위의 ## yyyy-mm-dd
+function memoItems(s) {
+  const out = []; let date = '';
+  const lines = String(s.memo || '').split(/\r?\n/);
+  let lastK = -1; lines.forEach((l, i) => { if (/^##\s+\d{4}-\d{2}-\d{2}/.test(l)) lastK = i; });
+  lines.forEach((l, i) => {
+    const h = l.match(/^##\s+(\d{4}-\d{2}-\d{2})/); if (h) { date = h[1]; return; }
+    if (/^\s*(#|>)/.test(l) || !l.trim()) return;
+    const t = l.replace(/^\s*[-*]\s+/, '').replace(/\*\*/g, '').trim();
+    let kind = '';
+    if (/^(\(?컨설턴트\s?)?(최종\s?)?결정|^\(컨설턴트 결정\)/.test(t)) kind = 'dec';
+    else if (SF.OPEN_RE.test(t) && !SF.OPEN_NOT.test(t)) kind = 'open';
+    else if (/결정/.test(t) && !/결정\s?(대기|필요)/.test(t)) kind = 'dec';
+    if (kind) out.push({ s, kind, date, t, last: i > lastK || lastK < 0 });
+  });
+  return out;
+}
+let mmK = '', mmQ = '', mmMod = '', mmLast = false;
+function renderMemos() {
+  const all = SCL().flatMap(memoItems);
+  const mods = [...new Set(all.map((x) => x.s.module))].sort();
+  if (mmMod && !mods.includes(mmMod)) mmMod = '';
+  const base = all.filter((x) => (!mmMod || x.s.module === mmMod) && (!mmLast || x.last) && (!mmQ || has(x.t, mmQ) || has(x.s.name, mmQ)));
+  const list = base.filter((x) => !mmK || x.kind === mmK).sort((a, b) => b.date.localeCompare(a.date) || a.s.name.localeCompare(b.s.name));
+  const nDec = base.filter((x) => x.kind === 'dec').length, nOpen = base.filter((x) => x.kind === 'open').length;
+  const nSpec = new Set(all.map((x) => x.s.key)).size;
+  $('app').innerHTML = `
+  ${toolCrumb('결정 · 미확정 메모')}
+  <div class="card dhero" style="--mc:var(--k-logic)"><h1>결정 · 미확정 메모</h1>
+    <div class="ov">사양서마다 적은 <b>대화 메모</b>에서 결정한 것과 아직 확인할 것을 모읍니다.<br><span class="muted small">「결정」 · 「미확정」 · 「확인 필요」 · 「대기」 · 「질문」이 나온 줄 · 날짜 = 그 줄이 속한 ## 날짜 · 메모가 아주 길면 처음 · 끝 부분만 색인</span></div>
+    <div class="kpis"><div class="kpi click${!mmK ? ' on' : ''}" data-mk=""><div class="v">${nDec + nOpen}</div><div class="l">모든 줄</div></div><div class="kpi click${mmK === 'dec' ? ' on' : ''}" data-mk="dec"><div class="v">${nDec}</div><div class="l">결정</div></div><div class="kpi click${mmK === 'open' ? ' on' : ''}" data-mk="open"><div class="v">${nOpen}</div><div class="l">미확정 · 확인할 것</div></div><div class="kpi"><div class="v">${nSpec}</div><div class="l">메모가 있는 사양서</div></div></div></div>
+  <div class="card" style="margin-top:14px"><div class="ch">메모 줄 <span class="muted">${list.length}줄</span><span class="r"><button class="btn sm" id="mmX">엑셀로 받기</button></span></div><div class="cb">
+    <div class="filterline"><input id="mmQ" placeholder="거르기 — 메모 글 · 화면 이름" value="${esc(mmQ)}">
+      <label class="chk1"><input type="checkbox" id="mmLast"${mmLast ? ' checked' : ''}> 사양서마다 마지막 날짜만</label>
+      ${mods.length > 1 ? `<span class="seg"><button class="${mmMod ? '' : 'on'}" data-mm="">모든 모듈</button>${mods.map((m) => `<button class="${mmMod === m ? 'on' : ''}" data-mm="${esc(m)}">${esc(m)}</button>`).join('')}</span>` : ''}</div>
+    ${list.length ? `<div class="mml">${list.slice(0, 600).map((x) => `<div class="mmr"><span class="mmd">${esc(x.date ? x.date.slice(2) : '—')}</span><span class="chip ${x.kind === 'dec' ? 'ok' : 'warn'}" style="height:20px">${x.kind === 'dec' ? '결정' : '확인'}</span><span class="mms">${specLink(x.s, 'memo')}</span><span class="mmt">${hl(trim(x.t, 400), mmQ ? [mmQ] : [])}</span></div>`).join('')}
+      ${list.length > 600 ? '<div class="muted small" style="margin-top:8px">앞 600줄만 보입니다 — 거르기로 좁히거나 엑셀로 받으세요.</div>' : ''}</div>`
+      : '<div class="empty" style="padding:24px">해당하는 메모 줄이 없습니다.</div>'}</div></div>`;
+  document.querySelectorAll('[data-mk]').forEach((b) => (b.onclick = () => { mmK = b.dataset.mk; renderMemos(); }));
+  document.querySelectorAll('[data-mm]').forEach((b) => (b.onclick = () => { mmMod = b.dataset.mm; renderMemos(); }));
+  $('mmLast').onchange = (e) => { mmLast = e.target.checked; renderMemos(); };
+  $('mmQ').oninput = (e) => { mmQ = e.target.value.trim(); const p = e.target.selectionStart; renderMemos(); const i = $('mmQ'); i.focus(); i.setSelectionRange(p, p); };
+  $('mmX').onclick = () => xlsxDownload(`결정메모_${todayTxt()}.xlsx`, ['날짜', '종류', '모듈', '화면 이름', '프로그램ID', '메모'], list.map((x) => [x.date, x.kind === 'dec' ? '결정' : '확인할 것', x.s.module, x.s.name, pidTxt(x.s), x.t]));
+}
+
+/* ======================================================================
+ * 근거 — 사양서를 왜 만들었나 (회의록 · 교육 보고서 ↔ 사양서)
+ * 자료는 프로젝트 폴더의 _근거/ (엔진 SF.evParse · 머리 + 원문). 맞음 · 아님 · 메모 · 직접 추가는 _근거/_연결.json 에 바로 쓴다.
+ * 후보 = 자료 줄에 화면 이름 · 프로그램ID · 요구ID · 드문 컬럼 라벨이 나온 사양서(같은 프로젝트 · 최신 판). 「아님」 한 것은 다시 잇지 않는다.
+ * 예시 데이터에서는 화면에만 반영한다(파일을 쓰지 않음).
+ * ====================================================================== */
+const EVK = { dec: '결정', act: '액션', q: '질의', a: '답변', req: '요청', note: '내용' };
+const EVC = { dec: 'var(--ok)', act: 'var(--k-svc)', q: 'var(--k-cmb)', a: 'var(--k-logic)', req: 'var(--k-col)', note: 'var(--k-etc)' };
+const evKTag = (k) => `<span class="evk" style="--kc:${EVC[k] || 'var(--k-etc)'}">${EVK[k] || '내용'}</span>`;
+let EV = { items: [], bySpec: {}, homes: [], srcs: [] };
+const evData = () => (IDX && IDX.evidence) || null;
+const evNz = (t) => String(t || '').replace(/\(s\)/gi, '').replace(/[\s\-_·.,()[\]{}<>/\\'"“”‘’:;!?~|+=*&^%$#@]/g, '').toLowerCase();
+const EV_GEN = /^(비고|순번|선택|합계|수량|금액|단가|품목|품목명|품목코드|규격|단위|일자|날짜|번호|코드|구분|상태|사용여부|등록자|등록일|수정자|수정일|공장|창고|거래처|고객|담당자|부서|조회|저장|삭제|확정|취소|메모|설명)$/;
+const evP = (p) => (!DEMO && PMERGE[p]) || p;
+const evUrl = (u) => (/^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '');
+const evMD = (d) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : '날짜 없음');
+const evShort = (x) => { const t = String(x.title || '').replace(/(20\d{2})\s*[.\-/년]\s*\d{1,2}\s*[.\-/월]\s*\d{1,2}\s*일?\.?/g, '').replace(/#\s*\d+/g, '').replace(/(^|[^\d])\d{1,2}\s*\/\s*\d{1,2}(?!\d)/g, '$1').replace(/교육\s*결과\s*보고서|회의록|결과\s*보고서?/g, '').replace(/[()（）[\]]/g, ' ').replace(/\s+/g, ' ').trim(); return t || x.kind || '자료'; };
+const isoToday = () => { const t = todayTxt(); return `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6)}`; };
+function buildEvidence() {
+  const D = evData();
+  EV = { items: [], bySpec: {}, homes: D ? D.homes || [] : [], srcs: D ? D.sources || [] : [] };
+  if (!D) return;
+  D.store = D.store || {}; D.sources = D.sources || []; D.homes = D.homes || [];
+  // 사양서마다 찾을 말: 이름(빈칸 · (S) · 기호 뺌) · 팝업이면 끝 이름 · 프로그램ID · 요구ID · 기준 화면 ID · 드문 컬럼 라벨(그 프로젝트에서 3곳 이하)
+  const df = {};
+  L.forEach((s) => new Set(s.columns.map((c) => evNz(c.label))).forEach((z) => { if (z) { const k = s.project + '\u0001' + z; df[k] = (df[k] || 0) + 1; } }));
+  const SM = new Map();
+  L.forEach((s) => {
+    const nz = [evNz(s.name)]; const tail = s.name.split('_').pop(); if (tail !== s.name && evNz(tail).length >= 4) nz.push(evNz(tail));
+    const ids = [s.programId, s.reqId, ...(s.base || [])].filter((x) => x && x !== '미정' && String(x).length >= 5).map((x) => String(x).toUpperCase());
+    const labels = [], seen = new Set();
+    s.columns.forEach((c) => {
+      const z = evNz(c.label);
+      if (z.length >= 4 && !seen.has(z) && !EV_GEN.test(String(c.label || '').replace(/\s/g, '')) && df[s.project + '\u0001' + z] <= 3 && !nz.some((n) => n.includes(z))) { seen.add(z); labels.push({ z, t: String(c.label).trim() }); }
+    });
+    const n0 = nz[0];
+    const bg = n0.length >= 5 ? [...new Set([...Array(n0.length - 1)].map((_, i) => n0.slice(i, i + 2)))] : null;
+    SM.set(s, { nz: nz.filter((z) => z.length >= 3), ids, labels: labels.slice(0, 40), bg });
+  });
+  const items = new Map();
+  // 1) 자동 후보
+  EV.srcs.forEach((x) => {
+    x.uid = x.home + '\u0001' + x.id;
+    const proj = evP(x.project);
+    const pool = L.filter((s) => s.project === proj || (x.home && s.folder && s.folder.startsWith(x.home + '/')));
+    (x.lines || []).forEach((ln) => {
+      const lz = evNz(ln.t), tz = evNz(ln.topic), up = String(ln.t || '').toUpperCase();
+      pool.forEach((s) => {
+        const m = SM.get(s); if (!m) return;
+        let sc = 0, byName = false; const w = [];
+        if (m.nz.some((z) => lz.includes(z))) { sc = 3; byName = true; w.push(s.name); }
+        else {
+          const ih = m.ids.find((id) => up.includes(id));
+          if (ih) { sc = 3; byName = true; w.push(ih); }
+          else if (tz && m.nz.some((z) => tz.includes(z))) { sc = 2; byName = true; w.push(s.name + ' (주제)'); }
+          else if (m.bg && m.bg.filter((b) => lz.includes(b)).length / m.bg.length >= 0.8) { sc = 1.5; w.push('≈ ' + s.name); }
+        }
+        let nl = 0; for (const lb of m.labels) { if (lz.includes(lb.z)) { w.push(lb.t); if (++nl >= 2) break; } }
+        sc += nl;
+        if (sc < 2) return;
+        if (!byName && x.mods && x.mods.length && !x.mods.includes(s.module)) return; // 이름 없이 컬럼 말만 걸린 것은 모듈이 같을 때만
+        items.set(x.uid + '#' + ln.h + '@' + s.key, { uid: x.uid, home: x.home, src: x, line: ln, spec: s, st: 'cand', auto: true, score: sc, words: w, lkey: x.id + '#' + ln.h + '@' + s.key, memo: '', why: '' });
+      });
+    });
+  });
+  // 2) 사람(또는 Claude)이 정한 것 — 맞음 · 아님 · 후보 · 메모 · 직접 추가
+  const srcBy = new Map(EV.srcs.map((x) => [x.uid, x]));
+  const specOf = (key, n, proj) => { const a = BYKEY[key]; if (a) return BYKEY[a.latest] || a; return n ? L.find((o) => o.name === n && o.project === proj) || null : null; };
+  Object.entries(D.store).forEach(([home, j]) => {
+    if (!j) return;
+    const hp = evP((EV.homes.find((h) => h.ref === home) || {}).project || '');
+    Object.entries(j.links || {}).forEach(([lk, v]) => {
+      if (!v || typeof v !== 'object') return;
+      const a = lk.indexOf('#'), b = lk.indexOf('@', a + 1); if (a < 1 || b < 0) return;
+      const sid = lk.slice(0, a), h = lk.slice(a + 1, b), skey = lk.slice(b + 1);
+      const x = srcBy.get(home + '\u0001' + sid); if (!x) return; // 자료 파일이 없어진 연결
+      const sp = specOf(skey, v.n, evP(x.project)); if (!sp) return;
+      const ln = (x.lines || []).find((l) => l.h === h) || { h, k: v.k || 'note', t: v.t || '', topic: '', gone: true };
+      if (!ln.t) return;
+      const k = x.uid + '#' + h + '@' + sp.key, e = items.get(k);
+      items.set(k, { uid: x.uid, home, src: x, line: ln, spec: sp, st: v.st === 'ok' || v.st === 'no' ? v.st : 'cand', auto: !!(e && e.auto), score: e ? e.score : 0, words: e ? e.words : [], lkey: lk, memo: v.memo || '', why: v.why || '' });
+    });
+    (j.manual || []).forEach((m) => {
+      if (!m || !m.text || !m.id) return;
+      const sp = specOf(m.spec, m.n, hp); if (!sp) return;
+      const src = { id: 'm', uid: home + '\u0001m' + m.id, home, date: m.date || '', time: m.time || '', kind: '직접', title: m.title || '직접 추가', url: evUrl(m.url), manual: true };
+      items.set('m\u0001' + home + '\u0001' + m.id, { uid: src.uid, home, src, line: { h: 'm' + m.id, k: EVK[m.k] ? m.k : 'dec', t: m.text, topic: '' }, spec: sp, st: 'ok', manual: true, mid: m.id, memo: m.memo || '', why: '', score: 0, words: [] });
+    });
+  });
+  EV.items = [...items.values()];
+  EV.items.forEach((it, i) => {
+    it.n = i;
+    it.later = !!(it.src.date && it.spec.confirmedAt && it.src.date > it.spec.confirmedAt);
+    (EV.bySpec[it.spec.key] = EV.bySpec[it.spec.key] || []).push(it);
+  });
+}
+const evOf = (s) => (s && EV.bySpec[(BYKEY[s.latest] || s).key]) || [];
+const evOkOf = (s) => evOf(s).filter((x) => x.st === 'ok');
+const evCandOf = (s) => evOf(s).filter((x) => x.st === 'cand');
+const evSrcIn = (x) => !scope || evP(x.project) === scope.slice(2).split('/')[0];
+const evScopeItems = () => EV.items.filter((x) => inScope(x.spec));
+/* 사양서 요약 맨 위 한 줄 — 확인된 근거 중 결정 · 요청 먼저, 그다음 날짜가 이른 것 */
+function evWhyHtml(s) {
+  const ok = evOkOf(s), cand = evCandOf(s);
+  if (!ok.length) return cand.length ? `<div class="evwhy cand"><span class="lab">근거</span><span class="evwt">회의 · 교육 자료에서 찾은 후보 <b>${cand.length}</b>건이 확인을 기다립니다.</span><a onclick="go('${link('s', s.key, 'ev')}')">확인하기 →</a></div>` : '';
+  const pr = { dec: 0, req: 1, act: 2, q: 3, a: 4, note: 5 };
+  const b = [...ok].sort((p, q) => (pr[p.line.k] ?? 9) - (pr[q.line.k] ?? 9) || (p.src.date || '9').localeCompare(q.src.date || '9'))[0];
+  return `<div class="evwhy"><span class="lab">왜 만들었나</span><span class="evwt"><b>${esc(evMD(b.src.date))} ${esc(evShort(b.src))} ${esc(EVK[b.line.k] || '')}</b> — ${esc(trim(b.line.t, 180))}</span><a onclick="go('${link('s', s.key, 'ev')}')">근거 ${ok.length}${cand.length ? ` · 후보 ${cand.length}` : ''} →</a></div>`;
+}
+function evSrcHead(x, inModal) {
+  const u = evUrl(x.url), i = EV.srcs.indexOf(x);
+  return `<div class="evsh"><span class="evd">${esc(x.date || '날짜 없음')}</span>${x.time ? `<span class="evt">${esc(x.time)}</span>` : ''}<span class="chip evkind">${esc(x.kind || '자료')}</span><b class="evtt" title="${esc(x.title)}">${esc(x.title)}</b>
+    <span class="r">${u ? `<a class="btn sm" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="노션 원문 페이지를 새 탭으로 엽니다">노션 열기</a>` : ''}${!inModal && !x.manual && i >= 0 ? `<button class="btn sm" onclick="evOpenSrc(${i})" title="이 자료에서 읽은 줄 전체">원문</button>` : ''}</span></div>`;
+}
+function evRow(x, o) {
+  const toks = (x.words || []).map((w) => w.replace(/^≈\s*/, '').replace(/\s*\(주제\)$/, '').replace(/\(S\)$/i, '').trim()).filter((w) => w.length >= 2);
+  const btn = x.manual ? `<button class="evb" onclick="evMemo(${x.n})">메모</button><button class="evb no" onclick="evDelManual(${x.n})" title="직접 추가한 근거를 지웁니다">지우기</button>`
+    : x.st === 'ok' ? `<button class="evb" onclick="evMemo(${x.n})">메모</button><button class="evb" onclick="evMark(${x.n},'undo')" title="맞음을 풀고 후보로 되돌립니다">되돌리기</button>`
+    : x.st === 'no' ? `<button class="evb" onclick="evMark(${x.n},'undo')" title="다시 후보로 봅니다">↺ 되살리기</button>`
+    : `<button class="evb ok" onclick="evMark(${x.n},'ok')" title="이 사양서의 근거가 맞음 — 바로 저장">✓ 맞음</button><button class="evb no" onclick="evMark(${x.n},'no')" title="이 사양서와 상관없음 — 다시 잇지 않음">✕ 아님</button><button class="evb" onclick="evMemo(${x.n})">메모</button>`;
+  const meta = [
+    o.spec ? `<span class="evsp">${specLink(x.spec, 'ev')}</span>` : '',
+    x.words && x.words.length ? `<span class="evw" title="이 말이 걸려 후보가 되었습니다">걸린 말${x.words.map((w) => `<i>${esc(w)}</i>`).join('')}</span>` : '',
+    x.why ? `<span class="evw">Claude<i>${esc(trim(x.why, 120))}</i></span>` : '',
+    x.later ? '<span class="chip stale" title="사양서 확정일보다 뒤의 회의 · 교육 — 고친 근거일 수 있습니다">확정 뒤</span>' : '',
+    x.line.gone ? '<span class="chip warn" title="원문에서 이 줄이 바뀌었거나 빠졌습니다 — 확인할 때 적어 둔 글을 보입니다">원문에 없음</span>' : '',
+  ].join('');
+  return `<div class="evr ${x.st}">${evKTag(x.line.k)}<div class="evx"><div class="evtx">${x.line.topic ? `<span class="evtp">${esc(trim(x.line.topic, 40))} ›</span> ` : ''}${hl(x.line.t, toks)}</div>
+    ${meta ? `<div class="evm">${meta}</div>` : ''}${x.memo ? `<div class="evmemo"><b>메모</b> ${esc(x.memo)}</div>` : ''}</div><div class="eva">${btn}</div></div>`;
+}
+function evGroups(list, o) {
+  const g = new Map();
+  list.forEach((x) => { const k = x.src.uid || x.uid; if (!g.has(k)) g.set(k, { src: x.src, list: [] }); g.get(k).list.push(x); });
+  const by = (a, b) => (o.desc ? (b.src.date || '').localeCompare(a.src.date || '') : (a.src.date || '9').localeCompare(b.src.date || '9')) || String(a.src.title).localeCompare(String(b.src.title));
+  return [...g.values()].sort(by).map(({ src, list: l }) => `<div class="evg">${evSrcHead(src)}${l.map((x) => evRow(x, o)).join('')}</div>`).join('');
+}
+let evShowNo = false;
+function tabEv(s) {
+  const all = evOf(s), ok = all.filter((x) => x.st === 'ok'), cand = all.filter((x) => x.st === 'cand'), no = all.filter((x) => x.st === 'no');
+  const nSrc = EV.srcs.length, noIdx = !evData();
+  $('tb').innerHTML = `
+    <div class="evbar"><span class="muted small">회의록 · 교육 보고서에서 이 사양서를 만든 까닭을 잇습니다.<br>맞음 · 아님 · 메모 · 직접 추가는 프로젝트 폴더 <code>_근거</code> 에 바로 저장됩니다${DEMO ? ' (예시 데이터는 화면에만)' : ''}.</span>
+      <span class="r"><button class="btn sm pri" onclick="evAdd(${esc(JSON.stringify(s.key))})">+ 직접 추가</button><button class="btn sm" onclick="go('#/settings/ev')">근거 자료 넣기</button><button class="btn sm" onclick="go('#/evidence')">근거 확인 전체</button></span></div>
+    ${noIdx ? '<div class="empty" style="padding:22px">근거 기능을 쓰려면 동기화를 한 번 해 주세요.</div>' : ''}
+    ${ok.length ? `<div class="sec">확인된 근거 ${ok.length}</div>${evGroups(ok, {})}` : ''}
+    ${cand.length ? `<div class="sec">후보 ${cand.length} <span class="muted small" style="font-weight:500">— 맞으면 ✓ 맞음 · 아니면 ✕ 아님 (아님은 다시 잇지 않음)</span></div>${evGroups(cand, {})}` : ''}
+    ${!noIdx && !ok.length && !cand.length ? `<div class="empty" style="padding:22px">${nSrc ? '이 사양서에 이어진 회의 · 교육 근거가 아직 없습니다.<br><span class="small">자료에 화면 이름이 나오지 않으면 후보로 못 찾습니다 — 「+ 직접 추가」로 넣으세요.</span>' : '아직 넣은 근거 자료가 없습니다.<br><span class="small">노션에서 회의록 · 교육 보고서를 내보내 「근거 자료 넣기」에 끌어다 놓으세요.<br>말로 정한 것은 「+ 직접 추가」.</span>'}</div>` : ''}
+    ${no.length ? `<details class="evno"${evShowNo ? ' open' : ''}><summary>아님으로 뺀 것 ${no.length}</summary>${evGroups(no, {})}</details>` : ''}`;
+  const d = document.querySelector('.evno'); if (d) d.ontoggle = () => (evShowNo = d.open);
+}
+/* 근거 확인 — 범위 안 모든 후보 · 확인됨 · 아님 */
+let evF = 'cand', evQ = '';
+window.evGo = (f) => { evF = f || ''; evQ = ''; go('#/evidence'); };
+function renderEvidence() {
+  const all = evScopeItems();
+  const n = { cand: 0, ok: 0, no: 0 }; all.forEach((x) => n[x.st]++);
+  const srcs = EV.srcs.filter(evSrcIn);
+  const list = all.filter((x) => (!evF || x.st === evF) && (!evQ || has(x.line.t, evQ) || has(x.spec.name, evQ) || has(x.src.title, evQ) || has(x.memo, evQ)));
+  const lab = { cand: '확인 대기 후보', ok: '확인된 근거', no: '아님으로 뺀 것', '': '모든 연결' }[evF];
+  const kp = (k, v, l) => `<div class="kpi click${evF === k ? ' on' : ''}" data-ef="${k}"><div class="v">${v}</div><div class="l">${l}</div></div>`;
+  $('app').innerHTML = `
+  ${toolCrumb('근거 확인')}
+  <div class="card dhero" style="--mc:var(--k-tbl)"><h1>근거 확인</h1>
+    <div class="ov">회의록 · 교육 보고서의 줄과 사양서를 잇습니다.<br>후보를 보고 <b>✓ 맞음</b> · <b>✕ 아님</b>을 누르면 바로 저장됩니다.<br><span class="muted small">후보 = 자료 줄에 화면 이름 · 프로그램ID · 요구ID · 드문 컬럼 라벨이 나온 사양서(같은 프로젝트 · 최신 판) · 아님은 다시 잇지 않음 · 저장 = 프로젝트 폴더 _근거/_연결.json${DEMO ? ' · 예시 데이터는 화면에만' : ''}</span></div>
+    <div class="acts"><button class="btn pri" onclick="go('#/settings/ev')">근거 자료 넣기</button></div>
+    <div class="kpis">${kp('cand', n.cand, '확인 대기 후보')}${kp('ok', n.ok, '확인됨')}${kp('no', n.no, '아님')}${kp('', all.length, '모두')}<div class="kpi"><div class="v">${srcs.length}</div><div class="l">넣은 자료</div></div></div></div>
+  <div class="card" style="margin-top:14px"><div class="ch">${lab} <span class="muted">${list.length}줄</span><span class="r"><button class="btn sm" id="evX"${list.length ? '' : ' disabled'}>엑셀로 받기</button></span></div><div class="cb">
+    <div class="filterline"><input id="evQ" placeholder="거르기 — 자료 글 · 화면 이름 · 회의 제목 · 메모" value="${esc(evQ)}"></div>
+    ${list.length ? evGroups(list.slice(0, 500), { spec: true, desc: true }) + (list.length > 500 ? '<div class="muted small" style="margin-top:8px">앞 500줄만 보입니다 — 거르기로 좁히거나 엑셀로 받으세요.</div>' : '')
+      : `<div class="empty" style="padding:24px">${!evData() ? '근거 기능을 쓰려면 동기화를 한 번 해 주세요.' : !srcs.length ? '아직 넣은 근거 자료가 없습니다.<br><span class="small">「근거 자료 넣기」에서 노션 회의록 · 교육 보고서를 끌어다 놓으세요.</span>' : evF === 'cand' ? '확인할 후보가 없습니다.' : '해당하는 줄이 없습니다.'}</div>`}</div></div>
+  ${srcs.length ? `<div class="card" style="margin-top:14px"><div class="ch">넣은 자료 <span class="muted">${srcs.length}건 · ${esc(scopeLabel())}</span></div><div class="cb">${evSrcList(srcs)}</div></div>` : ''}`;
+  document.querySelectorAll('[data-ef]').forEach((b) => (b.onclick = () => { evF = b.dataset.ef; renderEvidence(); }));
+  $('evQ').oninput = (e) => { evQ = e.target.value.trim(); const p = e.target.selectionStart; renderEvidence(); const i = $('evQ'); i.focus(); i.setSelectionRange(p, p); };
+  $('evX').onclick = () => xlsxDownload(`근거_${todayTxt()}.xlsx`, ['자료 날짜', '시간', '자료 종류', '자료 제목', '줄 종류', '글', '모듈', '화면 이름', '프로그램ID', '상태', '메모', '노션'],
+    list.map((x) => [x.src.date, x.src.time, x.src.kind, x.src.title, EVK[x.line.k] || '', x.line.t, x.spec.module, x.spec.name, pidTxt(x.spec), { ok: '확인됨', no: '아님', cand: '후보' }[x.st], x.memo, evUrl(x.src.url)]));
+}
+/* 넣은 자료 목록 (최근 순) */
+function evSrcList(srcs) {
+  const cnt = (x, st) => EV.items.filter((it) => it.src === x && it.st === st).length;
+  return `<div class="evsrcl">${[...srcs].sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(a.title).localeCompare(String(b.title))).map((x) => {
+    const n = x.n || {};
+    return `<div class="evsi"><span class="evd">${esc(x.date || '날짜 없음')}</span><span class="chip evkind">${esc(x.kind || '자료')}</span><a class="evtt" onclick="evOpenSrc(${EV.srcs.indexOf(x)})" title="읽은 줄 전체 보기">${esc(x.title)}</a>
+      <span class="evc">결정 ${n.dec || 0} · 액션 ${n.act || 0} · 질의 ${n.q || 0}</span><span class="evc2">확인 ${cnt(x, 'ok')} · 후보 ${cnt(x, 'cand')}</span>${evUrl(x.url) ? `<a class="small" href="${esc(evUrl(x.url))}" target="_blank" rel="noopener noreferrer">노션</a>` : ''}</div>`;
+  }).join('')}</div>`;
+}
+/* 자료 한 편 — 읽은 줄 전체 · 이어진 사양서 */
+window.evOpenSrc = (i) => {
+  const x = EV.srcs[i]; if (!x) return;
+  let tp = null;
+  const rows = (x.lines || []).map((l) => {
+    const head = l.topic && l.topic !== tp ? `<div class="evtph">${esc(l.topic)}</div>` : ''; tp = l.topic;
+    const ln = EV.items.filter((it) => it.src === x && it.line.h === l.h && it.st !== 'no');
+    return `${head}<div class="evsl${ln.some((it) => it.st === 'ok') ? ' on' : ''}">${evKTag(l.k)}<span class="t">${esc(l.t)}</span>${ln.length ? `<span class="evsls">${ln.map((it) => `<a class="${it.st}" onclick="closeModal();go('${link('s', it.spec.key, 'ev')}')" title="${it.st === 'ok' ? '확인된 근거' : '후보 — 눌러서 확인'}">${esc(it.spec.name)}${it.st === 'cand' ? ' · 후보' : ''}</a>`).join('')}</span>` : ''}</div>`;
+  }).join('');
+  const meta = [x.people ? `<div><b>참석 · 강사</b> ${esc(x.people)}</div>` : '', x.modules ? `<div><b>모듈</b> ${esc(x.modules)}</div>` : '', x.summary ? `<div><b>요약</b> ${esc(x.summary)}</div>` : ''].join('');
+  openModal(x.title, `<div class="evsrc">${evSrcHead(x, true)}${meta ? `<div class="evmeta">${meta}</div>` : ''}<div class="muted small" style="margin:8px 0">읽은 줄 ${(x.lines || []).length} · 결정 ${(x.n || {}).dec || 0} · 액션 ${(x.n || {}).act || 0} · 질의 ${(x.n || {}).q || 0} — 사이트는 요약하지 않고 줄을 그대로 보입니다</div>${rows || '<div class="empty">읽은 줄이 없습니다.</div>'}</div>`,
+    !DEMO && x.path ? `<button class="btn" onclick="openFile(${esc(JSON.stringify(x.path))})">원문 파일</button><button class="btn" onclick="copyPath(${esc(JSON.stringify(x.path))})">경로 복사</button>` : '');
+};
+/* 저장 — 예시 데이터는 화면에만 · 아니면 _연결.json 을 다시 읽어 고친 뒤 쓴다 */
+let evSaveT = 0;
+function evPersist() { if (DEMO || !IDX) return; clearTimeout(evSaveT); const ix = IDX; evSaveT = setTimeout(() => SF.set('evpatch', { builtAt: ix.builtAt, evidence: ix.evidence }), 400); }
+function evRedraw(msg) {
+  const y = window.scrollY; buildEvidence();
+  Promise.resolve(render()).then(() => window.scrollTo(0, y));
+  if (msg) toast(msg + (DEMO ? ' (예시 — 화면에만)' : ''));
+}
+async function evStore(home, fn) {
+  const D = evData(); if (!D) throw new Error('근거 기능을 쓰려면 동기화를 한 번 해 주세요');
+  if (DEMO) { D.store[home] = D.store[home] || { version: 1, links: {}, manual: [] }; fn(D.store[home]); return; }
+  const j = await SF.evUpdateLinks(home, fn);
+  D.store[home] = j;
+  const h = D.homes.find((x) => x.ref === home); if (h) h.has = true;
+  evPersist();
+}
+window.evMark = async (n, st) => {
+  const x = EV.items[n]; if (!x || x.manual) return;
+  try {
+    await evStore(x.home, (j) => {
+      const l = { ...(j.links[x.lkey] || {}) };
+      if (st === 'undo') {
+        delete l.st; if (l.why) l.st = 'cand';
+        if (!l.memo && !l.why) { delete j.links[x.lkey]; return; }
+      } else Object.assign(l, { st, t: x.line.t, k: x.line.k, n: x.spec.name, at: isoToday() });
+      j.links[x.lkey] = l;
+    });
+    evRedraw(st === 'ok' ? '근거로 이었습니다' : st === 'no' ? '아님 — 다시 잇지 않습니다' : '후보로 되돌렸습니다');
+  } catch (e) { toast(e.message || String(e)); }
+};
+window.evMemo = (n) => {
+  const x = EV.items[n]; if (!x) return;
+  openModal('근거 메모', `<div class="evform"><div class="muted small">${esc(x.src.date || '')} ${esc(x.src.title)} → ${esc(x.spec.name)}</div><div class="evq">${esc(trim(x.line.t, 240))}</div>
+    <textarea id="evMemoT" rows="4" placeholder="이 근거에 붙일 메모 — 예) 7/22 통화로 다시 확인함">${esc(x.memo || '')}</textarea>
+    <div class="acts"><button class="btn pri" id="evMemoS">저장</button><button class="btn ghost" onclick="closeModal()">닫기</button></div></div>`);
+  $('modal').classList.add('sm'); $('evMemoT').focus();
+  $('evMemoS').onclick = async () => {
+    const v = $('evMemoT').value.trim();
+    try {
+      await evStore(x.home, (j) => {
+        if (x.manual) { const m = j.manual.find((o) => o.id === x.mid); if (m) m.memo = v; return; }
+        const l = { ...(j.links[x.lkey] || {}) };
+        if (v) l.memo = v; else delete l.memo;
+        Object.assign(l, { t: x.line.t, k: x.line.k, n: x.spec.name });
+        if (!l.st && !l.memo && !l.why) delete j.links[x.lkey]; else j.links[x.lkey] = l;
+      });
+      closeModal(); evRedraw(v ? '메모를 저장했습니다' : '메모를 지웠습니다');
+    } catch (e) { toast(e.message || String(e)); }
+  };
+};
+/* 근거를 둘 자리 — 사양서 폴더를 품은 가장 가까운 자리(작업공간 · 수기 폴더 묶음) → 같은 프로젝트의 자리 */
+function evHomeFor(s) {
+  const hs = EV.homes.filter((h) => s.folder && s.folder.startsWith(h.ref + '/')).sort((a, b) => b.ref.length - a.ref.length);
+  return hs[0] || EV.homes.find((h) => evP(h.project) === s.project && h.kind !== 'root') || EV.homes.find((h) => evP(h.project) === s.project) || null;
+}
+const evHomeTxt = (h) => (h ? `${h.rootName || ''}${h.rel ? '/' + h.rel : ''}/${SF.EV_DIR}` : '');
+window.evAdd = (key) => {
+  const s = progOfKey(key); if (!s) return;
+  if (!evData()) return toast('근거 기능을 쓰려면 동기화를 한 번 해 주세요');
+  const home = evHomeFor(s); if (!home) return toast('근거를 저장할 폴더를 찾지 못했습니다 — 동기화를 한 번 해 주세요');
+  openModal('근거 직접 추가', `<div class="evform"><div class="muted small">「${esc(s.name)}」 — 회의록에 없는 말 · 통화 · 구두로 정한 것을 남깁니다.<br>저장할 곳: <code>${esc(evHomeTxt(home))}/${esc(SF.EV_LINKS)}</code>${DEMO ? ' (예시 — 화면에만)' : ''}</div>
+    <div class="evf2"><label>날짜<input type="date" id="evaD" value="${isoToday()}"></label><label>시간 (선택)<input id="evaT" placeholder="예) 14:00~15:00"></label>
+      <label>종류<select id="evaK">${['dec', 'req', 'q', 'act', 'note'].map((k) => `<option value="${k}">${EVK[k]}</option>`).join('')}</select></label></div>
+    <label>어디서 (선택)<input id="evaW" placeholder="예) 영업팀 통화 · 구두 결정 · 7/22 주간회의"></label>
+    <label>내용<textarea id="evaX" rows="3" placeholder="예) 납기변경일은 마지막 변경 1건만 보이기로 함"></textarea></label>
+    <label>메모 (선택)<input id="evaM" placeholder="예) 김OO 팀장 확인"></label>
+    <label>노션 주소 (선택)<input id="evaU" placeholder="https://www.notion.so/…"></label>
+    <div class="acts"><button class="btn pri" id="evaS">추가</button><button class="btn ghost" onclick="closeModal()">닫기</button></div></div>`);
+  $('modal').classList.add('sm'); $('evaX').focus();
+  $('evaS').onclick = async () => {
+    const text = $('evaX').value.trim(); if (!text) { toast('내용을 적어 주세요'); $('evaX').focus(); return; }
+    const m = { id: 'm' + Date.now().toString(36), spec: s.key, n: s.name, date: $('evaD').value || '', time: $('evaT').value.trim(), title: $('evaW').value.trim(), k: $('evaK').value, text, memo: $('evaM').value.trim(), url: evUrl($('evaU').value), at: isoToday() };
+    try { await evStore(home.ref, (j) => { j.manual.push(m); }); closeModal(); evRedraw('근거를 추가했습니다'); }
+    catch (e) { toast(e.message || String(e)); }
+  };
+};
+window.evDelManual = async (n) => {
+  const x = EV.items[n]; if (!x || !x.manual) return;
+  if (!confirm(`직접 추가한 근거를 지울까요?\n\n${trim(x.line.t, 120)}`)) return;
+  try { await evStore(x.home, (j) => { j.manual = j.manual.filter((o) => o.id !== x.mid); }); evRedraw('지웠습니다'); }
+  catch (e) { toast(e.message || String(e)); }
+};
+/* 폴더 · 설정 — 근거 자료 넣기 (끌어다 놓기 · 파일 고르기 · 붙여 넣기 → 미리보기 → 저장) */
+let EVP = [], evHomeSel = '', evPasteOpen = false;
+const evHomeKind = { ws: '작업공간', manual: '사양서 폴더', root: '연결한 폴더', dir: '폴더' };
+function evHomesSorted() {
+  const ord = { ws: 0, manual: 1, dir: 2, root: 3 };
+  return [...EV.homes].sort((a, b) => (evSrcIn(b) ? 1 : 0) - (evSrcIn(a) ? 1 : 0) || (b.has ? 1 : 0) - (a.has ? 1 : 0) || (ord[a.kind] ?? 9) - (ord[b.kind] ?? 9) || String(a.ref).localeCompare(String(b.ref)));
+}
+function evPickHome() {
+  if (EV.homes.some((h) => h.ref === evHomeSel)) return;
+  const hs = evHomesSorted(); evHomeSel = hs.length ? hs[0].ref : '';
+}
+function evSettingsHtml() {
+  if (!IDX) return '';
+  if (!evData()) return `<div class="card" id="evset" style="margin-top:14px"><div class="ch">근거 자료 — 회의록 · 교육 보고서</div><div class="cb"><span class="muted small">근거 기능을 쓰려면 동기화를 한 번 해 주세요.</span> <button class="btn" style="margin-left:8px" onclick="document.getElementById('syncNow').click()">지금 동기화</button></div></div>`;
+  evPickHome();
+  const nCand = evScopeItems().filter((x) => x.st === 'cand').length;
+  const mine = EV.srcs.filter((x) => x.home === evHomeSel);
+  return `<div class="card" id="evset" style="margin-top:14px"><div class="ch">근거 자료 — 회의록 · 교육 보고서 <span class="muted">넣은 자료 ${EV.srcs.length}건${nCand ? ` · 확인 대기 후보 ${nCand}건` : ''}</span><a class="r small" onclick="go('#/evidence')">근거 확인 →</a></div><div class="cb">
+    <div class="muted small">노션에서 내보낸 글을 넣으면 화면 이름 · 컬럼 말로 사양서 후보를 찾습니다.<br>파일은 이 PC 의 프로젝트 폴더 <code>_근거</code> 에만 저장되고 밖으로 나가지 않습니다.${DEMO ? ' <b>예시 데이터는 화면에만 반영됩니다.</b>' : ''}</div>
+    <div class="evhome"><label>저장할 곳 <select id="evHome">${evHomesSorted().map((h) => `<option value="${esc(h.ref)}"${h.ref === evHomeSel ? ' selected' : ''}>${esc(pName(evP(h.project)))} · ${esc(evHomeKind[h.kind] || '폴더')} ${esc(h.label)}${h.n ? ` — 자료 ${h.n}건` : ''}</option>`).join('')}</select></label>
+      <code class="evpath">${esc(evHomeTxt(EV.homes.find((h) => h.ref === evHomeSel)))}</code></div>
+    <div class="evdrop" id="evDrop"><svg viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+      <div><b>여기에 끌어다 놓기</b><span>노션 페이지 ⋯ → 내보내기 → Markdown 으로 받은 <code>.md</code> 파일(여러 개) 또는 <code>.zip</code></span></div>
+      <button class="btn sm" id="evPick" type="button">파일 고르기</button><input type="file" id="evFile" multiple accept=".md,.txt,.markdown,.zip" hidden></div>
+    <details class="evpaste" id="evPasteBox"${evPasteOpen ? ' open' : ''}><summary>+ 붙여 넣기 — 노션 페이지에서 Ctrl + A → Ctrl + C 한 글</summary>
+      <textarea id="evPaste" rows="6" placeholder="노션 페이지 글을 여기에 Ctrl + V — 한 번에 회의 한 편"></textarea>
+      <div class="evprow"><input id="evUrl" placeholder="노션 주소 (선택) — 페이지 ⋯ → 링크 복사"><button class="btn sm pri" id="evRead" type="button">읽기</button></div></details>
+    <div id="evPrev">${evPrevHtml()}</div>
+    ${mine.length ? `<details class="evsaved"><summary>이 자리에 넣은 자료 ${mine.length}건</summary>${evSrcList(mine)}</details>` : ''}
+  </div></div>`;
+}
+function evPrevHtml() {
+  if (!EVP.length) return '';
+  const have = new Set(EV.srcs.filter((x) => x.home === evHomeSel).map((x) => x.id));
+  const on = EVP.filter((p) => p.on).length;
+  return `<div class="evpl"><div class="evplh"><b>읽은 자료 ${EVP.length}건</b> <span class="muted small">저장할 것만 체크 · 날짜를 못 찾은 것은 골라 주세요</span><span class="r"><button class="btn sm ghost" id="evClr" type="button">비우기</button><button class="btn sm pri" id="evSave" type="button"${on ? '' : ' disabled'}>저장 ${on}건</button></span></div>
+    ${EVP.map((p, i) => `<div class="evpi"><input type="checkbox" data-evp="${i}"${p.on ? ' checked' : ''} title="저장할 것"><span class="evd">${p.d.date ? esc(p.d.date) : `<input type="date" data-evdate="${i}" title="날짜를 못 찾았습니다 — 골라 주세요">`}</span><span class="evt">${esc(p.d.time || '')}</span><span class="chip evkind">${esc(p.d.kind)}</span><b class="evtt" title="${esc(p.name || '')}">${esc(p.d.title)}</b>
+      <span class="evc">결정 ${p.d.n.dec} · 액션 ${p.d.n.act} · 질의 ${p.d.n.q}${p.d.n.req ? ` · 요청 ${p.d.n.req}` : ''} · 줄 ${p.d.lines.length}</span>${have.has(p.d.id) ? '<span class="chip warn" title="같은 날짜 · 제목의 자료가 이미 있습니다 — 저장하면 새 글로 바꿉니다(이어 둔 것은 그대로)">이미 있음 · 바꿈</span>' : ''}${!p.d.lines.length ? '<span class="chip warn" title="결정 · 액션 · 질의 · 내용 줄을 하나도 읽지 못했습니다">읽은 줄 없음</span>' : ''}${evUrl(p.d.url) ? '<span class="chip" title="노션 주소가 있습니다">노션</span>' : ''}</div>`).join('')}</div>`;
+}
+function evAddText(text, name, url) {
+  if (!String(text || '').trim()) return false;
+  const d = SF.evParse(String(text), name || '');
+  if (evUrl(url)) d.url = evUrl(url);
+  const o = { name: name || '붙여 넣은 글', d, on: true };
+  const k = EVP.findIndex((p) => p.d.id === d.id);
+  if (k >= 0) EVP[k] = o; else EVP.push(o);
+  return true;
+}
+async function evAddFiles(files) {
+  let n = 0, bad = [];
+  for (const f of files) {
+    try {
+      if (/\.zip$/i.test(f.name)) { const xs = SF.evUnzip(await f.arrayBuffer()); xs.forEach((x) => { if (evAddText(x.text, x.name)) n++; }); if (!xs.length) bad.push(f.name + '(안에 .md 없음)'); }
+      else if (/\.(md|txt|markdown)$/i.test(f.name)) { if (evAddText(SF.decode(await f.arrayBuffer()), f.name)) n++; else bad.push(f.name + '(빈 파일)'); }
+      else bad.push(f.name);
+    } catch (e) { console.warn(e); bad.push(f.name + '(읽기 실패)'); }
+  }
+  evPrevDraw();
+  toast(`${n}건 읽음${bad.length ? ` · 못 읽음: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? ` 외 ${bad.length - 3}` : ''}` : ''} — 확인 후 「저장」`);
+}
+function evPrevDraw() { const el = $('evPrev'); if (!el) return; el.innerHTML = evPrevHtml(); bindEvPrev(); }
+function bindEvPrev() {
+  document.querySelectorAll('[data-evp]').forEach((c) => (c.onchange = () => { EVP[+c.dataset.evp].on = c.checked; evPrevDraw(); }));
+  document.querySelectorAll('[data-evdate]').forEach((c) => (c.onchange = () => {
+    const p = EVP[+c.dataset.evdate]; if (!p || !c.value) return;
+    p.d.date = c.value; if (/^e[0-9a-f]+$/.test(p.d.id)) p.d.id = 'e' + SF.hash(p.d.date + '|' + p.d.title.replace(/\s/g, '')).slice(0, 12);
+    evPrevDraw();
+  }));
+  if ($('evClr')) $('evClr').onclick = () => { EVP = []; evPrevDraw(); };
+  if ($('evSave')) $('evSave').onclick = evSaveNow;
+}
+async function evSaveNow() {
+  const D = evData(), h = EV.homes.find((x) => x.ref === evHomeSel);
+  if (!D || !h) return toast('저장할 곳을 고르세요');
+  const pick = EVP.filter((p) => p.on); if (!pick.length) return toast('저장할 자료를 체크하세요');
+  const exist = EV.srcs.filter((x) => x.home === h.ref);
+  const base = h.ref + '/' + SF.EV_DIR + '/';
+  const used = new Set(exist.map((x) => String(x.path || '').slice(base.length)));
+  const docs = pick.map((p) => {
+    const d = { ...p.d, project: p.d.project || h.project };
+    const old = exist.find((x) => x.id === d.id);
+    let parts;
+    if (old && String(old.path || '').startsWith(base)) parts = old.path.slice(base.length).split('/');
+    else {
+      let f = SF.evFileName(d); const b = f.replace(/\.md$/, ''); let k = 2;
+      while (used.has(SF.EV_SRC + '/' + f)) f = `${b}_${k++}.md`;
+      parts = [SF.EV_SRC, f];
+    }
+    used.add(parts.join('/'));
+    return { d, parts, text: SF.evDoc(d) };
+  });
+  const btn = $('evSave'); if (btn) { btn.disabled = true; btn.textContent = '저장 중…'; }
+  try {
+    if (!DEMO) await SF.evSaveSources(h.ref, docs.map((x) => ({ parts: x.parts, text: x.text })));
+    docs.forEach((x) => {
+      const s = { ...x.d, home: h.ref, path: base + x.parts.join('/'), file: x.parts[x.parts.length - 1] }; delete s.body;
+      const k = D.sources.findIndex((o) => o.home === h.ref && o.id === s.id);
+      if (k >= 0) D.sources[k] = s; else D.sources.push(s);
+    });
+    h.has = true; h.n = D.sources.filter((o) => o.home === h.ref).length;
+    EVP = []; evPersist(); buildEvidence();
+    const ids = new Set(docs.map((x) => x.d.id));
+    const nc = EV.items.filter((it) => it.home === h.ref && ids.has(it.src.id) && it.st === 'cand').length;
+    toast(`근거 자료 ${docs.length}건 저장${DEMO ? ' (예시 — 화면에만)' : ''} · 확인 대기 후보 ${nc}건`);
+    renderSettings('ev');
+  } catch (e) { toast(e.message || String(e)); if (btn) { btn.disabled = false; btn.textContent = `저장 ${pick.length}건`; } }
+}
+function bindEvSettings() {
+  const drop = $('evDrop'); if (!drop) return;
+  $('evHome').onchange = (e) => { evHomeSel = e.target.value; renderSettings('ev'); };
+  $('evPick').onclick = () => $('evFile').click();
+  $('evFile').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) evAddFiles(fs); };
+  ['dragenter', 'dragover'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; drop.classList.add('on'); }));
+  ['dragleave', 'dragend'].forEach((t) => drop.addEventListener(t, (e) => { if (!drop.contains(e.relatedTarget)) drop.classList.remove('on'); }));
+  drop.addEventListener('drop', (e) => {
+    e.preventDefault(); drop.classList.remove('on');
+    const fs = [...(e.dataTransfer.files || [])];
+    if (fs.length) return evAddFiles(fs);
+    const t = e.dataTransfer.getData('text/plain'); if (t && evAddText(t, '')) { evPrevDraw(); toast('끌어다 놓은 글을 읽었습니다 — 확인 후 「저장」'); }
+  });
+  $('evPasteBox').ontoggle = () => (evPasteOpen = $('evPasteBox').open);
+  $('evRead').onclick = () => {
+    const t = $('evPaste').value;
+    if (!t.trim()) { toast('노션 글을 붙여 넣어 주세요'); $('evPaste').focus(); return; }
+    evAddText(t, '', $('evUrl').value); $('evPaste').value = ''; $('evUrl').value = '';
+    evPrevDraw(); toast('읽었습니다 — 아래 목록에서 확인 후 「저장」');
+  };
+  bindEvPrev();
+}
+
+/* ---------------- 사양서 탭: 판 비교 · 표준 대비 · 비슷한 화면 ---------------- */
+const DKIND = { ov: '요약', col: '화면 컬럼', tbl: '테이블', svc: '서비스', cmb: '콤보', logic: '로직', full: '본문' };
+// 줄 짝 맞추기 열쇠 — 컬럼은 라벨, 테이블 · 서비스 · 콤보는 첫 낱말, 요약은 하나
+const dKey = (k, t) => (k === 'col' ? t.split(' ← ')[0] : k === 'ov' ? 'ov' : /^(tbl|svc|cmb)$/.test(k) ? t.split(/\s/)[0] : null);
+function revDiff(oldL, curL) {
+  const res = {};
+  Object.keys(DKIND).forEach((k) => {
+    const o = oldL.filter((x) => x[0] === k).map((x) => x[1]), c = curL.filter((x) => x[0] === k).map((x) => x[1]);
+    const os = new Set(o), cs = new Set(c);
+    let add = c.filter((t) => !os.has(t)), del = o.filter((t) => !cs.has(t));
+    const chg = [];
+    if (dKey(k, '') !== null) {
+      const dm = new Map(); del.forEach((t) => { const kk = dKey(k, t); if (!dm.has(kk)) dm.set(kk, t); });
+      add = add.filter((t) => { const kk = dKey(k, t); if (dm.has(kk)) { chg.push([dm.get(kk), t]); dm.delete(kk); return false; } return true; });
+      const used = new Set(chg.map((x) => x[0])); del = del.filter((t) => !used.has(t));
+    }
+    if (add.length || del.length || chg.length) res[k] = { add, del, chg };
+  });
+  const oh = new Set(oldL.filter((x) => x[0] === 'hist').map((x) => x[1]));
+  res.hist = curL.filter((x) => x[0] === 'hist' && !oh.has(x[1])).map((x) => x[1]);
+  return res;
+}
+let diffPick = {};
+function tabDiff(s) {
+  const olds = [...s.olds].sort((a, b) => b.no - a.no);
+  if (!olds.length) { $('tb').innerHTML = '<div class="empty">옛 판이 없습니다 — 판이 하나뿐인 사양서입니다.</div>'; return; }
+  const no = olds.some((o) => o.no === diffPick[s.key]) ? diffPick[s.key] : olds[0].no;
+  const o = olds.find((x) => x.no === no);
+  const d = revDiff(o.lines || [], SF.oldLines(s));
+  const ks = Object.keys(DKIND).filter((k) => d[k]);
+  const n = (f) => ks.reduce((a, k) => a + d[k][f].length, 0);
+  $('tb').innerHTML = `
+    <div class="filterline"><span class="muted small">견줄 판</span><span class="seg">${olds.map((x) => `<button class="${x.no === no ? 'on' : ''}" data-dn="${x.no}">${esc(revName(x.no))}${x.date ? ` · ${esc(x.date.slice(5))}` : ''}</button>`).join('')}</span><span class="muted small">↔ 지금(${esc(revName(s.rev) || '현재')})</span></div>
+    <div class="dsum"><span class="chip add">+ 추가 ${n('add')}</span><span class="chip chg">~ 바뀜 ${n('chg')}</span><span class="chip del">− 빠짐 ${n('del')}</span>${(o.lines || []).length ? '' : '<span class="chip warn">옛 판 내용을 읽지 못함 — 동기화를 다시 해 보세요</span>'}</div>
+    ${ks.length ? ks.map((k) => `<div class="sec">${DKIND[k]} <span class="muted small" style="font-weight:500">+${d[k].add.length} · ~${d[k].chg.length} · −${d[k].del.length}</span></div><div class="dl">
+      ${d[k].chg.map(([a, b]) => `<div class="dr chg"><span class="dm">~</span><div><div class="was">${esc(trim(a, 400))}</div><div>${esc(trim(b, 400))}</div></div></div>`).join('')}
+      ${d[k].add.map((t) => `<div class="dr add"><span class="dm">+</span><div>${esc(trim(t, 400))}</div></div>`).join('')}
+      ${d[k].del.map((t) => `<div class="dr del"><span class="dm">−</span><div>${esc(trim(t, 400))}</div></div>`).join('')}</div>`).join('')
+      : '<div class="empty" style="padding:24px">내용 차이가 없습니다 (이력 줄만 다름).</div>'}
+    ${d.hist.length ? `<div class="sec">이번 판에 더해진 변경 이력</div><div class="lines">${esc(d.hist.join('\n'))}</div>` : ''}
+    <div class="muted small" style="margin-top:14px">요약 · 컬럼 · 테이블 · 서비스 · 콤보 · 로직 줄을 견줍니다. 같은 라벨(컬럼) · 같은 ID(테이블 · 서비스 · 콤보)는 「바뀜」 으로 묶습니다.</div>`;
+  document.querySelectorAll('[data-dn]').forEach((b) => (b.onclick = () => { diffPick[s.key] = +b.dataset.dn; tabDiff(s); }));
+}
+const hasStd = (s) => s.base.length || s.columns.some((c) => c.change) || (s.newTables || []).length;
+function tabStd(s) {
+  const added = s.columns.filter((c) => c.change === '추가'), changed = s.columns.filter((c) => c.change === '변경');
+  const nt = (s.newTables || []).map((t) => (typeof t === 'string' ? { id: t } : { id: t.id || t.name || '', name: t.name && t.id ? t.name : t.desc || '' })).filter((t) => t.id);
+  const saves = s.tables.filter((t) => /[CUD]/.test(t.crud || ''));
+  const baseSpec = (b) => L.find((o) => o.programId === b && o !== s);
+  const sb = (s.sameBase || []).map((x) => ({ t: BYKEY[x.key], b: x.base })).filter((x) => x.t);
+  const colT = (arr) => `<table class="t"><tr><th style="width:90px">자리</th><th style="width:170px">화면 이름</th><th style="width:240px">테이블.컬럼</th><th>설명</th></tr>${arr.map((c) => `<tr><td class="muted">${esc(c.area)}</td><td>${esc(c.label)}</td><td>${c.tbl && colOf(c) ? `<a class="mono small" onclick="go('${link('c', c.tbl, colOf(c))}')" title="컬럼 영향도">${esc(c.tbl)}.${esc(colOf(c))}</a>` : `<span class="muted">${esc(noColTxt(c))}</span>`}</td><td class="desc">${sent(esc(c.desc))}</td></tr>`).join('')}</table>`;
+  $('tb').innerHTML = `
+    <div class="stdsum">
+      <div><b>기준 화면</b><span>${s.base.length ? s.base.map((b) => { const o = baseSpec(b); return o ? `<a class="chip id" onclick="go('${link('s', o.key)}')">${esc(b)}</a>` : `<span class="chip id">${esc(b)}</span>`; }).join(' ') : '<span class="muted">없음 — 새로 만든 화면</span>'}</span></div>
+      ${s.devStyle ? `<div><b>개발 방식</b><span>${esc(s.devStyle.replace('개발 방식: ', ''))}</span></div>` : ''}
+      <div><b>바꾼 양</b><span><span class="chip add">+ 추가 ${added.length}</span> <span class="chip chg">~ 변경 ${changed.length}</span>${nt.length ? ` <span class="chip">새 테이블 ${nt.length}</span>` : ''}</span></div>
+    </div>
+    ${added.length ? `<div class="sec">추가한 컬럼 ${added.length}</div>${colT(added)}` : ''}
+    ${changed.length ? `<div class="sec">변경한 컬럼 ${changed.length}</div>${colT(changed)}` : ''}
+    ${!added.length && !changed.length ? '<div class="muted" style="margin:14px 0">사양서에 「추가 · 변경」 표시가 된 컬럼이 없습니다.</div>' : ''}
+    ${nt.length ? `<div class="sec">새로 만든 테이블 ${nt.length}</div><div class="tgrid">${nt.map((t) => `<span>${tblHtml(t.id)} <span class="muted small">${esc(t.name || '')}</span></span>`).join('')}</div>` : ''}
+    ${saves.length ? `<div class="sec">값을 저장하는 테이블 <span class="muted small" style="font-weight:500">C · U · D</span></div><div class="tgrid">${saves.map((t) => `<span>${tblHtml(t.id)}${crudHtml(t.crud)}</span>`).join('')}</div>` : ''}
+    ${sb.length ? `<div class="sec">같은 기준 화면을 쓴 다른 사양서 ${sb.length}</div><ul class="list">${sb.map((x) => `<li>${specLink(x.t, 'std')}<span class="r"><span class="chip id" style="height:20px">기준 ${esc(x.b)}</span></span></li>`).join('')}</ul>` : ''}`;
+}
+/* 비슷한 화면: 같은 프로젝트의 최신 판 중 테이블(60%) · 테이블.컬럼(40%)이 많이 겹치는 것 */
+function similarTo(s, n) {
+  const tset = (x) => new Set([...x.tables.map((t) => t.id), ...x.columns.map((c) => c.tbl), ...Object.keys(x.sqlTables || {})].filter(Boolean));
+  const cset = (x) => new Set(x.columns.filter((c) => c.tbl && colOf(c)).map((c) => c.tbl + '.' + colOf(c)));
+  const A = tset(s), C = cset(s);
+  const ex = new Set([s.key, s.latest, ...s.copies, ...(s.sameProg || []).map((e) => e.key)]);
+  const J = (a, b, i) => i / (a.size + b.size - i || 1);
+  return L.filter((o) => o.project === s.project && !ex.has(o.key)).map((o) => {
+    const B = tset(o), D = cset(o), ti = [...A].filter((x) => B.has(x)), ci = [...C].filter((x) => D.has(x));
+    return { o, ti, ci, score: J(A, B, ti.length) * 0.6 + J(C, D, ci.length) * 0.4, base: s.base.find((b) => o.base.includes(b)) };
+  }).filter((x) => x.ti.length).sort((a, b) => b.score - a.score || b.ci.length - a.ci.length).slice(0, n || 12);
+}
+function tabSim(s) {
+  const sim = similarTo(s, 15);
+  $('tb').innerHTML = `<div class="muted small" style="margin-bottom:12px">같은 프로젝트에서 <b>쓰는 테이블 · 컬럼이 많이 겹치는 화면</b>입니다. 새 화면을 만들 때 참고 · 재사용할 후보로 보세요.<br>점수 = 테이블 겹침 60% + 테이블.컬럼 겹침 40% (같은 프로그램 · 사본은 뺌)</div>
+    ${sim.length ? `<div class="sims">${sim.map((x) => `<div class="simr"><div class="simh"><span class="simp" title="비슷한 정도">${Math.round(x.score * 100)}%</span>${specLink(x.o)}<span class="muted small">${esc(pidTxt(x.o))}${x.o.programType ? ' · ' + esc(x.o.programType.split('(')[0]) : ''}</span>${x.base ? `<span class="chip id" style="height:20px" title="같은 기준 화면">기준 ${esc(x.base)}</span>` : ''}</div>
+      <div class="simb"><span class="muted small">겹치는 테이블 ${x.ti.length}</span>${x.ti.slice(0, 10).map(tblHtml).join('')}${x.ti.length > 10 ? `<span class="muted small">외 ${x.ti.length - 10}</span>` : ''}</div>
+      ${x.ci.length ? `<div class="simb"><span class="muted small">겹치는 컬럼 ${x.ci.length}</span><span class="small simc" title="${esc(x.ci.join('\n'))}">${esc(x.ci.slice(0, 8).map((c) => c.split('.')[1]).join(' · '))}${x.ci.length > 8 ? ' …' : ''}</span></div>` : ''}</div>`).join('')}</div>`
+      : '<div class="empty">테이블이 겹치는 다른 화면이 없습니다.</div>'}`;
+}
+
+/* ======================================================================
+ * 매뉴얼 — 모든 기능 설명 · 그림(spec_manual/*.png · 예시 데이터로 찍음) · 바로 가기
+ * 바로 가기는 데이터가 없으면 「예시 데이터」를 열고 간다. 사양서 예시는 조건(옛 판 · 쿼리 · 표준 대비)에 맞는 것을 그때 고른다.
+ * ====================================================================== */
+const MG = (t, to) => ({ t, to }); // to: 해시 · 또는 'spec:<조건>:<탭>' · 'tbl' · 'col' · 'q' · 'legend' · 'view' · 'notes'
+const MAN = [
+  { g: '시작하기', id: 'start', t: '처음 쓰기 — 폴더 연결', img: 'start',
+    lead: '내 PC의 사양서 폴더를 한 번 연결하면 끝입니다.',
+    sum: ['설치 없음 · Chrome / Edge(PC)', '파일은 PC 밖으로 나가지 않음', '폴더가 없으면 「예시로 둘러보기」'],
+    steps: ['<b>사양서 폴더 연결</b>을 누릅니다.', '프로젝트 폴더(예: <code>01. 프로젝트</code>)를 고릅니다.<span class="sub">그 아래 작업공간 · 사양서 폴더를 모두 찾습니다.</span>', '<b>읽기 허용</b>을 누르면 색인을 만듭니다.<span class="sub">처음 한 번만 오래 걸리고, 다음부터는 바뀐 파일만 읽습니다.</span>'],
+    tip: '브라우저를 다시 열면 <b>다시 허용</b>을 물을 수 있습니다. 위쪽 띠의 버튼을 누르면 됩니다.',
+    go: [MG('설정에서 폴더 연결', '#/settings')] },
+  { g: '시작하기', id: 'sync', t: '동기화 — 색인 새로 만들기', img: '',
+    lead: '사양서가 바뀌면 위쪽 <b>동기화</b>를 누릅니다.',
+    sum: ['바뀐 파일만 다시 읽음', '점 색: 초록 = 최신 · 주황 = 다시 읽을 것 있음', '새 기능을 쓰려면 한 번 다시 동기화'],
+    steps: ['상단 오른쪽 <b>동기화</b> 버튼을 누릅니다.', '끝나면 「새로 읽음 N건」 알림이 뜹니다.', '읽지 못한 파일은 <b>폴더 · 설정 → 읽기 품질 리포트</b>에 남습니다.'],
+    go: [MG('읽기 품질 리포트 보기', '#/settings')] },
+  { g: '찾기', id: 'home', t: '홈 화면', img: 'home',
+    lead: '검색창과 도구 바로 가기, 최근 사양서가 모여 있습니다.',
+    sum: ['큰 검색창 + 범위(프로젝트) 콤보', '도구 타일 7개: 영향도 · 진척 · 일관성 · 목업 · 결정 · 근거 · 매뉴얼', '근거 후보가 있으면 「근거 후보 N건 — 확인 대기」 띠', '즐겨찾기 · 최근 본 · 모듈별 · 최근 확정 · 많이 쓴 테이블'],
+    steps: ['범위 콤보에서 <b>프로젝트</b>를 고릅니다.<span class="sub">모든 화면 · 도구가 이 범위 안에서만 셉니다.</span>', '검색창에 말을 넣고 <span class="mkbd">Enter</span>.', '도구 타일을 누르면 그 도구로 갑니다.'],
+    go: [MG('홈으로', '#/')] },
+  { g: '찾기', id: 'search', t: '검색 · 조합 검색', img: 'search',
+    lead: '테이블 · 컬럼 · 화면 이름 · 프로그램ID · 로직 글 무엇이든 찾습니다.',
+    sum: ['<code>A B</code> 모두 포함 · <code>A | B</code> 또는', '<code>-A</code> 제외 · <code>"A B"</code> 붙은 말', '왼쪽: 출처 · 모듈 · 걸린 곳으로 거르기', '오른쪽: 고른 결과의 걸린 곳 미리보기'],
+    steps: ['어디서든 <span class="mkbd">/</span> 를 누르면 검색창으로 갑니다.', '검색창 아래 조합 버튼을 누르면 문법이 들어갑니다.<span class="sub">입력하면 「이렇게 찾습니다」 풀이가 보입니다.</span>', '결과에서 <span class="mkbd">↑</span> <span class="mkbd">↓</span> 로 고르고 <span class="mkbd">Enter</span> 로 엽니다.', '결과 위 <b>좁히기</b> 칸으로 결과 안에서 다시 찾습니다.'],
+    tip: '<b>@프로젝트</b>를 앞에 붙이면 그 프로젝트 안에서만 찾습니다.',
+    go: [MG('많이 쓴 테이블로 검색', 'q'), MG('전체 목록 보기', '#/q/*')] },
+  { g: '사양서', id: 'spec', t: '사양서 화면 · 요약', img: 'spec',
+    lead: '사양서 한 건의 모든 것을 탭으로 나눠 봅니다.',
+    sum: ['머리: 모듈 · 이름 · 프로그램ID · 판 · 기준 화면', '☆ 를 누르면 즐겨찾기', '오른쪽: 목업 · 같은 프로그램 · 연관 · 흐름'],
+    steps: ['검색 결과나 목록에서 화면 이름을 누릅니다.', '탭을 바꿔 가며 봅니다.<span class="sub">요약 · 테이블·컬럼 · 로직 · 쿼리 · 흐름 · 결정 메모 · 테스트 · 연관 · 자료 · 판 비교 · 표준 대비 · 비슷한 화면 · 심층</span>', '<b>엑셀 미리보기</b> · <b>폴더 경로 복사</b>로 원본을 엽니다.'],
+    go: [MG('예시 사양서 열기', 'spec:any:sum')] },
+  { g: '사양서', id: 'cols', t: '테이블 · 컬럼 탭', img: 'spec_col',
+    lead: '화면 칸이 어느 테이블 · 컬럼인지 봅니다.',
+    sum: ['테이블 카드: 이름 · CRUD · 쓰임 · 쓰는 컬럼', '컬럼 표: 자리 · 라벨 · 테이블.컬럼 · 설명', '추가 · 변경 표시 = 표준 대비 바꾼 칸'],
+    steps: ['사양서 화면에서 <b>테이블 · 컬럼</b> 탭을 누릅니다.', '테이블 이름을 누르면 작은 메뉴가 뜹니다.<span class="sub">자세히 보기 · 복사 · 이 말로 찾기</span>'],
+    go: [MG('테이블 · 컬럼 탭 열기', 'spec:any:col')] },
+  { g: '사양서', id: 'sql', t: '쿼리 탭 · 줄 정리 · 파라미터', img: 'sql',
+    lead: '사양서 폴더의 SQL 파일을 바로 봅니다.',
+    sum: ['테이블 이름 · 키워드 색 표시', '<b>줄 정리</b>: 긴 한 줄을 FROM · JOIN · WHERE · AND 앞에서 나눔', '파라미터(<code>@값</code>) 목록을 위에 모음', '복사는 늘 원문 그대로'],
+    steps: ['<b>쿼리</b> 탭 또는 <b>쿼리 미리보기</b> 버튼을 누릅니다.', '왼쪽 목록에서 파일을 고릅니다.', '<b>줄 정리</b>를 누르면 켜고 끕니다.<span class="sub">이 브라우저가 기억합니다.</span>'],
+    go: [MG('쿼리 있는 사양서 열기', 'spec:sql:sql')] },
+  { g: '사양서', id: 'diff', t: '판 비교', img: 'diff',
+    lead: '옛 판과 지금 판의 <b>달라진 줄</b>만 봅니다.',
+    sum: ['<span class="chip add">+ 추가</span> <span class="chip chg">~ 바뀜</span> <span class="chip del">− 빠짐</span>', '요약 · 컬럼 · 테이블 · 서비스 · 콤보 · 로직', '같은 라벨 · 같은 ID 는 「바뀜」으로 묶음'],
+    steps: ['옛 판이 있는 사양서에서 <b>판 비교</b> 탭을 누릅니다.', '위 <b>견줄 판</b>에서 옛 판을 고릅니다.', '바뀜 줄은 위가 옛 글(줄 그음) · 아래가 새 글입니다.'],
+    tip: '판 비교 탭은 옛 판이 있을 때만 보입니다. 안 보이면 <b>동기화</b>를 한 번 하세요.',
+    go: [MG('판 비교 예시 열기', 'spec:diff:diff')] },
+  { g: '사양서', id: 'std', t: '표준 대비', img: 'std',
+    lead: '기준(표준) 화면에서 <b>무엇을 더하고 바꿨는지</b> 봅니다.',
+    sum: ['기준 화면 · 개발 방식', '추가 · 변경한 컬럼 표', '새 테이블 · 값을 저장하는 테이블', '같은 기준 화면을 쓴 다른 사양서'],
+    steps: ['<b>표준 대비</b> 탭을 누릅니다.<span class="sub">요약 탭의 「자세히 →」로도 갑니다.</span>', '컬럼을 누르면 그 컬럼의 <b>영향도</b>로 갑니다.'],
+    go: [MG('표준 대비 예시 열기', 'spec:std:std')] },
+  { g: '사양서', id: 'sim', t: '비슷한 화면 (재사용 후보)', img: 'sim',
+    lead: '같은 프로젝트에서 <b>테이블 · 컬럼이 많이 겹치는</b> 화면입니다.',
+    sum: ['점수 = 테이블 겹침 60% + 컬럼 겹침 40%', '같은 프로그램 · 사본은 뺌', '새 화면 설계 때 참고 · 재사용'],
+    steps: ['<b>비슷한 화면</b> 탭을 누릅니다.', '점수가 높은 순으로 봅니다.', '겹치는 테이블을 누르면 메뉴가 뜹니다.'],
+    go: [MG('비슷한 화면 열기', 'spec:any:sim')] },
+  { g: '사양서', id: 'same', t: '같은 프로그램 · 연관', img: 'same',
+    lead: '같은 프로그램의 다른 폴더 · 다른 도구 사양서를 잇습니다.',
+    sum: ['이름이 같으면 자동으로 이음', '<b>연결 해제</b> · <b>+ 직접 잇기</b> · <b>따로 보기</b>', '연관 탭: 같은 테이블 · 서비스 · 화면 이동으로 엮인 화면'],
+    steps: ['사양서 화면 오른쪽 <b>같은 프로그램 · 다른 사양서</b> 카드를 봅니다.', '다른 프로그램이면 <b>연결 해제</b>.<span class="sub">「떼어 놓은 것」에서 다시 이을 수 있습니다.</span>', '이름이 다른데 같은 프로그램이면 <b>+ 직접 잇기</b>.'],
+    tip: '고친 연결은 이 브라우저에만 저장됩니다. <b>폴더 · 설정</b>에서 모두 처음대로 돌릴 수 있습니다.',
+    go: [MG('연관 탭 열기', 'spec:any:rel')] },
+  { g: '테이블 · 컬럼', id: 'table', t: '테이블 화면', img: 'table',
+    lead: '테이블 하나를 <b>어느 화면이 쓰는지</b> 봅니다.',
+    sum: ['값을 저장하는 화면(C · U · D) / 보여 주는 화면(R)', '컬럼 × 화면 표', '옛 판 · 사본에만 나오는 화면'],
+    steps: ['테이블 이름을 누르고 <b>테이블 자세히 보기</b>.', '컬럼 × 화면 표에서 컬럼 이름을 누르면 <b>컬럼 영향도</b>.', '표에 없는 컬럼은 아래 <b>다른 컬럼 영향도</b> 칸에 넣습니다.'],
+    go: [MG('많이 쓴 테이블 열기', 'tbl')] },
+  { g: '테이블 · 컬럼', id: 'impact', t: '영향도 (컬럼 · 테이블)', img: 'impact',
+    lead: '바꾸기 전에 <b>함께 확인할 사양서</b>를 모읍니다.',
+    sum: ['화면 칸 · 쿼리 · 로직 · 컬럼 설명을 한 번에', '쿼리 줄을 누르면 그 쿼리가 열림', '같은 컬럼 이름 · 다른 테이블도 참고로'],
+    steps: ['홈의 <b>영향도</b> 타일을 누릅니다.', '<code>테이블</code> 또는 <code>테이블.컬럼</code> 을 넣고 <b>보기</b>.<span class="sub">예) S_SO_DTL.DLVY_DT</span>', '영향받는 사양서 표에서 하나씩 엽니다.'],
+    go: [MG('영향도 열기', '#/impact'), MG('많이 쓴 컬럼 영향도', 'col')] },
+  { g: '살펴보기 도구', id: 'check', t: '일관성 검사', img: 'check',
+    lead: '사양서끼리 <b>어긋난 이름 · 컬럼 · 콤보</b>를 찾습니다.',
+    sum: ['① 같은 컬럼 · 다른 이름', '② 같은 이름 · 다른 컬럼', '③ 같은 칸 · 다른 콤보', '초록 = 가장 많이 쓴 것 · 엑셀로 받기'],
+    steps: ['홈의 <b>일관성 검사</b> 타일을 누릅니다.', '위 숫자 세 개 중 하나를 누릅니다.', '맞출지 판단하고, 화면 이름을 눌러 사양서를 엽니다.'],
+    tip: '틀렸다는 뜻이 아닙니다. 사람이 보고 맞출지 정합니다.',
+    go: [MG('일관성 검사 열기', '#/check')] },
+  { g: '살펴보기 도구', id: 'progress', t: '진척 현황판', img: 'progress',
+    lead: '프로그램마다 <b>초안 · 확정 · 고칠 것</b>을 한눈에 봅니다.',
+    sum: ['<span class="chip ok">확정</span> <span class="chip chg">확정 뒤 고침</span> <span class="chip warn">초안만</span>', 'ID 미정 · 확인할 말(메모의 미확정 줄)', '모듈 · 최근 작업순 · 엑셀로 받기'],
+    steps: ['홈의 <b>진척 현황판</b> 타일을 누릅니다.', '위 숫자를 누르면 그것만 거릅니다.', '<b>확인할 말</b>을 펴면 미확정 줄이 보입니다.'],
+    tip: '「초안만」 · 「확정 뒤 고침」은 도구 작업공간만 셉니다. 처음 한 번은 <b>동기화</b>가 필요합니다.',
+    go: [MG('진척 현황판 열기', '#/progress')] },
+  { g: '살펴보기 도구', id: 'gallery', t: '목업 모음', img: 'gallery',
+    lead: '모든 사양서의 <b>목업</b>을 한곳에 모아 봅니다.',
+    sum: ['모듈 · 이름으로 거르기', '그림을 누르면 크게', '보이는 그림만 그때 불러와 가벼움'],
+    steps: ['홈의 <b>목업 모음</b> 타일을 누릅니다.', '그림을 누르면 크게 엽니다.', '화면 이름을 누르면 사양서로 갑니다.'],
+    go: [MG('목업 모음 열기', '#/gallery')] },
+  { g: '살펴보기 도구', id: 'memos', t: '결정 · 미확정 메모', img: 'memos',
+    lead: '대화 메모에서 <b>결정한 것과 확인할 것</b>을 모읍니다.',
+    sum: ['<span class="chip ok">결정</span> <span class="chip warn">확인</span> 두 가지', '날짜 = 그 줄이 속한 <code>## 날짜</code>', '「마지막 날짜만」으로 지금 상태만'],
+    steps: ['홈의 <b>결정 메모</b> 타일을 누릅니다.', '숫자를 눌러 결정 / 확인할 것만 봅니다.', '화면 이름을 누르면 그 사양서의 결정 메모 탭.'],
+    go: [MG('결정 메모 열기', '#/memos')] },
+  { g: '살펴보기 도구', id: 'fav', t: '즐겨찾기 · 최근 본', img: 'home_fav',
+    lead: '자주 보는 사양서를 홈에 모아 둡니다.',
+    sum: ['사양서 이름 옆 ☆ → ★', '최근 본 30건 자동 기록', '이 브라우저에만 저장'],
+    steps: ['사양서 화면 이름 옆 <b>☆</b>를 누릅니다.', '홈의 <b>즐겨찾기</b> 카드에 모입니다.', '최근 본 목록은 <b>지우기</b>로 비웁니다.'],
+    go: [MG('홈에서 보기', '#/')] },
+  { g: '근거 (왜 만들었나)', id: 'evadd', t: '근거 자료 넣기 — 회의록 · 교육 보고서', img: 'ev_add',
+    lead: '노션의 회의록 · 교육 보고서를 넣으면 <b>사양서 후보를 자동으로</b> 찾습니다.',
+    sum: ['끌어다 놓기: <code>.md</code> 여러 개 · <code>.zip</code>(노션 내보내기 그대로)', '붙여 넣기: 노션 페이지에서 <span class="mkbd">Ctrl</span> + <span class="mkbd">A</span> → <span class="mkbd">Ctrl</span> + <span class="mkbd">C</span>', '미리보기: 날짜 · 시간 · 제목 · 결정 / 액션 / 질의 수', '저장 = 프로젝트 폴더 <code>_근거/</code> · PC 밖으로 안 나감'],
+    steps: ['<b>폴더 · 설정 → 근거 자료</b> 카드로 갑니다.<span class="sub">사양서 근거 탭의 「근거 자료 넣기」로도 갑니다.</span>', '<b>저장할 곳</b>(작업공간 · 사양서 폴더)을 고릅니다.', '노션에서 내보낸 <code>.md</code> · <code>.zip</code>을 끌어다 놓거나, 글을 붙여 넣고 <b>읽기</b>.<span class="sub">노션: 페이지 ⋯ → 내보내기 → Markdown</span>', '미리보기를 보고 <b>저장</b>.<span class="sub">날짜를 못 찾은 자료는 날짜 칸에서 골라 줍니다.</span>'],
+    tip: '처음 저장할 때 브라우저가 <b>파일 수정 허용</b>을 묻습니다. 「변경 사항 저장」을 눌러 주세요.<br>사이트는 요약하지 않습니다. 대화창의 Claude 에게 <b>「근거 업데이트」</b>라고 하면 같은 모양으로 정리해 넣을 수 있습니다.',
+    go: [MG('근거 자료 넣기 열기', '#/settings/ev')] },
+  { g: '근거 (왜 만들었나)', id: 'evtab', t: '사양서 근거 탭 · 왜 만들었나', img: 'ev_tab',
+    lead: '사양서마다 <b>어느 회의 · 교육에서 정한 것인지</b> 봅니다.',
+    sum: ['자료 머리: 날짜 · 시간 · 제목 · <b>노션 열기</b> · <b>원문</b>', '줄마다 종류 배지(결정 · 액션 · 질의 · 요청) + <b>걸린 말</b>', '<b>✓ 맞음</b> · <b>✕ 아님</b> · <b>메모</b> → 바로 저장', '<b>+ 직접 추가</b>: 통화 · 구두로 정한 것'],
+    steps: ['사양서 화면에서 <b>근거</b> 탭을 누릅니다.<span class="sub">「후보 N」 배지 = 확인을 기다리는 줄</span>', '후보 줄이 이 사양서 근거가 맞으면 <b>✓ 맞음</b>, 아니면 <b>✕ 아님</b>.<span class="sub">아님으로 뺀 것은 다시 잇지 않습니다. 「아님으로 뺀 것」에서 되살릴 수 있습니다.</span>', '회의록에 없는 결정은 <b>+ 직접 추가</b>(날짜 + 한 줄).'],
+    tip: '확인된 근거는 <b>요약</b> 탭 맨 위 「왜 만들었나」 한 줄과 검색 결과 <span class="chip evb">근거 N</span> 배지로도 보입니다.<br><span class="chip stale">확정 뒤</span> = 사양서 확정일보다 뒤의 회의 — 고칠 근거일 수 있습니다.',
+    go: [MG('근거 탭 예시 열기', 'spec:ev:ev'), MG('요약의 「왜 만들었나」 보기', 'spec:evok:sum')] },
+  { g: '근거 (왜 만들었나)', id: 'evcheck', t: '근거 확인 — 후보 한꺼번에', img: 'ev_check',
+    lead: '범위 안 <b>모든 후보</b>를 한 화면에서 확인합니다.',
+    sum: ['숫자: 확인 대기 후보 · 확인됨 · 아님 · 모두 · 넣은 자료', '거르기: 자료 글 · 화면 이름 · 회의 제목 · 메모', '엑셀로 받기 · 넣은 자료 목록'],
+    steps: ['홈의 <b>근거 확인</b> 타일이나 「근거 후보 N건」 띠를 누릅니다.', '후보를 보고 <b>✓ 맞음</b> / <b>✕ 아님</b>.', '자료 제목 · <b>원문</b>을 누르면 그 자료에서 읽은 줄 전체와 이어진 사양서를 봅니다.'],
+    tip: '후보 = 자료 줄에 화면 이름 · 프로그램ID · 요구ID · 드문 컬럼 라벨이 나온 사양서(같은 프로젝트 · 최신 판)입니다.<br>새 사양서도 다음 동기화 때 지난 회의에서 후보를 찾습니다.',
+    go: [MG('근거 확인 열기', '#/evidence')] },
+  { g: '화면 도구', id: 'ctx', t: '단어 메뉴 (복사 · 이 말로 찾기)', img: '',
+    lead: '테이블 · 컬럼 · 프로그램ID 같은 말을 누르면 작은 메뉴가 뜹니다.',
+    sum: ['자세히 보기 (테이블)', '복사', '이 말로 찾기'],
+    steps: ['테이블 이름 · <code>코드</code> · ID 칩을 누릅니다.', '메뉴에서 고릅니다.'],
+    tip: '<span class="mkbd">Ctrl</span> + 클릭은 메뉴 없이 바로 이동합니다. 끌어서 고른 글자는 그대로 복사할 수 있습니다.',
+    go: [MG('테이블 · 컬럼 탭에서 해 보기', 'spec:any:col')] },
+  { g: '화면 도구', id: 'tools', t: '상단 · 오른쪽 아래 버튼', img: 'legend',
+    lead: '화면을 보기 좋게 바꾸는 버튼들입니다.',
+    sum: ['📖 매뉴얼 · ? 배지 범례 · 📁 폴더 · 설정', '가 = 글자 크기 · 화면 배율', '🌙 밝게 · 어둡게', '오른쪽 아래: 처음 · 뒤로 · 앞으로 · 맨 위 · 맨 아래'],
+    table: [['매뉴얼', '이 화면'], ['?', '배지 · 표시가 뜻하는 것'], ['폴더', '폴더 연결 · 이름 · 묶기 · 리포트'], ['가', '글자 크기 · 배율 (<span class="mkbd">Ctrl</span> + 휠)'], ['달', '밝게 · 어둡게'], ['ver.', '버전 글자를 누르면 패치 노트']],
+    go: [MG('배지 범례 열기', 'legend'), MG('글자 크기 · 배율', 'view'), MG('패치 노트', 'notes')] },
+  { g: '설정', id: 'settings', t: '폴더 · 설정', img: 'settings',
+    lead: '연결한 폴더와 이 브라우저에 저장된 것을 관리합니다.',
+    sum: ['폴더 연결 · 허용 · 연결 끊기', '프로젝트 이름 바꾸기 · 프로젝트 묶기', '같은 프로그램 연결 고친 것', '읽기 품질 리포트 · 색인 지우기'],
+    steps: ['상단 <b>폴더</b> 아이콘을 누릅니다.', '<b>프로젝트 묶기</b>: 나뉜 같은 고객 프로젝트를 하나로.', '<b>이름 바꾸기</b>: 콤보에 보일 이름만 바꿈.'],
+    go: [MG('폴더 · 설정 열기', '#/settings')] },
+  { g: '설정', id: 'privacy', t: '저장되는 것 · 개인정보', img: '',
+    lead: '사양서 파일은 <b>이 PC 밖으로 나가지 않습니다</b>.',
+    sum: ['색인 = 이 브라우저(IndexedDB)', '이름 · 묶기 · 즐겨찾기 · 최근 본 · 화면 설정 = 이 브라우저(localStorage)', '근거 자료 · 맞음 / 아님 · 메모 = 프로젝트 폴더 <code>_근거/</code> (이 사이트가 쓰는 유일한 파일)', '다른 사람은 볼 수 없음'],
+    steps: ['다른 PC에서는 그 사람이 자기 폴더를 따로 연결합니다.', '모두 지우려면 <b>폴더 · 설정 → 모두 지우기</b>.<span class="sub">사양서 파일은 건드리지 않습니다.</span>'],
+    go: [MG('폴더 · 설정 열기', '#/settings')] },
+];
+const MAN_ARROW = '<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+/* 바로 가기 — 데이터가 없으면 예시를 연다 */
+function manNeedData() { if (IDX) return true; DEMO = true; prepare(SF.demoIndex()); showBanner(); toast('예시 데이터로 엽니다'); return true; }
+function manSpec(kind) {
+  const ok = { any: (s) => s.columns.length, sql: (s) => s.sql.length, diff: (s) => s.olds.length, std: (s) => s.columns.some((c) => c.change), ev: (s) => evOf(s).length, evok: (s) => evOkOf(s).length }[kind] || (() => true);
+  const pool = SCL().length ? SCL() : L;
+  const by = kind === 'ev' ? (a, b) => evCandOf(b).length - evCandOf(a).length || evOf(b).length - evOf(a).length : (a, b) => b.columns.length - a.columns.length;
+  return pool.filter(ok).sort(by)[0] || (kind.startsWith('ev') ? pool[0] : null) || null;
+}
+window.manGo = (i, j) => {
+  const g = MAN[i] && MAN[i].go[j]; if (!g) return;
+  const to = g.to;
+  if (to === 'legend') return openLegend();
+  if (to === 'notes') return $('verBtn').click();
+  if (to === 'view') { window.scrollTo(0, 0); setTimeout(() => $('viewBtn').click(), 0); return; }
+  if (to === '#/settings') return go(to);
+  if (to === '#/' && !IDX) return go('#/');
+  manNeedData();
+  if (to.startsWith('#/')) return go(to);
+  if (to === 'q' || to === 'tbl') {
+    const t = Object.values(TBL).sort((a, b) => Object.keys(b.specs).length - Object.keys(a.specs).length)[0];
+    if (!t) return toast('이 범위에 테이블이 없습니다');
+    return go(to === 'q' ? link('q', t.id) : link('t', t.id));
+  }
+  if (to === 'col') {
+    let best = null; Object.values(TBL).forEach((t) => Object.entries(t.cols).forEach(([c, us]) => { const n = new Set(us.map((u) => u.s)).size; if (!best || n > best.n) best = { t: t.id, c, n }; }));
+    return best ? go(link('c', best.t, best.c)) : go('#/impact');
+  }
+  const m = /^spec:(\w+):(\w+)$/.exec(to);
+  if (m) { const s = manSpec(m[1]); if (!s) return toast('이 범위에 맞는 예시 사양서가 없습니다 — 범위를 「전체」로 바꿔 보세요'); return go(link('s', s.key, m[2])); }
+};
+window.manImg = (src, t) => openModal(t, `<img src="${esc(src)}" alt="${esc(t)}" style="max-width:none;width:100%">`);
+function renderManual(sec) {
+  const groups = [...new Set(MAN.map((m) => m.g))];
+  const no = (m) => MAN.indexOf(m) + 1;
+  $('app').innerHTML = `
+  <div class="crumb"><a onclick="go('#/')">홈</a>›<span>매뉴얼</span></div>
+  <div class="manl">
+    <nav class="mtoc" id="mtoc">${groups.map((g) => `<b>${esc(g)}</b>${MAN.filter((m) => m.g === g).map((m) => `<a data-mid="${m.id}" href="#/manual/${m.id}">${no(m)}. ${esc(m.t)}</a>`).join('')}`).join('')}</nav>
+    <div>
+      <div class="card mhero"><h1>Spec Finder 매뉴얼</h1>
+        <p>사양서 폴더를 연결하고, 찾고, 살펴보는 모든 기능입니다.<br>제목 옆 <b>바로 가기</b>를 누르면 그 기능이 열립니다.<br><span class="muted small">그림은 모두 「예시 데이터」로 찍었습니다. 폴더를 연결하지 않았으면 바로 가기가 예시 데이터를 엽니다.</span></p>
+        <div class="mquick"><div><b>① 연결</b>사양서 폴더를 한 번 고르면<br>색인이 만들어집니다.</div><div><b>② 찾기</b>테이블 · 컬럼 · 화면 · 로직<br>무엇이든 검색창에.</div><div><b>③ 살펴보기</b>영향도 · 진척 · 일관성<br>· 목업 · 결정 메모 · 근거.</div></div>
+        <div class="mtocm"><select id="mtocSel"><option value="">— 기능으로 바로 내려가기 —</option>${groups.map((g) => `<optgroup label="${esc(g)}">${MAN.filter((m) => m.g === g).map((m) => `<option value="${m.id}">${no(m)}. ${esc(m.t)}</option>`).join('')}</optgroup>`).join('')}</select></div></div>
+      ${MAN.map((m, i) => `<section class="card mans" id="m-${m.id}">
+        <h2><span class="no">${i + 1}</span>${esc(m.t)}</h2>
+        <p class="lead">${m.lead}</p>
+        <div class="msum"><div class="t">요약</div><ul>${m.sum.map((x) => `<li>${x}</li>`).join('')}</ul></div>
+        <div class="mbody2${m.img ? '' : ' one'}">
+          ${m.img ? `<figure class="mfig" onclick="manImg('spec_manual/${m.img}.png', '${esc(m.t)}')" title="누르면 크게"><img src="spec_manual/${m.img}.png" alt="${esc(m.t)} 화면" loading="lazy" onerror="this.closest('.mfig').remove()"><figcaption>${esc(m.t)} — 누르면 크게</figcaption></figure>` : ''}
+          <div>${(m.steps || []).length ? `<div class="mh3">이렇게 씁니다</div><ol class="msteps">${m.steps.map((x) => `<li>${x}</li>`).join('')}</ol>` : '<div class="mh3">버튼마다</div>'}
+            ${m.table ? `<table class="mtbl">${m.table.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>` : ''}
+            ${m.tip ? `<div class="mtip"><b>참고</b> · ${m.tip}</div>` : ''}
+            <div class="mgo">${m.go.map((g, j) => `<button class="btn sm${j ? '' : ' pri'}" onclick="manGo(${i},${j})">${esc(g.t)} ${MAN_ARROW}</button>`).join('')}</div></div>
+        </div></section>`).join('')}
+    </div>
+  </div>`;
+  const toc = $('mtoc');
+  const mark = (id) => toc.querySelectorAll('a').forEach((a) => a.classList.toggle('on', a.dataset.mid === id));
+  // 목차는 해시를 바꾸지 않고 그 자리로 내린다 (뒤로 가기 기록을 어지럽히지 않게)
+  toc.querySelectorAll('a').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const el = $('m-' + a.dataset.mid); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); mark(a.dataset.mid); history.replaceState(null, '', '#/manual/' + a.dataset.mid); } }));
+  $('mtocSel').onchange = (e) => { const el = $('m-' + e.target.value); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) mark(e.target.id.slice(2)); }), { rootMargin: '-80px 0px -70% 0px' });
+    document.querySelectorAll('.mans').forEach((s) => io.observe(s));
+  }
+  const target = sec && $('m-' + sec);
+  if (target) { mark(sec); setTimeout(() => target.scrollIntoView({ block: 'start' }), 0); } else window.scrollTo(0, 0);
 }
 
 /* ---------------- 폴더 · 설정 ---------------- */
-async function renderSettings() {
+async function renderSettings(sec) {
   const rows = [];
   for (const r of SF.roots) rows.push({ r, ok: await SF.perm(r.handle, false) });
   const cnt = {}; S.forEach((s) => { const rid = (s.folder || '').split('|')[0]; cnt[rid] = (cnt[rid] || 0) + 1; });
@@ -1530,6 +2623,7 @@ async function renderSettings() {
           <label>이 폴더의 PC 경로 (선택 · 경로 복사용)<input data-id="${r.id}" data-k="absPath" value="${esc(r.absPath)}" placeholder="예) D:\\프로젝트"></label></div></div>
       <div style="display:flex;gap:6px">${ok ? '' : `<button class="btn" data-grant="${r.id}">허용</button>`}<button class="btn ghost" data-rm="${r.id}">연결 끊기</button></div></div>`).join('') || '<div class="card empty">연결한 폴더가 없습니다.</div>'}
   </div>
+  ${evSettingsHtml()}
   ${Object.keys(PROJ).length && !DEMO ? `<div class="card" style="margin-top:14px"><div class="ch">콤보에 보일 프로젝트 이름 <span class="muted">${Object.keys(PNAME).length ? `바꾼 이름 ${Object.keys(PNAME).length}개` : '원래 이름'}</span></div><div class="cb"><span class="muted small">프로젝트 · 작업공간이 콤보와 화면에 보일 이름을 바꿉니다. 이 브라우저에만 저장되고 다시 동기화해도 그대로입니다.</span> <button class="btn" style="margin-left:8px" onclick="openNames()">이름 바꾸기</button></div></div>` : ''}
   ${IDX && !DEMO ? `<div class="card" style="margin-top:14px"><div class="ch">프로젝트 묶기 <span class="muted">${(() => { const g = new Set(Object.values(PMERGE)); return g.size ? `묶음 ${g.size}개 · ${[...g].map((x) => esc(x)).join(', ')}` : '묶음 없음'; })()}</span></div><div class="cb"><span class="muted small">폴더가 나뉘어 같은 고객 프로젝트가 따로 나오면(예: 목업빌더 시절 · AX사양서도구) 하나로 묶어 그 안에서 찾습니다. 프로젝트마다 실제 폴더 위치도 보입니다. 이 브라우저에만 저장 · 동기화해도 그대로.</span> <button class="btn" style="margin-left:8px" onclick="openMerge()">프로젝트 묶기</button></div></div>` : ''}
   ${IDX ? `<div class="card" style="margin-top:14px"><div class="ch">같은 프로그램 연결 고친 것 <span class="muted">떼어 놓은 짝 ${PLINK.cut.length} · 직접 이은 짝 ${PLINK.add.length}</span></div><div class="cb"><span class="muted small">이름이 같은 사양서는 다른 폴더 · 다른 도구라도 같은 프로그램으로 잇습니다. 사양서 화면 「같은 프로그램 · 다른 사양서」 에서 연결 해제 · 직접 잇기 · 다시 잇기를 하고, 이 브라우저에만 저장됩니다(다시 동기화해도 그대로).</span>${PLINK.cut.length || PLINK.add.length ? ` <button class="btn ghost" id="plReset" style="margin-left:8px">모두 처음대로</button>` : ''}</div></div>` : ''}
@@ -1541,7 +2635,9 @@ async function renderSettings() {
   document.querySelectorAll('.root input').forEach((i) => (i.onchange = async () => { const r = SF.roots.find((x) => x.id === i.dataset.id); r[i.dataset.k] = i.value.trim(); await SF.saveRoots(); toast('저장했습니다 — 프로젝트 이름은 다음 동기화부터 반영됩니다'); }));
   document.querySelectorAll('[data-grant]').forEach((b) => (b.onclick = async () => { const r = SF.roots.find((x) => x.id === b.dataset.grant); if (await SF.perm(r.handle, true)) { showBanner(); renderSettings(); } }));
   document.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = async () => { if (!confirm('이 폴더 연결을 끊을까요? (파일은 그대로입니다)')) return; await SF.removeRoot(b.dataset.rm); renderSettings(); }));
-  $('wipe').onclick = async () => { if (!confirm('이 브라우저의 색인과 폴더 연결을 모두 지울까요?')) return; await SF.del('index'); await SF.del('xcache'); SF.roots = []; await SF.saveRoots(); IDX = null; S = []; PROJ = {}; TBL = {}; updateSyncBtn(); go('#/'); };
+  bindEvSettings();
+  if (sec === 'ev' && $('evset')) $('evset').scrollIntoView({ block: 'start' });
+  $('wipe').onclick = async () => { if (!confirm('이 브라우저의 색인과 폴더 연결을 모두 지울까요?')) return; await SF.del('index'); await SF.del('xcache'); await SF.del('evpatch'); EVP = []; SF.roots = []; await SF.saveRoots(); IDX = null; S = []; PROJ = {}; TBL = {}; updateSyncBtn(); go('#/'); };
 }
 const fmtTime = (iso) => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? iso : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
@@ -1578,13 +2674,21 @@ async function showBanner() {
   for (const r of SF.roots) if (!(await SF.perm(r.handle, false))) need.push(r);
   $('banner').innerHTML = DEMO ? `<div class="bn" style="background:var(--brand-soft);color:var(--brand-ink)">예시 데이터로 보는 중입니다. 내 사양서를 보려면 폴더를 연결하세요.<button class="btn pri" onclick="document.getElementById('syncBtn').click()">폴더 연결</button></div>`
     : need.length ? `<div class="bn">브라우저를 다시 열어 폴더 읽기 허용이 풀렸습니다. 검색은 되지만 목업 · 엑셀 미리보기와 새 사양서 반영을 하려면 허용해 주세요.<button class="btn" id="regrant">폴더 다시 허용</button></div>`
-    : IDX && !syncing && (IDX.revs || 0) < SF.INDEX_REVS ? `<div class="bn">새 기능(판 표시 · 옛 판 검색)을 쓰려면 동기화를 한 번 해 주세요. 옛 판 엑셀을 처음 읽습니다.<button class="btn" id="regrant">지금 동기화</button></div>` : '';
+    : IDX && !syncing && (IDX.revs || 0) < SF.INDEX_REVS ? `<div class="bn">새 기능을 쓰려면 동기화를 한 번 해 주세요 — ${(IDX.revs || 0) < 2 ? '판 표시 · 옛 판 검색 · ' : ''}${(IDX.revs || 0) < 3 ? '진척 현황판(초안만 있는 프로그램 · 확정 뒤 고친 초안) · ' : ''}근거 자료(회의록 · 교육 ↔ 사양서).<button class="btn" id="regrant">지금 동기화</button></div>` : '';
   if ($('regrant')) $('regrant').onclick = () => runSync(true);
 }
 
 /* ---------------- 미리보기 (목업 · 그림 · 엑셀) ---------------- */
 async function hydrate(root) {
-  if (DEMO) { root.querySelectorAll('[data-ref]').forEach((el) => { const p = el.closest('.thumb,.mini-mock'); if (p) p.innerHTML = '<div class="ph">예시 — 미리보기 없음</div>'; }); return; }
+  if (DEMO) {
+    root.querySelectorAll('[data-ref]').forEach((el) => {
+      // 예시 목업(demo:이름)은 예시 데이터 안의 HTML 로 그린다
+      const html = el.tagName === 'IFRAME' && (SF.demoMocks || {})[el.dataset.ref];
+      if (html) { el.srcdoc = html; el.removeAttribute('data-ref'); return; }
+      const p = el.closest('.thumb,.mini-mock'); if (p) p.innerHTML = '<div class="ph">예시 — 미리보기 없음</div>';
+    });
+    return;
+  }
   for (const el of root.querySelectorAll('iframe[data-ref],img[data-ref]')) {
     try { el.src = el.tagName === 'IFRAME' ? await SF.thumbUrl(el.dataset.ref) : await SF.blobUrl(el.dataset.ref); }
     catch (e) { const p = el.closest('.thumb,.mini-mock'); if (p) { el.remove(); p.insertAdjacentHTML('afterbegin', '<div class="ph">폴더 허용이 필요합니다</div>'); } }
@@ -1596,6 +2700,8 @@ async function hydrate(root) {
  * 버전을 올리지 않고 css · js 만 고쳐도 ?v= 는 바꾼다(버전.1 · 버전.2 …) — 같은 주소면 옛 파일이 그대로 쓰인다.
  * 버전 = 날짜(yyyymmdd).번호(3자리) — 날짜가 바뀌면 번호는 001 부터 다시 센다. */
 const PATCH = [
+  { v: '20261202.001', at: '2026-12-02 10:00', sum: '근거 연결 — 회의록 · 교육 보고서 ↔ 사양서 (왜 만들었나)',
+    items: ['폴더 · 설정 → 근거 자료 — 노션 .md · .zip 을 끌어 놓거나 글을 붙여 넣고 미리 본 뒤 저장 (프로젝트 폴더 _근거/)', '자료 줄에 화면 이름 · 프로그램ID · 요구ID · 기준 화면 ID · 드문 컬럼 라벨이 나오면 그 사양서의 근거 후보 — 새 사양서도 다음 동기화 때 찾음', '사양서 「근거」 탭 — ✓맞음 · ✕아님(다시 잇지 않음) · 메모 · +직접 추가 · 원문 · 노션 열기 · 확정 뒤 자료는 「확정 후」 표시', '요약 탭 맨 위 「왜 만들었나」 한 줄 · 홈 「근거 후보 N건 — 확인 대기」 알림 · 검색 결과 「근거 N」 배지', '근거 확인 화면 — 전체 · 후보 · 맞음 · 아님 거르기 · 글자 필터 · 엑셀 내보내기 · 매뉴얼에 근거 3항목 추가'] },
   { v: '20261130.006', at: '2026-11-30 14:08', sum: '묶음 표시 간단히 · 좁은 화면 가로 넘침 고침',
     items: ['범위 콤보의 묶은 프로젝트는 「묶음 N」 글자 없이 ⧉ 아이콘만 — 마우스를 올리면 묶은 프로젝트 이름', '화면 폭이 좁을 때(1100px 이하) 검색 결과가 화면보다 넓어져 가로 스크롤이 생기던 것 고침 — 긴 쿼리 줄은 자기 칸 안에서 잘림', '휴대폰에서 사양서 상세 화면이 탭 줄 때문에 넓어지던 것 고침 — 탭 줄만 옆으로 밀어 봄'] },
   { v: '20261130.005', at: '2026-11-30 13:54', sum: '범위 콤보 크기 · 모양 정리',
@@ -1638,7 +2744,7 @@ window.openPatch = openPatch;
 /* 배지 범례 — 화면에 나오는 배지를 실제 모양 그대로 보이고 한 줄로 풀이 */
 function openLegend() {
   const C = (cls, t, st) => `<span class="chip ${cls}"${st ? ` style="${st}"` : ''}>${esc(t)}</span>`;
-  const KD = { name: '검색어가 화면(프로그램) 이름에 있음', col: '화면 컬럼 라벨 · 테이블 컬럼에 있음', tbl: '쓰는 테이블 이름에 있음', sql: '쿼리 · SQL 파일에 있음', logic: '처리 로직 · 동작 설명에 있음', svc: '서비스 · API 이름에 있음', cmb: '콤보 · 코드 정의에 있음', ov: '개요 · 요약에 있음', memo: '결정 메모(_대화메모.md)에 있음', req: '요청 글(컨설턴트 요청 원문)에 있음', rev: '검토 기록에 있음', hist: '변경 이력 시트에 있음', full: '위 구역이 아닌 엑셀 본문 어딘가에 있음', old: '지금 판에는 없고 옛 판에만 있음' };
+  const KD = { name: '검색어가 화면(프로그램) 이름에 있음', col: '화면 컬럼 라벨 · 테이블 컬럼에 있음', tbl: '쓰는 테이블 이름에 있음', sql: '쿼리 · SQL 파일에 있음', logic: '처리 로직 · 동작 설명에 있음', svc: '서비스 · API 이름에 있음', cmb: '콤보 · 코드 정의에 있음', ov: '개요 · 요약에 있음', memo: '결정 메모(_대화메모.md)에 있음', req: '요청 글(컨설턴트 요청 원문)에 있음', rev: '검토 기록에 있음', hist: '변경 이력 시트에 있음', full: '위 구역이 아닌 엑셀 본문 어딘가에 있음', ev: '확인된 회의 · 교육 근거 줄에 있음', old: '지금 판에는 없고 옛 판에만 있음' };
   const RD = { '같은 프로그램': '이름이 같은(또는 직접 이은) 다른 폴더 · 다른 도구의 사양서 — 연결 해제 · 직접 잇기 가능', 재사용: '저 화면 · 기능을 그대로 다시 씀', 기준: '저 화면을 기준(기반)으로 만듦', 참조: '저 화면 · 자료를 참조함', 참고: '저 화면과 같은 방식 · 동일하게 처리', 호출: '저 화면을 팝업 · 이동 · 클릭으로 엶', 연계: '저 화면과 값을 주고받음(전달 · 가져옴)', '같은 기준 화면': '둘 다 같은 표준 화면을 기준으로 함', 연관: '「연관 프로그램」 칸에 적혀 있음', 언급: '글에 이름만 나옴(종류를 가를 말이 없음)' };
   const row = (b, d) => `<div class="lgr"><div class="lgb">${b}</div><div class="lgd">${d}</div></div>`;
   const grp = (t, rows, note) => `<section class="lgg"><h4>${t}</h4>${note ? `<div class="lgn">${note}</div>` : ''}${rows.join('')}</section>`;
@@ -1701,7 +2807,9 @@ window.openLegend = openLegend;
 function openModal(title, html, tools) { $('modal').classList.remove('sm'); $('mTitle').textContent = title; $('mBody').innerHTML = html; $('mTools').innerHTML = tools || ''; $('modal').classList.add('on'); }
 function closeModal() { $('modal').classList.remove('on', 'sm'); $('mBody').innerHTML = ''; }
 window.closeModal = closeModal;
-window.openMock = async (ref) => { if (DEMO) return; try { const u = await SF.blobUrl(ref, 'text/html;charset=utf-8'); openModal(fileName(ref), `<iframe src="${u}"></iframe>`); } catch (e) { toast(e.message); } };
+window.openMock = async (ref) => {
+  if (DEMO) { const h = (SF.demoMocks || {})[ref]; if (h) { openModal(fileName(ref), '<iframe id="demoMock"></iframe>'); $('demoMock').srcdoc = h; } else toast('예시 데이터라 목업 미리보기가 없습니다'); return; }
+  try { const u = await SF.blobUrl(ref, 'text/html;charset=utf-8'); openModal(fileName(ref), `<iframe src="${u}"></iframe>`); } catch (e) { toast(e.message); } };
 window.openImg = async (ref) => { try { const u = await SF.blobUrl(ref); openModal(fileName(ref), `<img src="${u}">`); } catch (e) { toast(e.message); } };
 window.openFile = async (ref) => {
   const n = fileName(ref).toLowerCase();
@@ -1737,7 +2845,7 @@ window.copyPath = (ref) => {
   toast(root && root.absPath ? '경로를 복사했습니다 — 탐색기 주소창에 붙여 넣으세요' : '폴더 안 경로를 복사했습니다 (폴더 설정에 PC 경로를 적으면 전체 경로가 복사됩니다)');
 };
 
-SF._app = { load: (idx) => { DEMO = false; prepare(idx); showBanner(); render(); } }; // 시험용
+SF._app = { load: (idx) => { DEMO = false; prepare(idx); showBanner(); render(); }, demo: () => { DEMO = true; prepare(SF.demoIndex()); showBanner(); render(); } }; // 시험용 · 매뉴얼 그림용
 
 /* ---------------- 시작 ---------------- */
 $('themeBtn').onclick = () => {
@@ -1765,7 +2873,11 @@ document.addEventListener('click', () => $('dpop').classList.remove('on'));
   track();
   await SF.loadRoots();
   const idx = await SF.get('index');
-  if (idx && idx.schema === SF.SCHEMA && SF.roots.length) prepare(idx);
+  if (idx && idx.schema === SF.SCHEMA && SF.roots.length) {
+    // 근거(맞음 · 아님 · 메모 · 넣은 자료)는 파일에 바로 쓰고, 다음 동기화 전까지는 이 브라우저에 둔 사본으로 보인다
+    try { const p = await SF.get('evpatch'); if (p && p.evidence && p.builtAt === idx.builtAt) idx.evidence = p.evidence; } catch (e) { console.warn(e); }
+    prepare(idx);
+  }
   await showBanner();
   render();
   // 열 때마다 조용히 다시 읽기 (허용이 살아 있을 때만 · 바뀐 엑셀만 새로 읽음)
