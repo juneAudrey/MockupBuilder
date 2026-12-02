@@ -702,7 +702,12 @@ pre.code .p{color:#ff9fd2;font-weight:600}
 .mbody2{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px;margin-top:16px;align-items:start}
 .mbody2.one{grid-template-columns:minmax(0,1fr)}
 .mfig{margin:0;border-radius:12px;overflow:hidden;border:1px solid var(--line2);background:var(--surface2);cursor:zoom-in;box-shadow:var(--shadow)}
-.mfig img{display:block;width:100%;height:auto}
+.mfig:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+/* 매뉴얼 화면 — 그림 파일이 아니라 예시 데이터 화면 태그(spec_manual_shots.js)를 1280 × 820 틀에 그려 줄인 것 */
+.mshotw{position:relative;width:100%;aspect-ratio:1280/820;overflow:hidden;background:var(--bg)}
+.mshotw iframe{position:absolute;left:0;top:0;width:1280px;height:820px;border:0;transform-origin:0 0;transform:scale(var(--k,.5));pointer-events:none;background:var(--bg)}
+.mshotw.big{border-radius:10px;border:1px solid var(--line2)}
+.mshotw .mshotx{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink3);font-size:calc(12.5px*var(--fz))}
 .mfig figcaption{padding:7px 12px;font-size:calc(12px*var(--fz));color:var(--ink3);border-top:1px solid var(--line);background:var(--surface)}
 .msteps{margin:0;padding:0;list-style:none;counter-reset:ms}
 .msteps>li{counter-increment:ms;position:relative;padding:0 0 12px 34px;line-height:1.7}
@@ -796,6 +801,9 @@ button.evb.no:hover{border-color:var(--warn);color:var(--warn)}
 .evsaved{margin-top:14px}.evsaved>summary{cursor:pointer;font-weight:700;color:var(--ink2);font-size:calc(13px*var(--fz));margin-bottom:8px}
 .evsrcl{display:flex;flex-direction:column}
 .evsi{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 2px;border-bottom:1px solid var(--line)}.evsi:last-child{border:0}
+.evdel{display:inline-grid;place-items:center;width:28px;height:28px;padding:0;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--bad);flex:none;margin-left:auto}
+.evdel svg{width:16px;height:16px}
+.evdel:hover,.evdel:focus-visible{background:color-mix(in srgb,var(--bad) 12%,transparent);border-color:color-mix(in srgb,var(--bad) 35%,transparent);outline:none}
 .evsrc .evsh{border-radius:10px;border:1px solid var(--line)}
 .evmeta{margin-top:8px;font-size:calc(13px*var(--fz));color:var(--ink2);line-height:1.7}.evmeta b{color:var(--ink3);margin-right:6px;font-size:calc(12px*var(--fz))}
 .evtph{margin:14px 0 4px;font-weight:800;font-size:calc(13px*var(--fz));color:var(--ink2)}

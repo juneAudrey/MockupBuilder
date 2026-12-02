@@ -2080,10 +2080,28 @@ function evSrcList(srcs) {
   const cnt = (x, st) => EV.items.filter((it) => it.src === x && it.st === st).length;
   return `<div class="evsrcl">${[...srcs].sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(a.title).localeCompare(String(b.title))).map((x) => {
     const n = x.n || {};
-    return `<div class="evsi"><span class="evd">${esc(x.date || '날짜 없음')}</span><span class="chip evkind">${esc(x.kind || '자료')}</span><a class="evtt" onclick="evOpenSrc(${EV.srcs.indexOf(x)})" title="읽은 줄 전체 보기">${esc(x.title)}</a>
-      <span class="evc">결정 ${n.dec || 0} · 액션 ${n.act || 0} · 질의 ${n.q || 0}</span><span class="evc2">확인 ${cnt(x, 'ok')} · 후보 ${cnt(x, 'cand')}</span>${evUrl(x.url) ? `<a class="small" href="${esc(evUrl(x.url))}" target="_blank" rel="noopener noreferrer">노션</a>` : ''}</div>`;
+    const i = EV.srcs.indexOf(x);
+    return `<div class="evsi"><span class="evd">${esc(x.date || '날짜 없음')}</span><span class="chip evkind">${esc(x.kind || '자료')}</span><a class="evtt" onclick="evOpenSrc(${i})" title="읽은 줄 전체 보기">${esc(x.title)}</a>
+      ${x.isList ? `<span class="chip warn" title="하위 페이지 링크 ${x.pageLinks || 0}개만 있는 목록 페이지입니다 — 회의 · 교육 내용이 없어 후보를 찾지 못합니다. 휴지통으로 지우고, 노션에서 「하위 페이지 포함」을 켜고 다시 내보내 넣으세요.">목록 페이지 · 내용 없음</span>` : !(x.lines || []).length ? '<span class="chip warn" title="결정 · 액션 · 질의 · 내용 줄을 하나도 읽지 못했습니다">읽은 줄 없음</span>' : ''}
+      <span class="evc">결정 ${n.dec || 0} · 액션 ${n.act || 0} · 질의 ${n.q || 0}</span><span class="evc2">확인 ${cnt(x, 'ok')} · 후보 ${cnt(x, 'cand')}</span>${evUrl(x.url) ? `<a class="small" href="${esc(evUrl(x.url))}" target="_blank" rel="noopener noreferrer">노션</a>` : ''}<button class="evdel" type="button" onclick="evDelSrc(${i})" title="이 자료 지우기 — 원문 파일과 이 자료에서 이은 근거를 지웁니다" aria-label="${esc(x.title)} 지우기"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></div>`;
   }).join('')}</div>`;
 }
+/* 넣은 자료 지우기 — 원문 파일(_근거/원문/…) + 이 자료에서 이은 맞음 · 아님 · 메모(_연결.json) */
+window.evDelSrc = async (i) => {
+  const x = EV.srcs[i], D = evData(); if (!x || !D) return;
+  const pre = x.id + '#';
+  const lk = Object.entries((D.store[x.home] || {}).links || {}).filter(([k]) => k.startsWith(pre));
+  const nOk = lk.filter(([, v]) => v.st === 'ok').length, nNo = lk.filter(([, v]) => v.st === 'no').length, nMemo = lk.filter(([, v]) => v.memo).length;
+  const also = lk.length ? `\n\n이 자료에서 이은 것도 함께 지웁니다 — 맞음 ${nOk} · 아님 ${nNo} · 메모 ${nMemo}` : '';
+  if (!confirm(`넣은 자료를 지울까요?\n\n${x.date || '날짜 없음'} · ${x.title}\n${DEMO ? '(예시 — 화면에서만 지웁니다)' : `파일: ${x.path || ''}\n\n이 PC 에서 파일을 바로 지웁니다(휴지통에 남지 않음 · 되돌릴 수 없음).`}${also}`)) return;
+  try {
+    if (!DEMO && x.path) await SF.evDeleteSource(x.home, x.path);
+    if (lk.length) await evStore(x.home, (j) => { Object.keys(j.links).forEach((k) => { if (k.startsWith(pre)) delete j.links[k]; }); });
+    for (let k = D.sources.length - 1; k >= 0; k--) if (D.sources[k].home === x.home && D.sources[k].id === x.id) D.sources.splice(k, 1);
+    const h = D.homes.find((o) => o.ref === x.home); if (h) h.n = D.sources.filter((o) => o.home === x.home).length;
+    evPersist(); evRedraw('자료를 지웠습니다');
+  } catch (e) { toast(e.message || String(e)); }
+};
 /* 자료 한 편 — 읽은 줄 전체 · 이어진 사양서 */
 window.evOpenSrc = (i) => {
   const x = EV.srcs[i]; if (!x) return;
@@ -2180,7 +2198,7 @@ window.evDelManual = async (n) => {
   catch (e) { toast(e.message || String(e)); }
 };
 /* 폴더 · 설정 — 근거 자료 넣기 (끌어다 놓기 · 파일 고르기 · 붙여 넣기 → 미리보기 → 저장) */
-let EVP = [], evHomeSel = '', evPasteOpen = false;
+let EVP = [], evHomeSel = '', evPasteOpen = false, evSavedOpen = false;
 const evHomeKind = { ws: '작업공간', manual: '사양서 폴더', root: '연결한 폴더', dir: '폴더' };
 function evHomesSorted() {
   const ord = { ws: 0, manual: 1, dir: 2, root: 3 };
@@ -2207,7 +2225,7 @@ function evSettingsHtml() {
       <textarea id="evPaste" rows="6" placeholder="노션 페이지 글을 여기에 Ctrl + V — 한 번에 회의 한 편"></textarea>
       <div class="evprow"><input id="evUrl" placeholder="노션 주소 (선택) — 페이지 ⋯ → 링크 복사"><button class="btn sm pri" id="evRead" type="button">읽기</button></div></details>
     <div id="evPrev">${evPrevHtml()}</div>
-    ${mine.length ? `<details class="evsaved"><summary>이 자리에 넣은 자료 ${mine.length}건</summary>${evSrcList(mine)}</details>` : ''}
+    ${mine.length ? `<details class="evsaved" id="evSavedBox"${evSavedOpen ? ' open' : ''}><summary>이 자리에 넣은 자료 ${mine.length}건</summary>${evSrcList(mine)}</details>` : ''}
   </div></div>`;
 }
 function evPrevHtml() {
@@ -2215,15 +2233,15 @@ function evPrevHtml() {
   const have = new Set(EV.srcs.filter((x) => x.home === evHomeSel).map((x) => x.id));
   const on = EVP.filter((p) => p.on).length;
   return `<div class="evpl"><div class="evplh"><b>읽은 자료 ${EVP.length}건</b> <span class="muted small">저장할 것만 체크 · 날짜를 못 찾은 것은 골라 주세요</span><span class="r"><button class="btn sm ghost" id="evClr" type="button">비우기</button><button class="btn sm pri" id="evSave" type="button"${on ? '' : ' disabled'}>저장 ${on}건</button></span></div>
-    ${EVP.map((p, i) => `<div class="evpi"><input type="checkbox" data-evp="${i}"${p.on ? ' checked' : ''} title="저장할 것"><span class="evd">${p.d.date ? esc(p.d.date) : `<input type="date" data-evdate="${i}" title="날짜를 못 찾았습니다 — 골라 주세요">`}</span><span class="evt">${esc(p.d.time || '')}</span><span class="chip evkind">${esc(p.d.kind)}</span><b class="evtt" title="${esc(p.name || '')}">${esc(p.d.title)}</b>
-      <span class="evc">결정 ${p.d.n.dec} · 액션 ${p.d.n.act} · 질의 ${p.d.n.q}${p.d.n.req ? ` · 요청 ${p.d.n.req}` : ''} · 줄 ${p.d.lines.length}</span>${have.has(p.d.id) ? '<span class="chip warn" title="같은 날짜 · 제목의 자료가 이미 있습니다 — 저장하면 새 글로 바꿉니다(이어 둔 것은 그대로)">이미 있음 · 바꿈</span>' : ''}${!p.d.lines.length ? '<span class="chip warn" title="결정 · 액션 · 질의 · 내용 줄을 하나도 읽지 못했습니다">읽은 줄 없음</span>' : ''}${evUrl(p.d.url) ? '<span class="chip" title="노션 주소가 있습니다">노션</span>' : ''}</div>`).join('')}</div>`;
+    ${EVP.map((p, i) => `<div class="evpi"><input type="checkbox" data-evp="${i}"${p.on ? ' checked' : ''}${p.d.isList ? ' disabled title="목록 페이지는 회의 · 교육 내용이 없어 저장하지 않습니다 — 노션에서 「하위 페이지 포함」을 켜고 다시 내보내 주세요"' : ' title="저장할 것"'}><span class="evd">${p.d.date ? esc(p.d.date) : `<input type="date" data-evdate="${i}" title="날짜를 못 찾았습니다 — 골라 주세요">`}</span><span class="evt">${esc(p.d.time || '')}</span><span class="chip evkind">${esc(p.d.kind)}</span><b class="evtt" title="${esc(p.name || '')}">${esc(p.d.title)}</b>
+      <span class="evc">결정 ${p.d.n.dec} · 액션 ${p.d.n.act} · 질의 ${p.d.n.q}${p.d.n.req ? ` · 요청 ${p.d.n.req}` : ''} · 줄 ${p.d.lines.length}</span>${have.has(p.d.id) ? '<span class="chip warn" title="같은 날짜 · 제목의 자료가 이미 있습니다 — 저장하면 새 글로 바꿉니다(이어 둔 것은 그대로)">이미 있음 · 바꿈</span>' : ''}${p.d.isList ? `<span class="chip warn" title="하위 페이지 링크 ${p.d.pageLinks}개만 있는 목록 페이지입니다 — 링크된 회의 · 교육 페이지 내용은 이 내보내기에 들어 있지 않아 저장하지 않습니다. 노션 ⋯ → 내보내기에서 「하위 페이지 포함」을 켜고 다시 받은 .zip 을 넣어 주세요.">목록 페이지 · 링크 ${p.d.pageLinks} · 저장 안 함</span>` : !p.d.lines.length ? '<span class="chip warn" title="결정 · 액션 · 질의 · 내용 줄을 하나도 읽지 못했습니다">읽은 줄 없음</span>' : ''}${evUrl(p.d.url) ? '<span class="chip" title="노션 주소가 있습니다">노션</span>' : ''}</div>`).join('')}</div>`;
 }
 function evAddText(text, name, url) {
   if (!String(text || '').trim()) return false;
   const d = SF.evParse(String(text), name || '');
   if (evUrl(url)) d.url = evUrl(url);
   // 읽은 줄이 없는 글(노션 폴더 페이지 · 목차만 있는 글)은 처음부터 「저장 안 함」 — 미리 보기에서 다시 켤 수 있음
-  const o = { name: name || '붙여 넣은 글', d, on: d.lines.length > 0 };
+  const o = { name: name || '붙여 넣은 글', d, on: d.lines.length > 0 && !d.isList };
   const k = EVP.findIndex((p) => p.d.id === d.id);
   if (k >= 0) EVP[k] = o; else EVP.push(o);
   return true;
@@ -2238,7 +2256,8 @@ async function evAddFiles(files) {
     } catch (e) { console.warn(e); bad.push(f.name + '(읽기 실패)'); }
   }
   evPrevDraw();
-  toast(`${n}건 읽음${bad.length ? ` · 못 읽음: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? ` 외 ${bad.length - 3}` : ''}` : ''} — 확인 후 「저장」`);
+  const nList = EVP.filter((p) => p.d.isList).length;
+  toast(`${n}건 읽음${bad.length ? ` · 못 읽음: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? ` 외 ${bad.length - 3}` : ''}` : ''}${nList ? ` · 목록 페이지 ${nList}건은 내용이 없어 저장하지 않습니다 — 노션에서 「하위 페이지 포함」을 켜고 다시 내보내 주세요` : ' — 확인 후 「저장」'}`);
 }
 function evPrevDraw() { const el = $('evPrev'); if (!el) return; el.innerHTML = evPrevHtml(); bindEvPrev(); }
 function bindEvPrev() {
@@ -2301,6 +2320,7 @@ function bindEvSettings() {
     const t = e.dataTransfer.getData('text/plain'); if (t && evAddText(t, '')) { evPrevDraw(); toast('끌어다 놓은 글을 읽었습니다 — 확인 후 「저장」'); }
   });
   $('evPasteBox').ontoggle = () => (evPasteOpen = $('evPasteBox').open);
+  if ($('evSavedBox')) $('evSavedBox').ontoggle = () => (evSavedOpen = $('evSavedBox').open);
   $('evRead').onclick = () => {
     const t = $('evPaste').value;
     if (!t.trim()) { toast('노션 글을 붙여 넣어 주세요'); $('evPaste').focus(); return; }
@@ -2396,7 +2416,8 @@ function tabSim(s) {
 }
 
 /* ======================================================================
- * 매뉴얼 — 모든 기능 설명 · 그림(spec_manual/*.png · 예시 데이터로 찍음) · 바로 가기
+ * 매뉴얼 — 모든 기능 설명 · 화면(spec_manual_shots.js · 예시 데이터로 띄운 실제 화면 태그 · 그림 파일 없음) · 바로 가기
+ * MAN[].img = 화면 id(SF_MAN_SHOTS 의 키) · '' 이면 화면 없음
  * 바로 가기는 데이터가 없으면 「예시 데이터」를 열고 간다. 사양서 예시는 조건(옛 판 · 쿼리 · 표준 대비)에 맞는 것을 그때 고른다.
  * ====================================================================== */
 const MG = (t, to) => ({ t, to }); // to: 해시 · 또는 'spec:<조건>:<탭>' · 'tbl' · 'col' · 'q' · 'legend' · 'view' · 'notes'
@@ -2500,7 +2521,7 @@ const MAN = [
   { g: '근거 (왜 만들었나)', id: 'evadd', t: '근거 자료 넣기 — 회의록 · 교육 보고서', img: 'ev_add',
     lead: '노션의 회의록 · 교육 보고서를 넣으면 <b>사양서 후보를 자동으로</b> 찾습니다.',
     sum: ['끌어다 놓기: <code>.md</code> 여러 개 · <code>.zip</code>(노션 내보내기 그대로)', '붙여 넣기: 노션 페이지에서 <span class="mkbd">Ctrl</span> + <span class="mkbd">A</span> → <span class="mkbd">Ctrl</span> + <span class="mkbd">C</span>', '미리보기: 날짜 · 시간 · 제목 · 결정 / 액션 / 질의 수', '저장 = 프로젝트 폴더 <code>_근거/</code> · PC 밖으로 안 나감'],
-    steps: ['<b>폴더 · 설정 → 근거 자료</b> 카드로 갑니다.<span class="sub">사양서 근거 탭의 「근거 자료 넣기」로도 갑니다.</span>', '<b>저장할 곳</b>(작업공간 · 사양서 폴더)을 고릅니다.', '노션에서 내보낸 <code>.md</code> · <code>.zip</code>을 끌어다 놓거나, 글을 붙여 넣고 <b>읽기</b>.<span class="sub">노션: 페이지 ⋯ → 내보내기 → Markdown</span>', '미리보기를 보고 <b>저장</b>.<span class="sub">날짜를 못 찾은 자료는 날짜 칸에서 골라 줍니다.</span>'],
+    steps: ['<b>폴더 · 설정 → 근거 자료</b> 카드로 갑니다.<span class="sub">사양서 근거 탭의 「근거 자료 넣기」로도 갑니다.</span>', '<b>저장할 곳</b>(작업공간 · 사양서 폴더)을 고릅니다.', '노션에서 내보낸 <code>.md</code> · <code>.zip</code>을 끌어다 놓거나, 글을 붙여 넣고 <b>읽기</b>.<span class="sub">노션: 「회의록」 같은 목록 페이지를 열고 오른쪽 위 ⋯ → 내보내기 → <b>Markdown 및 CSV</b> · <b>하위 페이지 포함</b> 켜기 → 받은 .zip 그대로</span><span class="sub">하위 페이지 포함을 끄면 목록 페이지 하나만 들어옵니다(미리보기에 「목록 페이지 · 링크 N」).</span>', '미리보기를 보고 <b>저장</b>.<span class="sub">날짜를 못 찾은 자료는 날짜 칸에서 골라 줍니다. 목록 페이지는 처음부터 저장 체크가 꺼져 있습니다.</span>'],
     tip: '처음 저장할 때 브라우저가 <b>파일 수정 허용</b>을 묻습니다. 「변경 사항 저장」을 눌러 주세요.<br>사이트는 요약하지 않습니다. 대화창의 Claude 에게 <b>「근거 업데이트」</b>라고 하면 같은 모양으로 정리해 넣을 수 있습니다.',
     go: [MG('근거 자료 넣기 열기', '#/settings/ev')] },
   { g: '근거 (왜 만들었나)', id: 'evtab', t: '사양서 근거 탭 · 왜 만들었나', img: 'ev_tab',
@@ -2568,7 +2589,73 @@ window.manGo = (i, j) => {
   const m = /^spec:(\w+):(\w+)$/.exec(to);
   if (m) { const s = manSpec(m[1]); if (!s) return toast('이 범위에 맞는 예시 사양서가 없습니다 — 범위를 「전체」로 바꿔 보세요'); return go(link('s', s.key, m[2])); }
 };
-window.manImg = (src, t) => openModal(t, `<img src="${esc(src)}" alt="${esc(t)}" style="max-width:none;width:100%">`);
+/* 매뉴얼 화면 — spec_manual_shots.js 를 매뉴얼을 열 때만 읽고, 화면마다 1280 × 820 틀(iframe · 스크립트 못 돌게 막음)에 그려 폭에 맞춰 줄인다.
+ * 화면은 지금 spec_app.css 로 그리므로 밝게 · 어둡게를 따라가고, 글자 크기 · 배율은 늘 기본(1)이다. */
+const SHOT_W = 1280, SHOT_H = 820;
+let manShotsP = null, manShotRO = null, manShotIO = null, manThemeMO = null;
+function manShotsLoad() {
+  if (window.SF_MAN_SHOTS) return Promise.resolve(window.SF_MAN_SHOTS);
+  if (manShotsP) return manShotsP;
+  const me = document.querySelector('script[src*="spec_app.js"]'); // 같은 ?v= 로 읽는다(옛 화면 파일이 남지 않게)
+  const v = (/[?&]v=([^&#]+)/.exec(me ? me.getAttribute('src') : '') || [])[1] || '';
+  manShotsP = new Promise((ok, no) => {
+    const s = document.createElement('script');
+    s.src = 'spec_manual_shots.js' + (v ? '?v=' + encodeURIComponent(v) : '');
+    s.onload = () => (window.SF_MAN_SHOTS ? ok(window.SF_MAN_SHOTS) : no(new Error('empty')));
+    s.onerror = () => { s.remove(); manShotsP = null; no(new Error('매뉴얼 화면 파일(spec_manual_shots.js)을 읽지 못했습니다')); };
+    document.head.appendChild(s);
+  });
+  return manShotsP;
+}
+function manShotDoc(x) {
+  const css = [...document.querySelectorAll('link[rel="stylesheet"]')].map((l) => `<link rel="stylesheet" href="${esc(l.href)}">`).join('');
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8">${css}<style>html{overflow:hidden}body{min-height:${x.y + SHOT_H}px}.shotph{background:var(--surface2);min-height:60px;border-radius:8px}</style></head><body>${x.h}</body></html>`;
+}
+const manShotTheme = (f) => { try { const d = f.contentDocument && f.contentDocument.documentElement; if (!d) return; const t = document.documentElement.dataset.theme; if (t) d.dataset.theme = t; else delete d.dataset.theme; } catch (e) { /* 그대로 */ } };
+function manShotFit(w) { const f = w.querySelector('iframe'); if (f && w.clientWidth) f.style.setProperty('--k', String(w.clientWidth / SHOT_W)); }
+/* 틀(.mshotw[data-shot]) 하나에 화면을 그린다 — 화면이 없으면 false */
+function manShotMount(w) {
+  const x = (window.SF_MAN_SHOTS || {})[w.dataset.shot]; if (!x) return false;
+  if (w.querySelector('iframe')) return true;
+  const f = document.createElement('iframe');
+  f.setAttribute('sandbox', 'allow-same-origin'); f.setAttribute('tabindex', '-1'); f.setAttribute('aria-hidden', 'true'); f.setAttribute('scrolling', 'no');
+  f.onload = () => {
+    try {
+      const d = f.contentDocument; manShotTheme(f);
+      d.querySelectorAll('[data-st],[data-sl]').forEach((e) => { if (e.dataset.st) e.scrollTop = +e.dataset.st; if (e.dataset.sl) e.scrollLeft = +e.dataset.sl; });
+      const ver = d.getElementById('verBtn'), mine = $('verBtn'); if (ver && mine) ver.textContent = mine.textContent;
+      f.contentWindow.scrollTo(0, x.y);
+    } catch (e) { /* 그대로 */ }
+  };
+  f.srcdoc = manShotDoc(x);
+  w.textContent = ''; w.appendChild(f); manShotFit(w);
+  if (manShotRO) manShotRO.observe(w);
+  return true;
+}
+function manShotsInit() {
+  if (!manThemeMO && 'MutationObserver' in window) {
+    manThemeMO = new MutationObserver(() => document.querySelectorAll('.mshotw iframe').forEach(manShotTheme));
+    manThemeMO.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  }
+  if (!manShotRO && 'ResizeObserver' in window) manShotRO = new ResizeObserver((es) => es.forEach((e) => manShotFit(e.target)));
+  if (manShotIO) manShotIO.disconnect();
+  const ws = [...document.querySelectorAll('.mfig .mshotw[data-shot]')]; if (!ws.length) return;
+  manShotsLoad().then(() => {
+    const drop = (w) => { const fig = w.closest('.mfig'); if (fig) { const b = fig.parentElement; fig.remove(); if (b) b.classList.add('one'); } };
+    ws.forEach((w) => { if (!(window.SF_MAN_SHOTS || {})[w.dataset.shot]) drop(w); });
+    const live = ws.filter((w) => w.isConnected);
+    if ('IntersectionObserver' in window) {
+      manShotIO = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { manShotIO.unobserve(e.target); manShotMount(e.target); } }), { rootMargin: '600px 0px' });
+      live.forEach((w) => manShotIO.observe(w));
+    } else live.forEach(manShotMount);
+  }).catch((e) => { ws.forEach((w) => { if (w.isConnected) w.innerHTML = '<span class="mshotx">화면을 불러오지 못했습니다</span>'; }); console.warn(e); });
+}
+window.manShot = (id, t) => {
+  openModal(t, `<div class="mshotw big" data-shot="${esc(id)}"><span class="mshotx">불러오는 중…</span></div>`);
+  const w = $('mBody').querySelector('.mshotw');
+  manShotsLoad().then(() => { if (w.isConnected && !manShotMount(w)) w.innerHTML = '<span class="mshotx">화면이 없습니다</span>'; })
+    .catch(() => { if (w.isConnected) w.innerHTML = '<span class="mshotx">화면을 불러오지 못했습니다</span>'; });
+};
 function renderManual(sec) {
   const groups = [...new Set(MAN.map((m) => m.g))];
   const no = (m) => MAN.indexOf(m) + 1;
@@ -2578,7 +2665,7 @@ function renderManual(sec) {
     <nav class="mtoc" id="mtoc">${groups.map((g) => `<b>${esc(g)}</b>${MAN.filter((m) => m.g === g).map((m) => `<a data-mid="${m.id}" href="#/manual/${m.id}">${no(m)}. ${esc(m.t)}</a>`).join('')}`).join('')}</nav>
     <div>
       <div class="card mhero"><h1>Spec Finder 매뉴얼</h1>
-        <p>사양서 폴더를 연결하고, 찾고, 살펴보는 모든 기능입니다.<br>제목 옆 <b>바로 가기</b>를 누르면 그 기능이 열립니다.<br><span class="muted small">그림은 모두 「예시 데이터」로 찍었습니다. 폴더를 연결하지 않았으면 바로 가기가 예시 데이터를 엽니다.</span></p>
+        <p>사양서 폴더를 연결하고, 찾고, 살펴보는 모든 기능입니다.<br>제목 옆 <b>바로 가기</b>를 누르면 그 기능이 열립니다.<br><span class="muted small">화면은 모두 「예시 데이터」로 띄운 실제 화면입니다. 폴더를 연결하지 않았으면 바로 가기가 예시 데이터를 엽니다.</span></p>
         <div class="mquick"><div><b>① 연결</b>사양서 폴더를 한 번 고르면<br>색인이 만들어집니다.</div><div><b>② 찾기</b>테이블 · 컬럼 · 화면 · 로직<br>무엇이든 검색창에.</div><div><b>③ 살펴보기</b>영향도 · 진척 · 일관성<br>· 목업 · 결정 메모 · 근거.</div></div>
         <div class="mtocm"><select id="mtocSel"><option value="">— 기능으로 바로 내려가기 —</option>${groups.map((g) => `<optgroup label="${esc(g)}">${MAN.filter((m) => m.g === g).map((m) => `<option value="${m.id}">${no(m)}. ${esc(m.t)}</option>`).join('')}</optgroup>`).join('')}</select></div></div>
       ${MAN.map((m, i) => `<section class="card mans" id="m-${m.id}">
@@ -2586,7 +2673,7 @@ function renderManual(sec) {
         <p class="lead">${m.lead}</p>
         <div class="msum"><div class="t">요약</div><ul>${m.sum.map((x) => `<li>${x}</li>`).join('')}</ul></div>
         <div class="mbody2${m.img ? '' : ' one'}">
-          ${m.img ? `<figure class="mfig" onclick="manImg('spec_manual/${m.img}.png', '${esc(m.t)}')" title="누르면 크게"><img src="spec_manual/${m.img}.png" alt="${esc(m.t)} 화면" loading="lazy" onerror="this.closest('.mfig').remove()"><figcaption>${esc(m.t)} — 누르면 크게</figcaption></figure>` : ''}
+          ${m.img ? `<figure class="mfig" role="button" tabindex="0" aria-label="${esc(m.t)} 화면 — 누르면 크게" onclick="manShot('${m.img}', '${esc(m.t)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" title="누르면 크게"><div class="mshotw" data-shot="${m.img}"></div><figcaption>${esc(m.t)} — 누르면 크게</figcaption></figure>` : ''}
           <div>${(m.steps || []).length ? `<div class="mh3">이렇게 씁니다</div><ol class="msteps">${m.steps.map((x) => `<li>${x}</li>`).join('')}</ol>` : '<div class="mh3">버튼마다</div>'}
             ${m.table ? `<table class="mtbl">${m.table.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>` : ''}
             ${m.tip ? `<div class="mtip"><b>참고</b> · ${m.tip}</div>` : ''}
@@ -2594,6 +2681,7 @@ function renderManual(sec) {
         </div></section>`).join('')}
     </div>
   </div>`;
+  manShotsInit();
   const toc = $('mtoc');
   const mark = (id) => toc.querySelectorAll('a').forEach((a) => a.classList.toggle('on', a.dataset.mid === id));
   // 목차는 해시를 바꾸지 않고 그 자리로 내린다 (뒤로 가기 기록을 어지럽히지 않게)

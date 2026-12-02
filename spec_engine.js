@@ -598,7 +598,7 @@
     const meta = { date: '', time: '', people: [], modules: [], title: '', url: '' };
     const raw = body.replace(/\r\n?/g, '\n').split('\n');
     const lines = [];
-    let sec = '', topic = '', title = fm && fm.title ? fm.title : '';
+    let sec = '', topic = '', title = fm && fm.title ? fm.title : '', pageLinks = 0;
     const stripMd = (l) => l.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\((?:[^)]*)\)/g, '$1').replace(/\*\*|__|~~|`/g, '').replace(/<\/?[a-z][^>]*>/gi, '');
     const putMeta = (k, v) => {
       v = evNorm(stripMd(v)); if (!v || k === 'skip') return;
@@ -632,7 +632,11 @@
       if (!l0.trim()) continue;
       if (/^\s*(```|---+\s*$|<!--)/.test(l0)) continue;
       // 노션 내보내기의 하위 페이지 링크 줄(폴더 페이지의 목차) — [제목](폴더/제목 id.md) · 근거 줄이 아님
-      if (/^\s*[-*]?\s*\[[^\]]*\]\([^\n]*\.(?:md|csv)\)\s*$/i.test(l0)) continue;
+      if (/^\s*[-*]?\s*\[[^\]]*\]\([^\n]*\.(?:md|csv)\)\s*$/i.test(l0)) { pageLinks++; continue; }
+      // 노션 페이지 링크만 있는 줄(목록 페이지의 「페이지 링크」) — [제목](https://app.notion.com/p/…)
+      if (/^\s*[-*]?\s*\[[^\]]*\]\(\s*https?:\/\/(?:www\.)?(?:notion\.so|app\.notion\.com|[\w-]+\.notion\.site)\/[^\s)]*\)\s*$/i.test(l0)) { pageLinks++; continue; }
+      // 인용 · 콜아웃(> …) — 기호만 떼고 읽음 · 빈 인용 줄은 건너뜀
+      if (/^\s*>/.test(l0)) { const q = l0.replace(/^\s*(?:>\s*)+/, ''); if (!q.trim()) continue; raw[i] = q; i--; continue; }
       // 표 한 줄: | a | b | 또는 a<TAB>b
       let cells = null;
       if (/^\s*\|.*\|\s*$/.test(l0)) { if (/^[\s|:\-]+$/.test(l0)) continue; cells = l0.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim()); }
@@ -692,7 +696,10 @@
     const id = f.id || 'e' + hash(date + '|' + tt.replace(/\s/g, '')).slice(0, 12);
     const cnt = (k) => lines.filter((x) => x.k === k).length;
     return { id, date, time, kind, title: tt, people: f.people || meta.people.join(' / ').slice(0, 300), modules: f.modules || meta.modules.join(' / ').slice(0, 120), mods,
-      url, summary: f.summary || '', project: f.project || '', body, lines, n: { dec: cnt('dec'), act: cnt('act'), q: cnt('q'), a: cnt('a'), req: cnt('req'), note: cnt('note') } };
+      url, summary: f.summary || '', project: f.project || '', body, lines, pageLinks,
+      // 목록 페이지: 페이지 링크 줄이 읽은 줄보다 많고, 자기 날짜(머리 · 속성 · 제목)가 없거나 결정 · 액션 · 질의 · 요청 줄이 하나도 없음
+      // (본문 날짜는 링크 제목에서 온 것이라 보지 않음 · 저장한 뒤에는 머리에 날짜가 붙으므로 줄 종류로도 본다)
+      isList: pageLinks >= 2 && pageLinks >= lines.length && (!(nDate(f.date) || nDate(meta.date) || nDate(tt)) || !lines.some((x) => x.k !== 'note')), n: { dec: cnt('dec'), act: cnt('act'), q: cnt('q'), a: cnt('a'), req: cnt('req'), note: cnt('note') } };
   };
   /* 저장용 글 — 머리 + 원문 그대로 (다시 읽어도 같은 줄 · 같은 줄id) */
   SF.evDoc = (d) => {
@@ -757,6 +764,19 @@
       await writeIn(d, parts, x.text); out.push(homeRef + '/' + SF.EV_DIR + '/' + parts.join('/'));
     }
     return out;
+  };
+  /* 원문 지우기 — path = '<homeRef>/_근거/<…>.md' (넣은 자료 한 편) · 없으면 false */
+  SF.evDeleteSource = async (homeRef, path) => {
+    const base = homeRef + '/' + SF.EV_DIR + '/';
+    if (!String(path || '').startsWith(base)) throw new Error('지울 파일 경로가 맞지 않습니다');
+    const parts = String(path).slice(base.length).split('/');
+    if (parts.some((p) => !p || p === '.' || p === '..') || !/\.(md|txt|markdown)$/i.test(parts[parts.length - 1]) || parts[parts.length - 1].startsWith('_')) throw new Error('근거 원문 파일만 지울 수 있습니다');
+    const d = await evDir(homeRef, false);
+    try {
+      let h = d; for (const p of parts.slice(0, -1)) h = await h.getDirectoryHandle(p);
+      await h.removeEntry(parts[parts.length - 1]);
+      return true;
+    } catch (e) { if (e && e.name === 'NotFoundError') return false; throw e; }
   };
   /* 연결 고치기 — 파일을 다시 읽고(다른 창 · Claude 가 고쳤을 수 있음) 고친 뒤 쓴다. 차례로 한 번씩. */
   let evQ = Promise.resolve();

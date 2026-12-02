@@ -130,7 +130,7 @@ project: 예시상사            (비우면 그 자리의 프로젝트)
 | `spec_demo.js` | "예시로 둘러보기" 가상 데이터 (실제 고객 자료 아님) |
 | `spec_app.css` | 디자인 |
 | `spec_xlsx.full.min.js` | 엑셀 읽기 라이브러리 SheetJS Community Edition 0.20.3 (Apache-2.0 · https://cdn.sheetjs.com 공식 배포본 그대로) |
-| `spec_manual/*.png` | 매뉴얼 그림 — 모두 예시 데이터로 찍은 것 (폴더째 함께 올립니다) |
+| `spec_manual_shots.js` | 매뉴얼 화면 22개 — 예시 데이터로 띄운 실제 화면을 태그(HTML)로 뜬 것. 그림 파일은 쓰지 않습니다. 매뉴얼을 열 때만 읽고, `spec_app.css` 로 그리므로 밝게 · 어둡게를 따라갑니다. 화면 모양(태그)을 크게 바꾸면 다시 떠야 맞습니다 |
 | `spec_README.md` | 이 문서 |
 
 빌드 단계가 없습니다. 파일을 고쳐 올리면 바로 반영됩니다.
