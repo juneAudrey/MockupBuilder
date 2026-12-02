@@ -2282,9 +2282,67 @@ function evAiPool(h) {
 }
 const evAiId = (s) => (s.programId && s.programId !== '미정' ? s.programId : s.reqId || 'ID미정');
 const evAiRef = (s) => `${s.name} [${evAiId(s)}]`;
+/* 사양서 한 건 설명 — AI 가 화면 이름 없이도 회의 내용과 맞춰 보게 · 한 칸씩 짧게
+ * 회의록은 화면을 업무 말(「수주납기일 변경 화면」 「자재수급계획현황표」)과 문제 · 결정으로 부른다 → 사양서의
+ * 개요(무엇) · 메뉴 · 배경(누가 · 왜 — 3.기능사양 「프로세스 및 배경」) · 바뀐 것 · 요청 · 결정(_대화메모) · 이력(날짜) · 화면 말 을 준다 */
+function evAiDesc(s, df) {
+  const one = (t, n) => trim(String(t || '').replace(/`/g, '').replace(/\s+/g, ' ').replace(/^[-*•·\d.)\s]+/, '').trim(), n);
+  const uniq = (a) => [...new Set(a.map((x) => String(x || '').trim()).filter(Boolean))];
+  const out = [];
+  // 개요 — 「1. …를 조회합니다. 2. …」 처럼 번호 여러 줄이면 이어 붙인다
+  const ov = one(String(s.overview || '').split(/\n+/).map((l) => l.replace(/^\s*\d+[.)]\s*/, '').trim()).filter(Boolean).join(' '), 200) || one(s.screenDesc, 200);
+  if (ov && evNz(ov) !== evNz(s.name)) out.push(`개요: ${ov}`);
+  const menu = one(String(s.menu || '').split(/\s+—\s+/)[0], 60);
+  const dev = one(String(s.devStyle || '').replace(/^개발 방식:\s*/, '').split(/\s+—\s+/)[0], 40);
+  if ((menu && !/^메뉴\s*없음/.test(menu)) || dev) out.push([menu && !/^메뉴\s*없음/.test(menu) ? `메뉴: ${menu}` : '', dev ? `방식: ${dev}` : ''].filter(Boolean).join(' · '));
+  // 배경 — 3.기능사양 「업무 흐름 - 프로세스 및 배경」 아래 줄(누가 · 왜). 없으면 머리줄을 뺀 첫 줄들
+  const HEADL = /^\s*\d+(-\d+)*\.\s|업무\s*흐름\s*-|^\s*[[■]/;
+  const bg = []; let inBg = false;
+  for (const l of s.func) {
+    if (/업무\s*흐름\s*-/.test(l)) { inBg = /배경|프로세스/.test(l) && !/프로그램/.test(l); continue; }
+    if (inBg && !HEADL.test(l)) bg.push(l);
+  }
+  // 배경이 없고 개요가 있으면 기능 첫 줄(화면 열기 · 기본값 따위)은 매핑에 도움이 안 돼 뺀다
+  const fn = (bg.length ? bg : ov ? [] : s.func.filter((l) => !HEADL.test(l))).map((l) => one(l, 110)).filter((l) => l.length >= 8 && !/^(없음|-|해당\s*없음)$/.test(l)).slice(0, bg.length ? 3 : 2);
+  if (fn.length) out.push(`${bg.length ? '배경' : '주요 기능'}: ${fn.join(' / ')}`);
+  const add = uniq(s.columns.filter((c) => c.change === '추가').map((c) => c.label)), chg = uniq(s.columns.filter((c) => c.change === '변경').map((c) => c.label));
+  const nt = uniq((s.newTables || []).map((t) => (typeof t === 'string' ? t : t.name || t.id)));
+  const ch = [add.length ? `추가 ${add.slice(0, 10).join(', ')}${add.length > 10 ? ` 외 ${add.length - 10}` : ''}` : '', chg.length ? `변경 ${chg.slice(0, 8).join(', ')}${chg.length > 8 ? ` 외 ${chg.length - 8}` : ''}` : '', nt.length ? `새 테이블 ${nt.slice(0, 4).join(', ')}` : ''].filter(Boolean);
+  if (ch.length) out.push(`바뀐 것: ${ch.join(' · ')}`);
+  // 요청 · 결정 — _대화메모.md 의 「요청」 「결정」 묶음 아래 줄(날짜 붙여) · 코드 · 경로는 걷어 내고 짧게
+  const req = [], dec = [];
+  if (s.memo) {
+    let d = '', grp = '';
+    for (const raw of String(s.memo).split(/\r?\n/)) {
+      const hm = raw.match(/^#{1,3}\s*(20\d\d-\d\d-\d\d)/); if (hm) { d = hm[1]; grp = ''; continue; }
+      const top = raw.match(/^[-*]\s*(.*)$/);
+      if (top) { const t = top[1]; grp = /^(요청|컨설턴트\s*요청)/.test(t) ? 'req' : /^결정/.test(t) ? 'dec' : ''; const rest = t.replace(/^[^:：]*[:：]\s*/, ''); if (grp && rest && rest !== t) (grp === 'req' ? req : dec).push([d, rest]); continue; }
+      const sub = raw.match(/^\s{2,}(?:[-*]|\d+[.)])\s*(.*)$/);
+      if (sub && grp) (grp === 'req' ? req : dec).push([d, sub[1]]);
+    }
+  }
+  // 업무 말만 남김 — 영문 · 긴 숫자(메시지 코드 · 테이블 · WF) 든 괄호와 「 — · ·」 토막은 뺀다
+  const asc = (x) => (x.match(/[A-Za-z0-9_'.]/g) || []).length / Math.max(1, x.replace(/\s/g, '').length);
+  const clean = (t) => one(String(t).replace(/\*\*/g, '').replace(/\([^()]*(?:[A-Za-z]|\d{4,})[^()]*\)/g, '').split(/\s+(?:—|·|=)\s+/).filter((x, i) => x.trim() && (i === 0 ? asc(x) < 0.6 : asc(x) < 0.35 && !/\d{5,}/.test(x))).join(' · ').replace(/[\s·→:,]+$/, ''), 90);
+  const memoLine = (a, n) => { let pd = ''; return a.filter(([, t]) => !/^\**\s*(목업|산출물|단위\s*테스트|검사|초안|확정본?)(?=[\s:：(]|$)/.test(t)).map(([d, t]) => [d, clean(t)]).filter(([, t]) => t.length >= 6).slice(0, n).map(([d, t]) => { const p = d && d !== pd ? `(${d}) ` : ''; pd = d; return p + t; }).join(' / '); };
+  const rq = memoLine(req, 3), dc = memoLine(dec, 3);
+  if (rq) out.push(`요청: ${rq}`);
+  if (dc) out.push(`결정: ${dc}`);
+  // 이력 — 0.변경이력 날짜 줄(최근 3) · 회의 날짜와 맞춰 보게
+  const hs = (s.history || []).filter((h) => h[0] && h[1]).slice(-3).map((h) => `${String(h[0]).slice(0, 10)} ${one(h[1], 80)}`);
+  if (hs.length) out.push(`이력: ${hs.join(' / ')}`);
+  // 화면 말 — 이 프로젝트에서 드문 컬럼 라벨(흔한 말 · 이름에 든 말 · 이미 쓴 말 빼고)
+  const nz = evNz(s.name), seen = new Set([...add, ...chg].map(evNz));
+  const kw = uniq(s.columns.map((c) => String(c.label || '').trim())).filter((l) => { const z = evNz(l); if (z.length < 3 || /^[a-z][A-Za-z0-9]*$/.test(l) || seen.has(z) || nz.includes(z) || EV_GEN.test(l.replace(/\s/g, '')) || (df[s.project + '\u0001' + z] || 0) > 4) return false; seen.add(z); return true; }).slice(0, 12);
+  if (kw.length) out.push(`화면 말: ${kw.join(', ')}`);
+  return out;
+}
 function evAiPrompt(h) {
   const pool = [...evAiPool(h)].sort((a, b) => String(a.module).localeCompare(String(b.module)) || String(a.name).localeCompare(String(b.name)));
-  const list = pool.map((s) => `- ${s.module || '-'} · ${evAiRef(s)}${s.base && s.base.length ? ` · 기준 화면 ${s.base.join(', ')}` : ''}${s.reqId && s.reqId !== evAiId(s) ? ` · 요구ID ${s.reqId}` : ''}`).join('\n');
+  const df = {};
+  L.forEach((s) => new Set(s.columns.map((c) => evNz(c.label))).forEach((z) => { if (z) { const k = s.project + '\u0001' + z; df[k] = (df[k] || 0) + 1; } }));
+  const list = pool.map((s) => [`- ${s.module || '-'} · ${evAiRef(s)}${s.programType ? ` · ${s.programType.split('(')[0].trim()}` : ''}${s.base && s.base.length ? ` · 기준 화면 ${s.base.join(', ')}` : ''}${s.reqId && s.reqId !== evAiId(s) ? ` · 요구ID ${s.reqId}` : ''}`,
+    ...evAiDesc(s, df).map((l) => `  ${l}`)].join('\n')).join('\n');
   return `너는 ERP 구축 프로젝트의 회의록 · 교육 자료에서 「프로그램사양서의 근거」를 뽑는 도우미다.
 이 메시지에 첨부한 파일(노션 내보내기 .md · 워드 .docx · PDF · 메모 · 붙여 넣은 글)을 모두 읽고,
 아래 「사양서 목록」의 화면과 이어지는 결정 · 요청 · 질의 · 답변 · 액션을 찾아 「출력 형식」 그대로만 답하라.
@@ -2298,7 +2356,16 @@ function evAiPrompt(h) {
    글은 원문 문장을 거의 그대로(300자 이내) 쓴다 — 지어내거나 여러 문장을 합치지 않는다. 줄 안에서 줄을 바꾸지 않는다.
 4. 사양서와 이어지는 줄 바로 아래에 「→ 화면 이름 [ID] | 이유」 를 쓴다. 여러 화면이면 → 줄을 여러 개 쓴다.
    「화면 이름 [ID]」 는 사양서 목록에 있는 그대로 복사한다(목록에 없는 화면은 쓰지 않는다).
-   화면 이름이 직접 나오지 않아도 기능 · 컬럼 · 업무로 분명히 그 화면이면 잇는다. 애매하면 잇지 않는다. 이유는 40자 안팎.
+   회의록에는 화면 이름 · ID 가 거의 나오지 않는다. 화면은 업무 말로 부른다 — 「(S)」 없이, 띄어 쓰기 · 끝말이 다르게
+   (「수주납기일 변경 화면」 = 수주납기일변경관리(S) · 「자재수급계획현황표」 = 자재수급계획현황(S)), 옛 이름 · 표준 화면 이름 · 출력물 이름으로도 부른다.
+   그래서 아래 순서로 견준다.
+   ① 줄이 든 소제목(「### 6. 수주납기일 변경 화면 개선」)과 문장의 업무 · 화면 말 ↔ 목록의 화면 이름 · 개요 · 메뉴
+   ② 회의의 요구 · 문제 · 결정(컬럼 추가 · 삭제, 조회조건, 첨부, 출력, 저장 방식) ↔ 목록의 요청 · 결정 · 바뀐 것 · 배경
+   ③ 회의 날짜 ↔ 목록의 요청 · 결정 · 이력 날짜(같은 날이나 며칠 뒤면 강한 단서 · 회의가 사양서보다 몇 달 앞이면 그 화면을 만든 까닭일 수 있다)
+   ④ 회의의 컬럼 · 조건 이름 ↔ 화면 말
+   분명히 그 화면 이야기이면 잇는다. 같은 업무의 화면이 여럿이면(등록 · 조회 · 팝업) 내용(조회인지 등록인지, 바뀐 것)이 맞는 쪽만.
+   시연 순서 · 일정 · 환경(운영DB · 계정) · 표준 기능 소개처럼 사양서와 상관없는 줄은 잇지 않는다. 애매하면 잇지 않는다.
+   이유는 40자 안팎 — 회의의 어느 말이 사양서의 어느 칸(개요 · 요청 · 결정 · 바뀐 것 · 이력)과 맞는지.
 5. 사양서와 이어지는 줄은 빠짐없이 쓴다. 이어지지 않는 줄은 결정 · 요청만 남긴다(나머지는 뺀다).
 6. 답 전체를 코드 블록 하나(\`\`\`) 안에 쓴다. 코드 블록 앞뒤에 설명을 쓰지 않는다. 첫 줄 「@@근거 v1」, 끝 줄 「@@끝」.
 
@@ -2324,7 +2391,9 @@ function evAiPrompt(h) {
 @@끝
 \`\`\`
 
-[사양서 목록] ${pName(evP(h.project))} · ${pool.length}개 (모듈 · 화면 이름 [ID] · 기준 화면)
+[사양서 목록] ${pName(evP(h.project))} · ${pool.length}개
+(첫 줄 = 모듈 · 화면 이름 [ID] · 유형 · 기준 화면 / 아래 줄 = 개요(무엇을 하는 화면) · 메뉴 · 방식(신규 · 수정) · 배경(누가 · 왜) ·
+ 바뀐 것(기준 화면 대비 추가 · 변경 컬럼) · 요청 · 결정(컨설턴트 대화 메모 · 괄호 안 날짜) · 이력(변경이력 날짜) · 화면 말(이 화면에만 있는 컬럼) — 사양서에 있는 것만)
 ${list || '- (없음)'}
 `;
 }
@@ -2711,7 +2780,7 @@ const MAN = [
     go: [MG('홈에서 보기', '#/')] },
   { g: '근거 (왜 만들었나)', id: 'evai', t: 'AI 로 정리해서 넣기 — 프롬프트 · 결과 붙여 넣기', img: 'ev_add',
     lead: '노션 · 워드 · 메모 회의록을 AI(Claude 등)에 맡기고, 나온 결과를 통째로 붙여 넣으면 <b>사양서에 바로 이어집니다</b>(맞음 · 아님 확인 없이).',
-    sum: ['<b>프롬프트 복사</b>: 이 자리 사양서 목록(화면 이름 [ID] · 기준 화면) + 결과 형식', 'AI 에 회의록 파일(<code>.md</code> · <code>.docx</code> · <code>.pdf</code> · 메모)을 함께 첨부', '결과(<code>@@근거 v1</code> 코드 블록)를 통째로 붙여 넣고 <b>읽기</b> → <b>저장</b>', '저장하면 AI 가 이은 줄 = <b>확인됨</b> · 「AI 연결」 이유가 붙음'],
+    sum: ['<b>프롬프트 복사</b>: 이 자리 사양서 목록(화면 이름 [ID] · 기준 화면 + 개요 · 메뉴 · 배경 · 바뀐 것 · 요청 · 결정 · 이력 · 화면 말) + 결과 형식', 'AI 에 회의록 파일(<code>.md</code> · <code>.docx</code> · <code>.pdf</code> · 메모)을 함께 첨부', '결과(<code>@@근거 v1</code> 코드 블록)를 통째로 붙여 넣고 <b>읽기</b> → <b>저장</b>', '저장하면 AI 가 이은 줄 = <b>확인됨</b> · 「AI 연결」 이유가 붙음'],
     steps: ['<b>폴더 · 설정 → 근거 자료</b> 카드에서 <b>저장할 곳</b>을 고릅니다.<span class="sub">프롬프트에 들어가는 사양서 목록이 이 자리(프로젝트) 것입니다.</span>', '<b>프롬프트 복사</b> → Claude 같은 AI 대화창에 붙여 넣고, 회의록 · 교육 파일을 첨부해 보냅니다.<span class="sub">노션은 내보낸 .md(.zip 을 풀어서) · 워드는 .docx 그대로 · 여러 파일을 한 번에 첨부해도 됩니다.</span>', 'AI 답의 코드 블록을 통째로 복사해 <b>AI 결과</b> 칸에 붙여 넣고 <b>읽기</b>.<span class="sub">미리보기에 「AI 연결 N줄 · 사양서 N」 · 목록에서 못 찾은 화면은 「못 찾은 화면 N」(잇지 않음)</span>', '미리보기를 보고 <b>저장</b>.<span class="sub">날짜가 빈 자료는 날짜 칸에서 골라 줍니다.</span>'],
     tip: '파일 내용은 AI 대화창으로만 갑니다. 이 사이트는 붙여 넣은 결과만 프로젝트 폴더 <code>_근거/</code> 에 씁니다.<br>같은 회의(날짜 + 제목)를 다시 넣으면 새 결과로 바꿉니다 — 「아님」 · 메모는 그대로 둡니다. AI 로 넣은 자료는 자동 후보를 찾지 않습니다.<br>잘못 이은 것은 근거 탭에서 <b>되돌리기</b>(후보로) → <b>✕ 아님</b>.',
     go: [MG('AI 로 정리해서 넣기 열기', '#/settings/ev')] },
