@@ -534,6 +534,7 @@
    *   _근거/_연결.json             — { version, links: { "<자료id>#<줄id>@<사양서key>": { st: ok|no|cand, t, n, memo, why, at } }, manual: [...] }
    * 사이트도 · 대화창의 Claude(「근거 업데이트」)도 같은 모양으로 쓴다. 사이트는 요약하지 않는다 — 결정 · 액션 · 질의 줄을 그대로 보인다. */
   SF.EV_DIR = '_근거'; SF.EV_SRC = '원문'; SF.EV_LINKS = '_연결.json';
+  SF.nDate = (s) => nDate(s); // 아래 const nDate — 부를 때는 이미 있음
   SF.hash = hash;
   const EV_LBL = [
     [/^(일시|일자|날짜|회의\s*일시|회의\s*일자|교육\s*일자|교육\s*일시|date)$/i, 'date'],
@@ -696,7 +697,7 @@
     const id = f.id || 'e' + hash(date + '|' + tt.replace(/\s/g, '')).slice(0, 12);
     const cnt = (k) => lines.filter((x) => x.k === k).length;
     return { id, date, time, kind, title: tt, people: f.people || meta.people.join(' / ').slice(0, 300), modules: f.modules || meta.modules.join(' / ').slice(0, 120), mods,
-      url, summary: f.summary || '', project: f.project || '', body, lines, pageLinks,
+      url, summary: f.summary || '', project: f.project || '', by: f.by || '', body, lines, pageLinks,
       // 목록 페이지: 페이지 링크 줄이 읽은 줄보다 많고, 자기 날짜(머리 · 속성 · 제목)가 없거나 결정 · 액션 · 질의 · 요청 줄이 하나도 없음
       // (본문 날짜는 링크 제목에서 온 것이라 보지 않음 · 저장한 뒤에는 머리에 날짜가 붙으므로 줄 종류로도 본다)
       isList: pageLinks >= 2 && pageLinks >= lines.length && (!(nDate(f.date) || nDate(meta.date) || nDate(tt)) || !lines.some((x) => x.k !== 'note')), n: { dec: cnt('dec'), act: cnt('act'), q: cnt('q'), a: cnt('a'), req: cnt('req'), note: cnt('note') } };
@@ -704,7 +705,8 @@
   /* 저장용 글 — 머리 + 원문 그대로 (다시 읽어도 같은 줄 · 같은 줄id) */
   SF.evDoc = (d) => {
     const one = (v) => String(v ?? '').replace(/[\r\n]+/g, ' ').trim();
-    const head = ['id', 'date', 'time', 'kind', 'title', 'people', 'modules', 'url', 'summary', 'project'].map((k) => `${k}: ${one(d[k])}`).join('\n');
+    // by = 누가 정리했나(ai = AI 결과 붙여 넣기 — 자동 후보를 찾지 않고 AI 가 이은 것만) · 비면 쓰지 않음
+    const head = ['id', 'date', 'time', 'kind', 'title', 'people', 'modules', 'url', 'summary', 'project', ...(d.by ? ['by'] : [])].map((k) => `${k}: ${one(d[k])}`).join('\n');
     return `---\n${head}\n---\n${String(d.body || '').replace(/^\s*\n/, '')}`;
   };
   SF.evFileName = (d) => {

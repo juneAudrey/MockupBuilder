@@ -792,6 +792,14 @@ button.evb.no:hover{border-color:var(--warn);color:var(--warn)}
 .evpaste{margin-top:10px}.evpaste>summary{cursor:pointer;font-weight:700;color:var(--brand);font-size:calc(13px*var(--fz))}
 .evpaste textarea,.evform textarea{width:100%;margin-top:8px;border:1px solid var(--line2);border-radius:10px;padding:10px 12px;background:var(--surface);color:var(--ink);font:inherit;resize:vertical;box-sizing:border-box}
 .evprow{display:flex;gap:8px;margin-top:8px}.evprow input{flex:1;min-width:0;height:32px;border:1px solid var(--line2);border-radius:8px;padding:0 10px;background:var(--surface);color:var(--ink);font:inherit}
+.evai{padding:14px 16px;border:1px solid color-mix(in srgb,var(--brand) 35%,var(--line));border-radius:14px;background:var(--brand-soft);margin-bottom:12px}
+.evaih{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}.evaih b{font-size:calc(14px*var(--fz))}.evaih .muted{flex-basis:100%}
+.evsteps{margin:10px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:6px;font-size:calc(13px*var(--fz))}
+.evsteps li::marker{font-weight:800;color:var(--brand)}
+.evai textarea{width:100%;margin-top:10px;border:1px solid var(--line2);border-radius:10px;padding:10px 12px;background:var(--surface);color:var(--ink);font:calc(12.5px*var(--fz))/1.5 ui-monospace,Consolas,monospace;resize:vertical;box-sizing:border-box}
+.evai .evprow{align-items:center}
+.chip.evaic{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 35%,transparent)}
+.evsub{margin:4px 0 8px;font-size:calc(12.5px*var(--fz));color:var(--ink3);font-weight:600}
 .evpl{margin-top:14px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .evplh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;background:var(--surface2);border-bottom:1px solid var(--line)}.evplh .r{margin-left:auto;display:flex;gap:6px}
 .evpi{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 12px;border-top:1px solid var(--line)}.evplh+.evpi{border-top:0}

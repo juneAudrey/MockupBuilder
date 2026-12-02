@@ -1942,6 +1942,7 @@ function buildEvidence() {
   // 1) 자동 후보
   EV.srcs.forEach((x) => {
     x.uid = x.home + '\u0001' + x.id;
+    if (x.by === 'ai') return; // AI 결과로 넣은 자료 — AI 가 이은 것만(자동 후보 없음)
     const proj = evP(x.project);
     const pool = L.filter((s) => s.project === proj || (x.home && s.folder && s.folder.startsWith(x.home + '/')));
     (x.lines || []).forEach((ln) => {
@@ -1979,7 +1980,7 @@ function buildEvidence() {
       const ln = (x.lines || []).find((l) => l.h === h) || { h, k: v.k || 'note', t: v.t || '', topic: '', gone: true };
       if (!ln.t) return;
       const k = x.uid + '#' + h + '@' + sp.key, e = items.get(k);
-      items.set(k, { uid: x.uid, home, src: x, line: ln, spec: sp, st: v.st === 'ok' || v.st === 'no' ? v.st : 'cand', auto: !!(e && e.auto), score: e ? e.score : 0, words: e ? e.words : [], lkey: lk, memo: v.memo || '', why: v.why || '' });
+      items.set(k, { uid: x.uid, home, src: x, line: ln, spec: sp, st: v.st === 'ok' || v.st === 'no' ? v.st : 'cand', auto: !!(e && e.auto), score: e ? e.score : 0, words: e ? e.words : [], lkey: lk, memo: v.memo || '', why: v.why || '', by: v.by || '' });
     });
     (j.manual || []).forEach((m) => {
       if (!m || !m.text || !m.id) return;
@@ -2022,7 +2023,7 @@ function evRow(x, o) {
   const meta = [
     o.spec ? `<span class="evsp">${specLink(x.spec, 'ev')}</span>` : '',
     x.words && x.words.length ? `<span class="evw" title="이 말이 걸려 후보가 되었습니다">걸린 말${x.words.map((w) => `<i>${esc(w)}</i>`).join('')}</span>` : '',
-    x.why ? `<span class="evw">Claude<i>${esc(trim(x.why, 120))}</i></span>` : '',
+    x.why ? `<span class="evw" title="AI(Claude 등)가 이 사양서에 이은 까닭">${x.by === 'ai' ? 'AI 연결' : 'Claude'}<i>${esc(trim(x.why, 120))}</i></span>` : '',
     x.later ? '<span class="chip stale" title="사양서 확정일보다 뒤의 회의 · 교육 — 고친 근거일 수 있습니다">확정 뒤</span>' : '',
     x.line.gone ? '<span class="chip warn" title="원문에서 이 줄이 바뀌었거나 빠졌습니다 — 확인할 때 적어 둔 글을 보입니다">원문에 없음</span>' : '',
   ].join('');
@@ -2214,10 +2215,20 @@ function evSettingsHtml() {
   evPickHome();
   const nCand = evScopeItems().filter((x) => x.st === 'cand').length;
   const mine = EV.srcs.filter((x) => x.home === evHomeSel);
+  const nAiPool = evAiPool(EV.homes.find((h) => h.ref === evHomeSel)).length;
   return `<div class="card" id="evset" style="margin-top:14px"><div class="ch">근거 자료 — 회의록 · 교육 보고서 <span class="muted">넣은 자료 ${EV.srcs.length}건${nCand ? ` · 확인 대기 후보 ${nCand}건` : ''}</span><a class="r small" onclick="go('#/evidence')">근거 확인 →</a></div><div class="cb">
-    <div class="muted small">노션에서 내보낸 글을 넣으면 화면 이름 · 컬럼 말로 사양서 후보를 찾습니다.<br>파일은 이 PC 의 프로젝트 폴더 <code>_근거</code> 에만 저장되고 밖으로 나가지 않습니다.${DEMO ? ' <b>예시 데이터는 화면에만 반영됩니다.</b>' : ''}</div>
+    <div class="muted small">AI 결과를 붙여 넣으면 AI 가 이은 사양서에 바로 잇고, 노션에서 내보낸 글을 넣으면 화면 이름 · 컬럼 말로 사양서 후보를 찾습니다.<br>파일은 이 PC 의 프로젝트 폴더 <code>_근거</code> 에만 저장되고 밖으로 나가지 않습니다.${DEMO ? ' <b>예시 데이터는 화면에만 반영됩니다.</b>' : ''}</div>
     <div class="evhome"><label>저장할 곳 <select id="evHome">${evHomesSorted().map((h) => `<option value="${esc(h.ref)}"${h.ref === evHomeSel ? ' selected' : ''}>${esc(pName(evP(h.project)))} · ${esc(evHomeKind[h.kind] || '폴더')} ${esc(h.label)}${h.n ? ` — 자료 ${h.n}건` : ''}</option>`).join('')}</select></label>
       <code class="evpath">${esc(evHomeTxt(EV.homes.find((h) => h.ref === evHomeSel)))}</code></div>
+    <div class="evai" id="evAi"><div class="evaih"><b>AI 로 정리해서 넣기</b><span class="chip evaic">추천</span><span class="muted small">노션 · 워드 · 메모 회의록을 AI(Claude 등)에 맡기고, 나온 결과를 통째로 붙여 넣으면 사양서에 바로 이어집니다(맞음 · 아님 확인 없이).</span></div>
+      <ol class="evsteps">
+        <li><button class="btn sm pri" id="evAiCopy" type="button"${nAiPool ? '' : ' disabled'}>프롬프트 복사</button> <span class="muted small">${nAiPool ? `이 자리 사양서 ${nAiPool}개 목록 · 결과 형식이 들어 있습니다` : '이 자리에 사양서가 없습니다 — 저장할 곳을 바꿔 보세요'}</span></li>
+        <li>AI 대화창에 붙여 넣고, 회의록 · 교육 파일(<code>.md</code> · <code>.docx</code> · <code>.pdf</code> · 메모)을 함께 첨부해 보냅니다.</li>
+        <li>AI 답의 코드 블록을 통째로 복사(블록 오른쪽 위 복사 단추)해 아래에 붙여 넣고 「읽기」 → 확인 후 「저장」.</li>
+      </ol>
+      <textarea id="evAiOut" rows="5" placeholder="AI 결과를 여기에 Ctrl + V — 「@@근거 v1」 로 시작하는 글">${esc(evAiTxt)}</textarea>
+      <div class="evprow"><span class="muted small" style="flex:1">파일 내용은 AI 대화창으로만 갑니다 — 이 사이트는 붙여 넣은 결과만 이 PC 의 <code>_근거</code> 에 씁니다.</span><button class="btn sm pri" id="evAiRead" type="button">읽기</button></div></div>
+    <div class="evsub">또는 노션에서 내보낸 파일 그대로 넣기 — 화면 이름 · 컬럼 말로 후보를 찾고, 맞음 · 아님으로 확인합니다.</div>
     <div class="evdrop" id="evDrop"><svg viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
       <div><b>여기에 끌어다 놓기</b><span>노션 페이지 ⋯ → 내보내기 → Markdown 으로 받은 <code>.md</code> 파일(여러 개) 또는 <code>.zip</code></span></div>
       <button class="btn sm" id="evPick" type="button">파일 고르기</button><input type="file" id="evFile" multiple accept=".md,.txt,.markdown,.zip" hidden></div>
@@ -2234,7 +2245,7 @@ function evPrevHtml() {
   const on = EVP.filter((p) => p.on).length;
   return `<div class="evpl"><div class="evplh"><b>읽은 자료 ${EVP.length}건</b> <span class="muted small">저장할 것만 체크 · 날짜를 못 찾은 것은 골라 주세요</span><span class="r"><button class="btn sm ghost" id="evClr" type="button">비우기</button><button class="btn sm pri" id="evSave" type="button"${on ? '' : ' disabled'}>저장 ${on}건</button></span></div>
     ${EVP.map((p, i) => `<div class="evpi"><input type="checkbox" data-evp="${i}"${p.on ? ' checked' : ''}${p.d.isList ? ' disabled title="목록 페이지는 회의 · 교육 내용이 없어 저장하지 않습니다 — 노션에서 「하위 페이지 포함」을 켜고 다시 내보내 주세요"' : ' title="저장할 것"'}><span class="evd">${p.d.date ? esc(p.d.date) : `<input type="date" data-evdate="${i}" title="날짜를 못 찾았습니다 — 골라 주세요">`}</span><span class="evt">${esc(p.d.time || '')}</span><span class="chip evkind">${esc(p.d.kind)}</span><b class="evtt" title="${esc(p.name || '')}">${esc(p.d.title)}</b>
-      <span class="evc">결정 ${p.d.n.dec} · 액션 ${p.d.n.act} · 질의 ${p.d.n.q}${p.d.n.req ? ` · 요청 ${p.d.n.req}` : ''} · 줄 ${p.d.lines.length}</span>${have.has(p.d.id) ? '<span class="chip warn" title="같은 날짜 · 제목의 자료가 이미 있습니다 — 저장하면 새 글로 바꿉니다(이어 둔 것은 그대로)">이미 있음 · 바꿈</span>' : ''}${p.d.isList ? `<span class="chip warn" title="하위 페이지 링크 ${p.d.pageLinks}개만 있는 목록 페이지입니다 — 링크된 회의 · 교육 페이지 내용은 이 내보내기에 들어 있지 않아 저장하지 않습니다. 노션 ⋯ → 내보내기에서 「하위 페이지 포함」을 켜고 다시 받은 .zip 을 넣어 주세요.">목록 페이지 · 링크 ${p.d.pageLinks} · 저장 안 함</span>` : !p.d.lines.length ? '<span class="chip warn" title="결정 · 액션 · 질의 · 내용 줄을 하나도 읽지 못했습니다">읽은 줄 없음</span>' : ''}${evUrl(p.d.url) ? '<span class="chip" title="노션 주소가 있습니다">노션</span>' : ''}</div>`).join('')}</div>`;
+      <span class="evc">결정 ${p.d.n.dec} · 액션 ${p.d.n.act} · 질의 ${p.d.n.q}${p.d.n.req ? ` · 요청 ${p.d.n.req}` : ''} · 줄 ${p.d.lines.length}</span>${have.has(p.d.id) ? '<span class="chip warn" title="같은 날짜 · 제목의 자료가 이미 있습니다 — 저장하면 새 글로 바꿉니다(이어 둔 것은 그대로)">이미 있음 · 바꿈</span>' : ''}${p.d.isList ? `<span class="chip warn" title="하위 페이지 링크 ${p.d.pageLinks}개만 있는 목록 페이지입니다 — 링크된 회의 · 교육 페이지 내용은 이 내보내기에 들어 있지 않아 저장하지 않습니다. 노션 ⋯ → 내보내기에서 「하위 페이지 포함」을 켜고 다시 받은 .zip 을 넣어 주세요.">목록 페이지 · 링크 ${p.d.pageLinks} · 저장 안 함</span>` : !p.d.lines.length ? '<span class="chip warn" title="결정 · 액션 · 질의 · 내용 줄을 하나도 읽지 못했습니다">읽은 줄 없음</span>' : ''}${evUrl(p.d.url) ? '<span class="chip" title="노션 주소가 있습니다">노션</span>' : ''}${p.ai ? `<span class="chip evaic" title="${esc([...new Set(p.ai.map((a) => a.spec.name))].join(' · ') || 'AI 가 이은 사양서가 없습니다')}">AI 연결 ${p.ai.length}줄 · 사양서 ${p.nRef}</span>` : ''}${p.miss && p.miss.length ? `<span class="chip warn" title="사양서 목록에서 찾지 못해 잇지 않습니다:\n${esc(p.miss.join('\n'))}">못 찾은 화면 ${p.miss.length}</span>` : ''}</div>`).join('')}</div>`;
 }
 function evAddText(text, name, url) {
   if (!String(text || '').trim()) return false;
@@ -2258,6 +2269,156 @@ async function evAddFiles(files) {
   evPrevDraw();
   const nList = EVP.filter((p) => p.d.isList).length;
   toast(`${n}건 읽음${bad.length ? ` · 못 읽음: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? ` 외 ${bad.length - 3}` : ''}` : ''}${nList ? ` · 목록 페이지 ${nList}건은 내용이 없어 저장하지 않습니다 — 노션에서 「하위 페이지 포함」을 켜고 다시 내보내 주세요` : ' — 확인 후 「저장」'}`);
+}
+/* ---- AI 결과 붙여 넣기 — 프롬프트 복사 → AI(Claude 등)에 회의록 파일과 함께 → 결과를 통째로 붙여 넣기 → 자료 저장 + 사양서에 바로 이음(맞음) ----
+ * 형식(@@근거 v1): 「=== 자료」 블록마다 머리(날짜: · 시간: · 종류: · 제목: · 노션: · 참석: · 모듈: · 요약:) + 줄 「[결정] 글」 + 그 아래 「→ 화면 이름 [ID] | 이유」 */
+const EV_AIK = { 결정: 'dec', 합의: 'dec', 확정: 'dec', 요청: 'req', 요구: 'req', 질의: 'q', 질문: 'q', 문의: 'q', 답변: 'a', 회신: 'a', 액션: 'act', 조치: 'act', 후속: 'act', 할일: 'act', 내용: 'note', 참고: 'note', 메모: 'note' };
+const EV_AIW = { dec: '결정', req: '요청', q: '질의', a: '답변', act: '액션', note: '' };
+let evAiTxt = '';
+function evAiPool(h) {
+  if (!h) return [];
+  const proj = evP(h.project);
+  return L.filter((s) => s.project === proj || (s.folder && s.folder.startsWith(h.ref + '/')));
+}
+const evAiId = (s) => (s.programId && s.programId !== '미정' ? s.programId : s.reqId || 'ID미정');
+const evAiRef = (s) => `${s.name} [${evAiId(s)}]`;
+function evAiPrompt(h) {
+  const pool = [...evAiPool(h)].sort((a, b) => String(a.module).localeCompare(String(b.module)) || String(a.name).localeCompare(String(b.name)));
+  const list = pool.map((s) => `- ${s.module || '-'} · ${evAiRef(s)}${s.base && s.base.length ? ` · 기준 화면 ${s.base.join(', ')}` : ''}${s.reqId && s.reqId !== evAiId(s) ? ` · 요구ID ${s.reqId}` : ''}`).join('\n');
+  return `너는 ERP 구축 프로젝트의 회의록 · 교육 자료에서 「프로그램사양서의 근거」를 뽑는 도우미다.
+이 메시지에 첨부한 파일(노션 내보내기 .md · 워드 .docx · PDF · 메모 · 붙여 넣은 글)을 모두 읽고,
+아래 「사양서 목록」의 화면과 이어지는 결정 · 요청 · 질의 · 답변 · 액션을 찾아 「출력 형식」 그대로만 답하라.
+
+[규칙]
+1. 회의 · 교육 한 편 = 「=== 자료」 블록 하나. 한 파일에 날짜가 다른 회의가 여럿이면 날짜마다 블록을 나눈다.
+   하위 페이지 링크(목차)만 있는 파일은 건너뛴다.
+2. 머리: 날짜는 YYYY-MM-DD(모르면 비움) · 시간은 14:00~15:30 꼴(없으면 비움) · 종류는 회의 / 교육 / 메모 중 하나 ·
+   제목은 원문 제목 · 노션은 파일 안에 노션 주소가 있을 때만 · 요약은 한 줄.
+3. 줄은 「[종류] 글」 한 줄에 한 문장. 종류 = 결정 · 요청 · 질의 · 답변 · 액션 · 내용 중 하나.
+   글은 원문 문장을 거의 그대로(300자 이내) 쓴다 — 지어내거나 여러 문장을 합치지 않는다. 줄 안에서 줄을 바꾸지 않는다.
+4. 사양서와 이어지는 줄 바로 아래에 「→ 화면 이름 [ID] | 이유」 를 쓴다. 여러 화면이면 → 줄을 여러 개 쓴다.
+   「화면 이름 [ID]」 는 사양서 목록에 있는 그대로 복사한다(목록에 없는 화면은 쓰지 않는다).
+   화면 이름이 직접 나오지 않아도 기능 · 컬럼 · 업무로 분명히 그 화면이면 잇는다. 애매하면 잇지 않는다. 이유는 40자 안팎.
+5. 사양서와 이어지는 줄은 빠짐없이 쓴다. 이어지지 않는 줄은 결정 · 요청만 남긴다(나머지는 뺀다).
+6. 답 전체를 코드 블록 하나(\`\`\`) 안에 쓴다. 코드 블록 앞뒤에 설명을 쓰지 않는다. 첫 줄 「@@근거 v1」, 끝 줄 「@@끝」.
+
+[출력 형식] (아래 글과 화면은 모양을 보이기 위한 예)
+\`\`\`
+@@근거 v1
+=== 자료
+날짜: 2026-11-30
+시간: 14:00~15:00
+종류: 회의
+제목: 영업 업무 회의
+노션: https://www.notion.so/…
+참석: 영업팀, 컨설턴트
+요약: 수주 화면 납기 관리 방식 결정
+[결정] 수주현황 화면에 변경 납기일 컬럼을 추가하고 마지막 변경 1건만 보인다.
+→ 수주현황조회(S) [SDSOQUI0000] | 변경 납기일 컬럼 추가 결정
+[질의] 납기를 바꾼 이력은 어디서 보는가?
+[답변] 수주납기일변경관리 화면에서 이력 팝업으로 본다.
+→ 수주납기일변경관리(S) [SDSOMUI0000] | 납기 변경 이력 조회 위치
+[결정] 다음 주부터 주간 회의를 화요일로 옮긴다.
+=== 자료
+…
+@@끝
+\`\`\`
+
+[사양서 목록] ${pName(evP(h.project))} · ${pool.length}개 (모듈 · 화면 이름 [ID] · 기준 화면)
+${list || '- (없음)'}
+`;
+}
+/* 화면 지목 「화면 이름 [ID]」 → 사양서 (ID 먼저 · 다음 이름) */
+function evAiFind(raw, pool) {
+  const r = String(raw || '').replace(/\*\*|`/g, '').trim(); if (!r) return null;
+  const ids = [...r.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1].trim().toUpperCase()).concat((r.match(/\b[A-Z]{2,}[A-Z0-9_]{4,}\b/g) || []).map((x) => x.toUpperCase())).filter((x) => x && !/^(ID\s*)?미정$/.test(x));
+  const name = evNz(r.replace(/\[[^\]]*\]/g, ''));
+  const byId = ids.length ? pool.filter((s) => [s.programId, s.reqId, ...(s.base || [])].some((v) => v && ids.includes(String(v).toUpperCase()))) : [];
+  const own = byId.filter((s) => ids.includes(String(s.programId || '').toUpperCase()) || ids.includes(String(s.reqId || '').toUpperCase()));
+  const c = own.length ? own : byId;
+  if (c.length === 1) return c[0];
+  const pick = (arr) => arr.find((s) => evNz(s.name) === name) || null;
+  if (c.length > 1) return pick(c) || null;
+  if (!name) return null;
+  const ex = pool.filter((s) => evNz(s.name) === name); if (ex.length === 1) return ex[0];
+  const nm = pool.filter((s) => name.length >= 4 && (evNz(s.name).includes(name) || name.includes(evNz(s.name))));
+  return nm.length === 1 ? nm[0] : null;
+}
+/* AI 결과 글 → [{ meta, items:[{ k, t, refs:[{ raw, why, spec }] }] }] */
+function evAiParse(text, pool) {
+  const src = String(text || '').replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/^\s*(?:>\s*)+/, '').replace(/^\s*```.*$/, '').replace(/\t/g, ' '));
+  const docs = []; let d = null, it = null;
+  const clean = (t) => String(t || '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\((?:[^)]*)\)/g, '$1').replace(/\*\*|__|~~|`/g, '').replace(/<\/?[a-z][^>]*>/gi, '').replace(/\s+/g, ' ').trim();
+  const HK = { 날짜: 'date', 일시: 'date', 일자: 'date', 시간: 'time', 종류: 'kind', 구분: 'kind', 제목: 'title', 노션: 'url', 주소: 'url', url: 'url', 링크: 'url', 참석: 'people', 참석자: 'people', 강사: 'people', 모듈: 'modules', 요약: 'summary', 파일: 'file' };
+  for (const l0 of src) {
+    const l = l0.replace(/\*\*|__/g, '').trim(); if (!l) continue; // 「**날짜**: …」 · 「**[결정]** …」 처럼 굵게 쓴 것도
+    if (/^@@/.test(l)) continue;
+    if (/^={3,}\s*자료/.test(l) || /^#{1,4}\s*=*\s*자료\s*\d*\s*=*$/.test(l)) { d = { meta: {}, items: [] }; docs.push(d); it = null; continue; }
+    if (!d) continue;
+    const ar = l.match(/^[-*•]?\s*(?:→|->|=>|⇒|➜)\s*(.+)$/);
+    if (ar) {
+      if (!it) continue;
+      const bar = ar[1].search(/\s[|｜]\s|[|｜]/); const left = bar >= 0 ? ar[1].slice(0, bar) : ar[1], right = bar >= 0 ? ar[1].slice(bar).replace(/^\s*[|｜]\s*/, '') : '';
+      it.refs.push({ raw: clean(left), why: clean(right).replace(/^(이유|근거|까닭)\s*[:：]\s*/, '').slice(0, 200), spec: evAiFind(left, pool) });
+      continue;
+    }
+    const im = l.match(/^[-*•]?\s*[[【]\s*([가-힣a-zA-Z]{1,4})\s*[\]】]\s*(.+)$/);
+    if (im && EV_AIK[im[1].replace(/\s/g, '')]) {
+      let t = clean(im[2]).replace(/^(결정|요청|질의|질문|답변|액션|조치|내용)\s*[:：]\s*/, '');
+      const inl = t.match(/^(.*?)\s+(?:→|=>|⇒|➜)\s+(.*\[[^\]]+\].*)$/); // 한 줄에 「글 → 화면 [ID] | 이유」 로 쓴 것
+      const refs = [];
+      if (inl) {
+        t = inl[1].trim();
+        const bar = inl[2].search(/[|｜]/), left = bar >= 0 ? inl[2].slice(0, bar) : inl[2], right = bar >= 0 ? inl[2].slice(bar + 1) : '';
+        refs.push({ raw: clean(left), why: clean(right).replace(/^(이유|근거|까닭)\s*[:：]\s*/, '').slice(0, 200), spec: evAiFind(left, pool) });
+      }
+      it = { k: EV_AIK[im[1].replace(/\s/g, '')], t, refs }; if (t.length >= 4) d.items.push(it); else it = null;
+      continue;
+    }
+    const hm = !d.items.length && l.match(/^[-*•]?\s*([가-힣A-Za-z]{1,4})\s*[:：]\s*(.*)$/);
+    if (hm && HK[hm[1].toLowerCase()] !== undefined) { const v = clean(hm[2]); if (v && v !== '-' && !/^\(?(없음|모름|비움)\)?$/.test(v)) d.meta[HK[hm[1].toLowerCase()]] = v; continue; }
+    if (it && !/^[-*•]?\s*[[【]/.test(l)) it.t = (it.t + ' ' + clean(l)).trim(); // 줄이 꺾여 이어진 글
+  }
+  return docs.filter((x) => x.items.length || x.meta.title);
+}
+/* 블록 하나 → 저장할 글(머리 + 줄) · 줄 id 를 이 글을 다시 읽어 맞춘다 */
+function evAiDoc(b, n) {
+  const m = b.meta, nd = SF.nDate ? SF.nDate(m.date) : '';
+  const kind = /교육/.test(m.kind || '') ? '교육' : /메모/.test(m.kind || '') ? '메모' : m.kind ? String(m.kind).slice(0, 10) : /교육/.test(m.title || '') ? '교육' : '회의';
+  const head = { date: nd || (/^\d{4}-\d{2}-\d{2}$/.test(m.date || '') ? m.date : ''), time: m.time || '', kind, title: m.title || `AI 정리 자료 ${n}`, people: m.people || '', modules: m.modules || '', url: evUrl(m.url), summary: m.summary || '', project: '', by: 'ai' };
+  const body = `<!-- AI 결과 붙여 넣기로 넣은 글 — 원문에서 근거 줄만 정리한 것 -->\n${b.items.map((x) => `- ${EV_AIW[x.k] ? EV_AIW[x.k] + ': ' : ''}${x.t}`).join('\n')}\n`;
+  const d = SF.evParse(SF.evDoc({ ...head, id: '', body }), '');
+  d.by = 'ai';
+  // 블록 줄 차례대로 읽은 줄과 짝 맞춤(「질의: … / 답변: …」 처럼 한 줄이 둘로 나뉘어도)
+  const ln = d.lines; let j = 0;
+  const links = [];
+  b.items.forEach((x) => {
+    const z = evNorm0(x.t), hs = [];
+    while (j < ln.length && z.includes(evNorm0(ln[j].t))) { hs.push(ln[j]); j++; }
+    if (!hs.length) { const k = ln.findIndex((o) => evNorm0(o.t) === z); if (k >= 0) hs.push(ln[k]); }
+    x.refs.forEach((r) => { if (r.spec) hs.forEach((o) => links.push({ h: o.h, t: o.t, k: o.k, spec: r.spec, why: r.why || '' })); });
+  });
+  const miss = [...new Set(b.items.flatMap((x) => x.refs.filter((r) => !r.spec).map((r) => r.raw)))];
+  const nRef = new Set(links.map((x) => x.spec.key)).size;
+  return { name: 'AI 결과', d, on: d.lines.length > 0, ai: links, miss, nRef };
+}
+const evNorm0 = (t) => String(t || '').replace(/\s+/g, '');
+function evAiRead(text) {
+  const h = EV.homes.find((x) => x.ref === evHomeSel);
+  if (!h) { toast('저장할 곳을 고르세요'); return 0; }
+  const pool = evAiPool(h);
+  const blocks = evAiParse(text, pool);
+  if (!blocks.length) { toast('AI 결과를 읽지 못했습니다 — 「=== 자료」 블록과 「[결정] …」 줄이 있는지 확인해 주세요(프롬프트를 다시 복사해 쓰면 형식이 맞습니다)'); return 0; }
+  let nl = 0, nm = 0;
+  blocks.forEach((b, i) => {
+    const o = evAiDoc(b, i + 1);
+    const k = EVP.findIndex((p) => p.d.id === o.d.id);
+    if (k >= 0) EVP[k] = o; else EVP.push(o);
+    nl += o.ai.length; nm += o.miss.length;
+  });
+  evPrevDraw();
+  toast(`AI 결과 ${blocks.length}건 읽음 · 이을 줄 ${nl}${nm ? ` · 목록에서 못 찾은 화면 ${nm}` : ''} — 확인 후 「저장」`);
+  return blocks.length;
 }
 function evPrevDraw() { const el = $('evPrev'); if (!el) return; el.innerHTML = evPrevHtml(); bindEvPrev(); }
 function bindEvPrev() {
@@ -2288,7 +2449,7 @@ async function evSaveNow() {
       parts = [SF.EV_SRC, f];
     }
     used.add(parts.join('/'));
-    return { d, parts, text: SF.evDoc(d) };
+    return { d, parts, text: SF.evDoc(d), ai: p.ai || null };
   });
   const btn = $('evSave'); if (btn) { btn.disabled = true; btn.textContent = '저장 중…'; }
   try {
@@ -2299,10 +2460,28 @@ async function evSaveNow() {
       if (k >= 0) D.sources[k] = s; else D.sources.push(s);
     });
     h.has = true; h.n = D.sources.filter((o) => o.home === h.ref).length;
+    // AI 결과 — 이은 줄을 바로 「맞음」으로(이미 「아님」 한 것 · 메모는 그대로) · 같은 자료를 다시 넣으면 AI 가 전에 이은 것 중 이번에 없는 것은 뺀다
+    const ai = docs.filter((x) => x.ai);
+    if (ai.length) {
+      await evStore(h.ref, (j) => {
+        ai.forEach((x) => {
+          const pre = x.d.id + '#', keep = new Set();
+          x.ai.forEach((a) => {
+            const k = pre + a.h + '@' + a.spec.key; keep.add(k);
+            const l = { ...(j.links[k] || {}) }; if (l.st === 'no') return;
+            Object.assign(l, { st: 'ok', t: a.t, k: a.k, n: a.spec.name, at: isoToday(), by: 'ai' });
+            if (a.why) l.why = a.why;
+            j.links[k] = l;
+          });
+          Object.keys(j.links).forEach((k) => { const v = j.links[k]; if (k.startsWith(pre) && !keep.has(k) && v && v.by === 'ai' && !v.memo) delete j.links[k]; });
+        });
+      });
+    }
     EVP = []; evPersist(); buildEvidence();
     const ids = new Set(docs.map((x) => x.d.id));
     const nc = EV.items.filter((it) => it.home === h.ref && ids.has(it.src.id) && it.st === 'cand').length;
-    toast(`근거 자료 ${docs.length}건 저장${DEMO ? ' (예시 — 화면에만)' : ''} · 확인 대기 후보 ${nc}건`);
+    const nok = EV.items.filter((it) => it.home === h.ref && ids.has(it.src.id) && it.st === 'ok' && it.by === 'ai').length;
+    toast(`근거 자료 ${docs.length}건 저장${DEMO ? ' (예시 — 화면에만)' : ''}${ai.length ? ` · AI 가 이은 근거 ${nok}줄` : ''}${nc || !ai.length ? ` · 확인 대기 후보 ${nc}건` : ''}`);
     renderSettings('ev');
   } catch (e) { toast(e.message || String(e)); if (btn) { btn.disabled = false; btn.textContent = `저장 ${pick.length}건`; } }
 }
@@ -2320,6 +2499,18 @@ function bindEvSettings() {
     const t = e.dataTransfer.getData('text/plain'); if (t && evAddText(t, '')) { evPrevDraw(); toast('끌어다 놓은 글을 읽었습니다 — 확인 후 「저장」'); }
   });
   $('evPasteBox').ontoggle = () => (evPasteOpen = $('evPasteBox').open);
+  $('evAiCopy').onclick = () => {
+    const h = EV.homes.find((x) => x.ref === evHomeSel); if (!h) return toast('저장할 곳을 고르세요');
+    const t = evAiPrompt(h), ok = () => toast(`프롬프트를 복사했습니다 — 사양서 ${evAiPool(h).length}개 · AI 대화창에 붙여 넣고 회의록 파일을 첨부해 보내세요`);
+    const old = () => { try { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select(); const r = document.execCommand('copy'); a.remove(); r ? ok() : toast('복사하지 못했습니다'); } catch (e) { toast('복사하지 못했습니다'); } };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(ok, old); else old();
+  };
+  $('evAiOut').oninput = (e) => (evAiTxt = e.target.value);
+  $('evAiRead').onclick = () => {
+    const t = $('evAiOut').value;
+    if (!t.trim()) { toast('AI 결과를 붙여 넣어 주세요'); $('evAiOut').focus(); return; }
+    if (evAiRead(t)) { evAiTxt = ''; $('evAiOut').value = ''; }
+  };
   if ($('evSavedBox')) $('evSavedBox').ontoggle = () => (evSavedOpen = $('evSavedBox').open);
   $('evRead').onclick = () => {
     const t = $('evPaste').value;
@@ -2518,7 +2709,13 @@ const MAN = [
     sum: ['사양서 이름 옆 ☆ → ★', '최근 본 30건 자동 기록', '이 브라우저에만 저장'],
     steps: ['사양서 화면 이름 옆 <b>☆</b>를 누릅니다.', '홈의 <b>즐겨찾기</b> 카드에 모입니다.', '최근 본 목록은 <b>지우기</b>로 비웁니다.'],
     go: [MG('홈에서 보기', '#/')] },
-  { g: '근거 (왜 만들었나)', id: 'evadd', t: '근거 자료 넣기 — 회의록 · 교육 보고서', img: 'ev_add',
+  { g: '근거 (왜 만들었나)', id: 'evai', t: 'AI 로 정리해서 넣기 — 프롬프트 · 결과 붙여 넣기', img: 'ev_add',
+    lead: '노션 · 워드 · 메모 회의록을 AI(Claude 등)에 맡기고, 나온 결과를 통째로 붙여 넣으면 <b>사양서에 바로 이어집니다</b>(맞음 · 아님 확인 없이).',
+    sum: ['<b>프롬프트 복사</b>: 이 자리 사양서 목록(화면 이름 [ID] · 기준 화면) + 결과 형식', 'AI 에 회의록 파일(<code>.md</code> · <code>.docx</code> · <code>.pdf</code> · 메모)을 함께 첨부', '결과(<code>@@근거 v1</code> 코드 블록)를 통째로 붙여 넣고 <b>읽기</b> → <b>저장</b>', '저장하면 AI 가 이은 줄 = <b>확인됨</b> · 「AI 연결」 이유가 붙음'],
+    steps: ['<b>폴더 · 설정 → 근거 자료</b> 카드에서 <b>저장할 곳</b>을 고릅니다.<span class="sub">프롬프트에 들어가는 사양서 목록이 이 자리(프로젝트) 것입니다.</span>', '<b>프롬프트 복사</b> → Claude 같은 AI 대화창에 붙여 넣고, 회의록 · 교육 파일을 첨부해 보냅니다.<span class="sub">노션은 내보낸 .md(.zip 을 풀어서) · 워드는 .docx 그대로 · 여러 파일을 한 번에 첨부해도 됩니다.</span>', 'AI 답의 코드 블록을 통째로 복사해 <b>AI 결과</b> 칸에 붙여 넣고 <b>읽기</b>.<span class="sub">미리보기에 「AI 연결 N줄 · 사양서 N」 · 목록에서 못 찾은 화면은 「못 찾은 화면 N」(잇지 않음)</span>', '미리보기를 보고 <b>저장</b>.<span class="sub">날짜가 빈 자료는 날짜 칸에서 골라 줍니다.</span>'],
+    tip: '파일 내용은 AI 대화창으로만 갑니다. 이 사이트는 붙여 넣은 결과만 프로젝트 폴더 <code>_근거/</code> 에 씁니다.<br>같은 회의(날짜 + 제목)를 다시 넣으면 새 결과로 바꿉니다 — 「아님」 · 메모는 그대로 둡니다. AI 로 넣은 자료는 자동 후보를 찾지 않습니다.<br>잘못 이은 것은 근거 탭에서 <b>되돌리기</b>(후보로) → <b>✕ 아님</b>.',
+    go: [MG('AI 로 정리해서 넣기 열기', '#/settings/ev')] },
+  { g: '근거 (왜 만들었나)', id: 'evadd', t: '근거 자료 넣기 — 노션 내보내기 파일', img: '',
     lead: '노션의 회의록 · 교육 보고서를 넣으면 <b>사양서 후보를 자동으로</b> 찾습니다.',
     sum: ['끌어다 놓기: <code>.md</code> 여러 개 · <code>.zip</code>(노션 내보내기 그대로)', '붙여 넣기: 노션 페이지에서 <span class="mkbd">Ctrl</span> + <span class="mkbd">A</span> → <span class="mkbd">Ctrl</span> + <span class="mkbd">C</span>', '미리보기: 날짜 · 시간 · 제목 · 결정 / 액션 / 질의 수', '저장 = 프로젝트 폴더 <code>_근거/</code> · PC 밖으로 안 나감'],
     steps: ['<b>폴더 · 설정 → 근거 자료</b> 카드로 갑니다.<span class="sub">사양서 근거 탭의 「근거 자료 넣기」로도 갑니다.</span>', '<b>저장할 곳</b>(작업공간 · 사양서 폴더)을 고릅니다.', '노션에서 내보낸 <code>.md</code> · <code>.zip</code>을 끌어다 놓거나, 글을 붙여 넣고 <b>읽기</b>.<span class="sub">노션: 「회의록」 같은 목록 페이지를 열고 오른쪽 위 ⋯ → 내보내기 → <b>Markdown 및 CSV</b> · <b>하위 페이지 포함</b> 켜기 → 받은 .zip 그대로</span><span class="sub">하위 페이지 포함을 끄면 목록 페이지 하나만 들어옵니다(미리보기에 「목록 페이지 · 링크 N」).</span>', '미리보기를 보고 <b>저장</b>.<span class="sub">날짜를 못 찾은 자료는 날짜 칸에서 골라 줍니다. 목록 페이지는 처음부터 저장 체크가 꺼져 있습니다.</span>'],
@@ -2789,6 +2986,8 @@ async function hydrate(root) {
  * 버전을 올리지 않고 css · js 만 고쳐도 ?v= 는 바꾼다(버전.1 · 버전.2 …) — 같은 주소면 옛 파일이 그대로 쓰인다.
  * 버전 = 날짜(yyyymmdd).번호(3자리) — 날짜가 바뀌면 번호는 001 부터 다시 센다. */
 const PATCH = [
+  { v: '20261202.002', at: '2026-12-02 16:49', sum: '근거 — AI 결과 붙여 넣기 · 자료 지우기 · 매뉴얼 화면 정리',
+    items: ['근거 자료 카드 「AI 로 정리해서 넣기」 — 프롬프트 복사(이 자리 사양서 목록 · 결과 형식) → AI 에 노션 · 워드 · 메모 회의록 첨부 → 결과를 통째로 붙여 넣으면 사양서에 바로 이어짐(확인됨 · 「AI 연결」 이유)', '목록에서 못 찾은 화면은 「못 찾은 화면 N」 으로 알림 · 같은 회의를 다시 넣으면 새 결과로 바꿈(아님 · 메모는 그대로) · AI 로 넣은 자료는 자동 후보를 찾지 않음', '넣은 자료마다 빨간 휴지통 — 원문 파일과 그 자료에서 이은 근거를 함께 지움', '노션 목록 페이지(하위 페이지 링크만)는 「목록 페이지 · 내용 없음」 으로 알리고 저장하지 않음 — 「하위 페이지 포함」 으로 다시 내보내기 안내 · zip 안의 zip 도 읽음', '매뉴얼 — 캡처 그림 대신 예시 데이터로 띄운 실제 화면(태그) · 밝게 · 어둡게 따라감 · 누르면 크게 · 왼쪽 목차 들여쓰기'] },
   { v: '20261202.001', at: '2026-12-02 10:00', sum: '근거 연결 — 회의록 · 교육 보고서 ↔ 사양서 (왜 만들었나)',
     items: ['폴더 · 설정 → 근거 자료 — 노션 .md · .zip 을 끌어 놓거나 글을 붙여 넣고 미리 본 뒤 저장 (프로젝트 폴더 _근거/)', '자료 줄에 화면 이름 · 프로그램ID · 요구ID · 기준 화면 ID · 드문 컬럼 라벨이 나오면 그 사양서의 근거 후보 — 새 사양서도 다음 동기화 때 찾음', '사양서 「근거」 탭 — ✓맞음 · ✕아님(다시 잇지 않음) · 메모 · +직접 추가 · 원문 · 노션 열기 · 확정 뒤 자료는 「확정 후」 표시', '요약 탭 맨 위 「왜 만들었나」 한 줄 · 홈 「근거 후보 N건 — 확인 대기」 알림 · 검색 결과 「근거 N」 배지', '근거 확인 화면 — 전체 · 후보 · 맞음 · 아님 거르기 · 글자 필터 · 엑셀 내보내기 · 매뉴얼에 근거 3항목 추가'] },
   { v: '20261130.006', at: '2026-11-30 14:08', sum: '묶음 표시 간단히 · 좁은 화면 가로 넘침 고침',
