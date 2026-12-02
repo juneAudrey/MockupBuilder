@@ -785,6 +785,10 @@ button.evb.no:hover{border-color:var(--warn);color:var(--warn)}
 .evhome label{display:flex;align-items:center;gap:8px;font-weight:700;font-size:calc(13px*var(--fz));min-width:0;flex:1 1 320px}
 .evhome select{flex:1;min-width:0;height:34px;border:1px solid var(--line2);border-radius:9px;padding:0 10px;background:var(--surface);color:var(--ink);font:inherit}
 .evpath{font-size:calc(11.5px*var(--fz));color:var(--ink3);overflow-wrap:anywhere}
+.evhome label.evdir{flex:0 1 280px;font-weight:600}
+.btn.evreset{margin-left:auto;color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
+.btn.evreset:hover:not(:disabled){background:color-mix(in srgb,var(--bad) 12%,transparent)}
+.evmem{margin:-4px 0 10px}
 .evdrop{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:18px;border:2px dashed var(--line2);border-radius:14px;background:var(--surface2);transition:border-color .15s,background .15s}
 .evdrop.on{border-color:var(--brand);background:var(--brand-soft)}
 .evdrop>svg{flex:none;width:30px;height:30px;fill:none;stroke:var(--brand);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}

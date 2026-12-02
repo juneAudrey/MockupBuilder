@@ -2103,6 +2103,39 @@ window.evDelSrc = async (i) => {
     evPersist(); evRedraw('자료를 지웠습니다');
   } catch (e) { toast(e.message || String(e)); }
 };
+/* 한 자리 _연결.json 에 든 것 — 맞음 · 아님 · 메모 · 직접 추가 */
+function evStoreCnt(ref) {
+  const D = evData(), j = (D && D.store && D.store[ref]) || {}, ls = Object.values(j.links || {}).filter((v) => v && typeof v === 'object');
+  const c = { ok: ls.filter((v) => v.st === 'ok').length, no: ls.filter((v) => v.st === 'no').length, memo: ls.filter((v) => v.memo).length, manual: (j.manual || []).length, links: ls.length };
+  c.all = c.links + c.manual; return c;
+}
+/* 프로젝트 근거 초기화 — 그 프로젝트(묶음이면 묶은 프로젝트 모두)의 자리마다 원문 파일 + _연결.json 의 연결 · 직접 추가를 지운다(사양서 · 목업 · 대화메모는 그대로) */
+window.evResetProj = async (p) => {
+  const D = evData(); if (!D) return;
+  const homes = EV.homes.filter((h) => evProjOf(h) === p); if (!homes.length) return;
+  const hr = new Set(homes.map((h) => h.ref));
+  const srcs = D.sources.filter((x) => hr.has(x.home));
+  const c = homes.map((h) => evStoreCnt(h.ref)).reduce((a, b) => ({ ok: a.ok + b.ok, no: a.no + b.no, memo: a.memo + b.memo, manual: a.manual + b.manual, all: a.all + b.all }), { ok: 0, no: 0, memo: 0, manual: 0, all: 0 });
+  if (!srcs.length && !c.all) return toast('지울 근거가 없습니다');
+  const mem = evMembers(p);
+  const used = homes.filter((h) => srcs.some((x) => x.home === h.ref) || evStoreCnt(h.ref).all);
+  if (!confirm(`「${pName(p)}」 근거를 모두 초기화할까요?${mem.length > 1 ? `\n묶은 프로젝트: ${mem.map(pName).join(' · ')}` : ''}
+
+· 넣은 자료 ${srcs.length}건
+· 이은 근거 — 맞음 ${c.ok} · 아님 ${c.no} · 메모 ${c.memo} · 직접 추가 ${c.manual}
+· 폴더 ${used.length}곳: ${used.map((h) => evHomeTxt(h)).join(' / ')}
+
+${DEMO ? '(예시 — 화면에서만 지웁니다)' : '이 PC 에서 원문 파일과 연결을 바로 지웁니다(휴지통에 남지 않음 · 되돌릴 수 없음).'}
+사양서 · 목업 · 대화메모는 건드리지 않습니다.`)) return;
+  let bad = 0;
+  try {
+    for (const x of srcs) { if (!DEMO && x.path) { try { await SF.evDeleteSource(x.home, x.path); } catch (e) { bad++; console.warn(e); } } }
+    for (const h of homes) if (evStoreCnt(h.ref).all) await evStore(h.ref, (j) => { j.links = {}; j.manual = []; });
+    for (let k = D.sources.length - 1; k >= 0; k--) if (hr.has(D.sources[k].home)) D.sources.splice(k, 1);
+    homes.forEach((h) => { const o = D.homes.find((x) => x.ref === h.ref); if (o) o.n = 0; });
+    EVP = []; evPersist(); evRedraw(`「${pName(p)}」 근거를 초기화했습니다 — 자료 ${srcs.length}건${bad ? ` · 지우지 못한 파일 ${bad}건(다시 동기화해 확인)` : ''}`);
+  } catch (e) { toast(e.message || String(e)); }
+};
 /* 자료 한 편 — 읽은 줄 전체 · 이어진 사양서 */
 window.evOpenSrc = (i) => {
   const x = EV.srcs[i]; if (!x) return;
@@ -2168,6 +2201,8 @@ window.evMemo = (n) => {
 };
 /* 근거를 둘 자리 — 사양서 폴더를 품은 가장 가까운 자리(작업공간 · 수기 폴더 묶음) → 같은 프로젝트의 자리 */
 function evHomeFor(s) {
+  // 자료가 이미 있는 프로젝트(묶음) 자리가 있으면 거기 — 근거를 한 폴더에 모은다
+  const ph = evProjHomes(s.project); if (ph.length && ph[0].n) return ph[0];
   const hs = EV.homes.filter((h) => s.folder && s.folder.startsWith(h.ref + '/')).sort((a, b) => b.ref.length - a.ref.length);
   return hs[0] || EV.homes.find((h) => evP(h.project) === s.project && h.kind !== 'root') || EV.homes.find((h) => evP(h.project) === s.project) || null;
 }
@@ -2205,21 +2240,37 @@ function evHomesSorted() {
   const ord = { ws: 0, manual: 1, dir: 2, root: 3 };
   return [...EV.homes].sort((a, b) => (evSrcIn(b) ? 1 : 0) - (evSrcIn(a) ? 1 : 0) || (b.has ? 1 : 0) - (a.has ? 1 : 0) || (ord[a.kind] ?? 9) - (ord[b.kind] ?? 9) || String(a.ref).localeCompare(String(b.ref)));
 }
+/* 저장할 곳 = 프로젝트(묶음이면 묶은 이름) — 같은 프로젝트의 자리(폴더)가 여럿이면 자료가 이미 있는 곳 → 작업공간 → 사양서 폴더 순으로 한 곳에 모은다 */
+const evProjOf = (h) => evP(h.project);
+const evProjHomes = (p) => evHomesSorted().filter((h) => evProjOf(h) === p).sort((a, b) => (b.n || 0) - (a.n || 0));
+const evMembers = (p) => (DEMO ? [] : Object.keys(PMERGE).filter((r) => PMERGE[r] === p));
+function evProjList() {
+  const ps = [];
+  evHomesSorted().forEach((h) => { const p = evProjOf(h); if (!ps.includes(p)) ps.push(p); });
+  return ps.map((p) => { const hs = evProjHomes(p), hr = new Set(hs.map((h) => h.ref)); return { p, homes: hs, members: evMembers(p), n: EV.srcs.filter((x) => hr.has(x.home)).length }; });
+}
 function evPickHome() {
   if (EV.homes.some((h) => h.ref === evHomeSel)) return;
-  const hs = evHomesSorted(); evHomeSel = hs.length ? hs[0].ref : '';
+  const ps = evProjList(); evHomeSel = ps.length && ps[0].homes.length ? ps[0].homes[0].ref : '';
 }
 function evSettingsHtml() {
   if (!IDX) return '';
   if (!evData()) return `<div class="card" id="evset" style="margin-top:14px"><div class="ch">근거 자료 — 회의록 · 교육 보고서</div><div class="cb"><span class="muted small">근거 기능을 쓰려면 동기화를 한 번 해 주세요.</span> <button class="btn" style="margin-left:8px" onclick="document.getElementById('syncNow').click()">지금 동기화</button></div></div>`;
   evPickHome();
   const nCand = evScopeItems().filter((x) => x.st === 'cand').length;
-  const mine = EV.srcs.filter((x) => x.home === evHomeSel);
-  const nAiPool = evAiPool(EV.homes.find((h) => h.ref === evHomeSel)).length;
+  const hSel = EV.homes.find((h) => h.ref === evHomeSel), pSel = hSel ? evProjOf(hSel) : '';
+  const projs = evProjList(), pc = projs.find((x) => x.p === pSel) || { homes: [], members: [], n: 0 };
+  const pRefs = new Set(pc.homes.map((h) => h.ref));
+  const mine = EV.srcs.filter((x) => pRefs.has(x.home));
+  const nAiPool = evAiPool(hSel).length;
+  const projLbl = (x) => `${pName(x.p)}${x.members.length > 1 ? ` (묶음: ${x.members.map(pName).join(' · ')})` : ''}${x.homes.length > 1 ? ` · 폴더 ${x.homes.length}곳` : ''}${x.n ? ` — 자료 ${x.n}건` : ''}`;
   return `<div class="card" id="evset" style="margin-top:14px"><div class="ch">근거 자료 — 회의록 · 교육 보고서 <span class="muted">넣은 자료 ${EV.srcs.length}건${nCand ? ` · 확인 대기 후보 ${nCand}건` : ''}</span><a class="r small" onclick="go('#/evidence')">근거 확인 →</a></div><div class="cb">
     <div class="muted small">AI 결과를 붙여 넣으면 AI 가 이은 사양서에 바로 잇고, 노션에서 내보낸 글을 넣으면 화면 이름 · 컬럼 말로 사양서 후보를 찾습니다.<br>파일은 이 PC 의 프로젝트 폴더 <code>_근거</code> 에만 저장되고 밖으로 나가지 않습니다.${DEMO ? ' <b>예시 데이터는 화면에만 반영됩니다.</b>' : ''}</div>
-    <div class="evhome"><label>저장할 곳 <select id="evHome">${evHomesSorted().map((h) => `<option value="${esc(h.ref)}"${h.ref === evHomeSel ? ' selected' : ''}>${esc(pName(evP(h.project)))} · ${esc(evHomeKind[h.kind] || '폴더')} ${esc(h.label)}${h.n ? ` — 자료 ${h.n}건` : ''}</option>`).join('')}</select></label>
-      <code class="evpath">${esc(evHomeTxt(EV.homes.find((h) => h.ref === evHomeSel)))}</code></div>
+    <div class="evhome"><label>저장할 곳 <select id="evProj" title="프로젝트 — 묶은 프로젝트는 묶음 이름 하나로 나옵니다. 근거는 묶음 안 모든 사양서에 이어집니다.">${projs.map((x) => `<option value="${esc(x.p)}"${x.p === pSel ? ' selected' : ''}>${esc(projLbl(x))}</option>`).join('')}</select></label>
+      ${pc.homes.length > 1 ? `<label class="evdir">폴더 <select id="evHome" title="이 프로젝트에서 자료를 둘 폴더 — 보통 그대로 두세요(자료가 있는 곳에 모읍니다)">${pc.homes.map((h) => `<option value="${esc(h.ref)}"${h.ref === evHomeSel ? ' selected' : ''}>${esc(evHomeKind[h.kind] || '폴더')} ${esc(h.label)}${h.n ? ` — 자료 ${h.n}건` : ''}</option>`).join('')}</select></label>` : ''}
+      <code class="evpath">${esc(evHomeTxt(hSel))}</code>
+      <button class="btn sm evreset" id="evReset" type="button"${mine.length || pc.homes.some((h) => evStoreCnt(h.ref).all) ? '' : ' disabled'} title="이 프로젝트(묶음이면 묶은 프로젝트 모두)의 넣은 자료와 이은 근거를 모두 지웁니다 — 지우기 전에 한 번 더 묻습니다">근거 초기화</button></div>
+    ${pc.members.length > 1 ? `<div class="muted small evmem">묶음 「${esc(pName(pSel))}」 — ${pc.members.map((r) => esc(pName(r))).join(' · ')} 의 사양서 ${nAiPool}개를 한 목록으로 보고 근거를 잇습니다.</div>` : ''}
     <div class="evai" id="evAi"><div class="evaih"><b>AI 로 정리해서 넣기</b><span class="chip evaic">추천</span><span class="muted small">노션 · 워드 · 메모 회의록을 AI(Claude 등)에 맡기고, 나온 결과를 통째로 붙여 넣으면 사양서에 바로 이어집니다(맞음 · 아님 확인 없이).</span></div>
       <ol class="evsteps">
         <li><button class="btn sm pri" id="evAiCopy" type="button"${nAiPool ? '' : ' disabled'}>프롬프트 복사</button> <span class="muted small">${nAiPool ? `이 자리 사양서 ${nAiPool}개 목록 · 결과 형식이 들어 있습니다` : '이 자리에 사양서가 없습니다 — 저장할 곳을 바꿔 보세요'}</span></li>
@@ -2236,12 +2287,13 @@ function evSettingsHtml() {
       <textarea id="evPaste" rows="6" placeholder="노션 페이지 글을 여기에 Ctrl + V — 한 번에 회의 한 편"></textarea>
       <div class="evprow"><input id="evUrl" placeholder="노션 주소 (선택) — 페이지 ⋯ → 링크 복사"><button class="btn sm pri" id="evRead" type="button">읽기</button></div></details>
     <div id="evPrev">${evPrevHtml()}</div>
-    ${mine.length ? `<details class="evsaved" id="evSavedBox"${evSavedOpen ? ' open' : ''}><summary>이 자리에 넣은 자료 ${mine.length}건</summary>${evSrcList(mine)}</details>` : ''}
+    ${mine.length ? `<details class="evsaved" id="evSavedBox"${evSavedOpen ? ' open' : ''}><summary>이 프로젝트에 넣은 자료 ${mine.length}건${pc.homes.filter((h) => h.n).length > 1 ? ` (폴더 ${pc.homes.filter((h) => h.n).length}곳)` : ''}</summary>${evSrcList(mine)}</details>` : ''}
   </div></div>`;
 }
 function evPrevHtml() {
   if (!EVP.length) return '';
-  const have = new Set(EV.srcs.filter((x) => x.home === evHomeSel).map((x) => x.id));
+  const hs = EV.homes.find((h) => h.ref === evHomeSel), pr = new Set(hs ? EV.homes.filter((h) => evProjOf(h) === evProjOf(hs)).map((h) => h.ref) : []);
+  const have = new Set(EV.srcs.filter((x) => pr.has(x.home)).map((x) => x.id)); // 같은 프로젝트(묶음) 어느 폴더에든 있으면
   const on = EVP.filter((p) => p.on).length;
   return `<div class="evpl"><div class="evplh"><b>읽은 자료 ${EVP.length}건</b> <span class="muted small">저장할 것만 체크 · 날짜를 못 찾은 것은 골라 주세요</span><span class="r"><button class="btn sm ghost" id="evClr" type="button">비우기</button><button class="btn sm pri" id="evSave" type="button"${on ? '' : ' disabled'}>저장 ${on}건</button></span></div>
     ${EVP.map((p, i) => `<div class="evpi"><input type="checkbox" data-evp="${i}"${p.on ? ' checked' : ''}${p.d.isList ? ' disabled title="목록 페이지는 회의 · 교육 내용이 없어 저장하지 않습니다 — 노션에서 「하위 페이지 포함」을 켜고 다시 내보내 주세요"' : ' title="저장할 것"'}><span class="evd">${p.d.date ? esc(p.d.date) : `<input type="date" data-evdate="${i}" title="날짜를 못 찾았습니다 — 골라 주세요">`}</span><span class="evt">${esc(p.d.time || '')}</span><span class="chip evkind">${esc(p.d.kind)}</span><b class="evtt" title="${esc(p.name || '')}">${esc(p.d.title)}</b>
@@ -2556,7 +2608,9 @@ async function evSaveNow() {
 }
 function bindEvSettings() {
   const drop = $('evDrop'); if (!drop) return;
-  $('evHome').onchange = (e) => { evHomeSel = e.target.value; renderSettings('ev'); };
+  $('evProj').onchange = (e) => { const hs = evProjHomes(e.target.value); if (hs.length) evHomeSel = hs[0].ref; renderSettings('ev'); };
+  if ($('evHome')) $('evHome').onchange = (e) => { evHomeSel = e.target.value; renderSettings('ev'); };
+  $('evReset').onclick = () => { const h = EV.homes.find((x) => x.ref === evHomeSel); if (h) evResetProj(evProjOf(h)); };
   $('evPick').onclick = () => $('evFile').click();
   $('evFile').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) evAddFiles(fs); };
   ['dragenter', 'dragover'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; drop.classList.add('on'); }));
@@ -2781,14 +2835,14 @@ const MAN = [
   { g: '근거 (왜 만들었나)', id: 'evai', t: 'AI 로 정리해서 넣기 — 프롬프트 · 결과 붙여 넣기', img: 'ev_add',
     lead: '노션 · 워드 · 메모 회의록을 AI(Claude 등)에 맡기고, 나온 결과를 통째로 붙여 넣으면 <b>사양서에 바로 이어집니다</b>(맞음 · 아님 확인 없이).',
     sum: ['<b>프롬프트 복사</b>: 이 자리 사양서 목록(화면 이름 [ID] · 기준 화면 + 개요 · 메뉴 · 배경 · 바뀐 것 · 요청 · 결정 · 이력 · 화면 말) + 결과 형식', 'AI 에 회의록 파일(<code>.md</code> · <code>.docx</code> · <code>.pdf</code> · 메모)을 함께 첨부', '결과(<code>@@근거 v1</code> 코드 블록)를 통째로 붙여 넣고 <b>읽기</b> → <b>저장</b>', '저장하면 AI 가 이은 줄 = <b>확인됨</b> · 「AI 연결」 이유가 붙음'],
-    steps: ['<b>폴더 · 설정 → 근거 자료</b> 카드에서 <b>저장할 곳</b>을 고릅니다.<span class="sub">프롬프트에 들어가는 사양서 목록이 이 자리(프로젝트) 것입니다.</span>', '<b>프롬프트 복사</b> → Claude 같은 AI 대화창에 붙여 넣고, 회의록 · 교육 파일을 첨부해 보냅니다.<span class="sub">노션은 내보낸 .md(.zip 을 풀어서) · 워드는 .docx 그대로 · 여러 파일을 한 번에 첨부해도 됩니다.</span>', 'AI 답의 코드 블록을 통째로 복사해 <b>AI 결과</b> 칸에 붙여 넣고 <b>읽기</b>.<span class="sub">미리보기에 「AI 연결 N줄 · 사양서 N」 · 목록에서 못 찾은 화면은 「못 찾은 화면 N」(잇지 않음)</span>', '미리보기를 보고 <b>저장</b>.<span class="sub">날짜가 빈 자료는 날짜 칸에서 골라 줍니다.</span>'],
+    steps: ['<b>폴더 · 설정 → 근거 자료</b> 카드에서 <b>저장할 곳</b>(프로젝트)을 고릅니다.<span class="sub">묶은 프로젝트는 묶음 이름 하나로 나옵니다 — 예) 「동아일렉콤 (묶음: 동아일렉콤A · 동아일렉콤B)」. 프롬프트에는 묶음 안 사양서가 모두 들어가고, 근거도 묶음 전체에서 잇습니다.</span>', '<b>프롬프트 복사</b> → Claude 같은 AI 대화창에 붙여 넣고, 회의록 · 교육 파일을 첨부해 보냅니다.<span class="sub">노션은 내보낸 .md(.zip 을 풀어서) · 워드는 .docx 그대로 · 여러 파일을 한 번에 첨부해도 됩니다.</span>', 'AI 답의 코드 블록을 통째로 복사해 <b>AI 결과</b> 칸에 붙여 넣고 <b>읽기</b>.<span class="sub">미리보기에 「AI 연결 N줄 · 사양서 N」 · 목록에서 못 찾은 화면은 「못 찾은 화면 N」(잇지 않음)</span>', '미리보기를 보고 <b>저장</b>.<span class="sub">날짜가 빈 자료는 날짜 칸에서 골라 줍니다.</span>'],
     tip: '파일 내용은 AI 대화창으로만 갑니다. 이 사이트는 붙여 넣은 결과만 프로젝트 폴더 <code>_근거/</code> 에 씁니다.<br>같은 회의(날짜 + 제목)를 다시 넣으면 새 결과로 바꿉니다 — 「아님」 · 메모는 그대로 둡니다. AI 로 넣은 자료는 자동 후보를 찾지 않습니다.<br>잘못 이은 것은 근거 탭에서 <b>되돌리기</b>(후보로) → <b>✕ 아님</b>.',
     go: [MG('AI 로 정리해서 넣기 열기', '#/settings/ev')] },
   { g: '근거 (왜 만들었나)', id: 'evadd', t: '근거 자료 넣기 — 노션 내보내기 파일', img: '',
     lead: '노션의 회의록 · 교육 보고서를 넣으면 <b>사양서 후보를 자동으로</b> 찾습니다.',
     sum: ['끌어다 놓기: <code>.md</code> 여러 개 · <code>.zip</code>(노션 내보내기 그대로)', '붙여 넣기: 노션 페이지에서 <span class="mkbd">Ctrl</span> + <span class="mkbd">A</span> → <span class="mkbd">Ctrl</span> + <span class="mkbd">C</span>', '미리보기: 날짜 · 시간 · 제목 · 결정 / 액션 / 질의 수', '저장 = 프로젝트 폴더 <code>_근거/</code> · PC 밖으로 안 나감'],
-    steps: ['<b>폴더 · 설정 → 근거 자료</b> 카드로 갑니다.<span class="sub">사양서 근거 탭의 「근거 자료 넣기」로도 갑니다.</span>', '<b>저장할 곳</b>(작업공간 · 사양서 폴더)을 고릅니다.', '노션에서 내보낸 <code>.md</code> · <code>.zip</code>을 끌어다 놓거나, 글을 붙여 넣고 <b>읽기</b>.<span class="sub">노션: 「회의록」 같은 목록 페이지를 열고 오른쪽 위 ⋯ → 내보내기 → <b>Markdown 및 CSV</b> · <b>하위 페이지 포함</b> 켜기 → 받은 .zip 그대로</span><span class="sub">하위 페이지 포함을 끄면 목록 페이지 하나만 들어옵니다(미리보기에 「목록 페이지 · 링크 N」).</span>', '미리보기를 보고 <b>저장</b>.<span class="sub">날짜를 못 찾은 자료는 날짜 칸에서 골라 줍니다. 목록 페이지는 처음부터 저장 체크가 꺼져 있습니다.</span>'],
-    tip: '처음 저장할 때 브라우저가 <b>파일 수정 허용</b>을 묻습니다. 「변경 사항 저장」을 눌러 주세요.<br>사이트는 요약하지 않습니다. 대화창의 Claude 에게 <b>「근거 업데이트」</b>라고 하면 같은 모양으로 정리해 넣을 수 있습니다.',
+    steps: ['<b>폴더 · 설정 → 근거 자료</b> 카드로 갑니다.<span class="sub">사양서 근거 탭의 「근거 자료 넣기」로도 갑니다.</span>', '<b>저장할 곳</b>(프로젝트 · 묶음이면 묶음 이름)을 고릅니다.<span class="sub">한 프로젝트에 폴더가 여럿이면 옆에 <b>폴더</b> 칸이 나옵니다 — 보통 그대로 두세요(자료가 이미 있는 곳에 모읍니다).</span>', '노션에서 내보낸 <code>.md</code> · <code>.zip</code>을 끌어다 놓거나, 글을 붙여 넣고 <b>읽기</b>.<span class="sub">노션: 「회의록」 같은 목록 페이지를 열고 오른쪽 위 ⋯ → 내보내기 → <b>Markdown 및 CSV</b> · <b>하위 페이지 포함</b> 켜기 → 받은 .zip 그대로</span><span class="sub">하위 페이지 포함을 끄면 목록 페이지 하나만 들어옵니다(미리보기에 「목록 페이지 · 링크 N」).</span>', '미리보기를 보고 <b>저장</b>.<span class="sub">날짜를 못 찾은 자료는 날짜 칸에서 골라 줍니다. 목록 페이지는 처음부터 저장 체크가 꺼져 있습니다.</span>'],
+    tip: '처음 저장할 때 브라우저가 <b>파일 수정 허용</b>을 묻습니다. 「변경 사항 저장」을 눌러 주세요.<br><b>근거 초기화</b>(저장할 곳 오른쪽): 고른 프로젝트(묶음이면 묶은 프로젝트 모두)의 넣은 자료 · 맞음 · 아님 · 메모 · 직접 추가를 한꺼번에 지웁니다. 지우기 전에 건수를 보여 주고 한 번 더 묻습니다 — 원문 파일은 휴지통에 남지 않습니다. 사양서 · 목업 · 대화메모는 그대로입니다.<br>사이트는 요약하지 않습니다. 대화창의 Claude 에게 <b>「근거 업데이트」</b>라고 하면 같은 모양으로 정리해 넣을 수 있습니다.',
     go: [MG('근거 자료 넣기 열기', '#/settings/ev')] },
   { g: '근거 (왜 만들었나)', id: 'evtab', t: '사양서 근거 탭 · 왜 만들었나', img: 'ev_tab',
     lead: '사양서마다 <b>어느 회의 · 교육에서 정한 것인지</b> 봅니다.',
