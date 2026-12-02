@@ -785,10 +785,19 @@ button.evb.no:hover{border-color:var(--warn);color:var(--warn)}
 .evhome label{display:flex;align-items:center;gap:8px;font-weight:700;font-size:calc(13px*var(--fz));min-width:0;flex:1 1 320px}
 .evhome select{flex:1;min-width:0;height:34px;border:1px solid var(--line2);border-radius:9px;padding:0 10px;background:var(--surface);color:var(--ink);font:inherit}
 .evpath{font-size:calc(11.5px*var(--fz));color:var(--ink3);overflow-wrap:anywhere}
-.evhome label.evdir{flex:0 1 280px;font-weight:600}
-.btn.evreset{margin-left:auto;color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
+.btn.evreset{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
 .btn.evreset:hover:not(:disabled){background:color-mix(in srgb,var(--bad) 12%,transparent)}
-.evmem{margin:-4px 0 10px}
+/* 저장할 곳 — 근거 카드에서 가장 먼저 고르는 것 */
+.evtgt{margin:14px 0;padding:14px 16px;border:2px solid var(--brand);border-radius:14px;background:var(--brand-soft)}
+.evtgth{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
+.evtgth b{font-size:calc(16px*var(--fz));color:var(--brand-ink)}
+.evstep{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--brand);color:#fff;font-weight:800;font-size:calc(13px*var(--fz))}
+.evtgtr{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.evtgtr select{flex:1 1 360px;min-width:0;height:44px;border:2px solid var(--brand);border-radius:10px;padding:0 12px;background:var(--surface);color:var(--ink);font:inherit;font-weight:700;font-size:calc(15px*var(--fz));cursor:pointer}
+.evtgtr select:focus{outline:3px solid var(--brand-line);outline-offset:1px}
+.evtgtr .btn.evreset{height:44px}
+.evtgtd{margin-top:10px;font-size:calc(13px*var(--fz));line-height:1.6}
+.evtgtd code{overflow-wrap:anywhere}
 .evdrop{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:18px;border:2px dashed var(--line2);border-radius:14px;background:var(--surface2);transition:border-color .15s,background .15s}
 .evdrop.on{border-color:var(--brand);background:var(--brand-soft)}
 .evdrop>svg{flex:none;width:30px;height:30px;fill:none;stroke:var(--brand);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
