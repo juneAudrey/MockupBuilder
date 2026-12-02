@@ -683,8 +683,8 @@ pre.code .p{color:#ff9fd2;font-weight:600}
 .manl{display:grid;grid-template-columns:230px minmax(0,1fr);gap:22px;align-items:start}
 .mtoc{position:sticky;top:76px;max-height:calc(100vh - 96px);overflow:auto;padding:12px 10px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line)}
 .mtoc b{display:block;font-size:calc(12px*var(--fz));color:var(--ink3);margin:10px 8px 4px;letter-spacing:.02em}.mtoc b:first-child{margin-top:0}
-.mtoc a{display:block;padding:5px 8px;border-radius:7px;font-size:calc(13.5px*var(--fz));color:var(--ink2)}
-.mtoc a:hover{background:var(--surface2);color:var(--ink)}.mtoc a.on{background:var(--brand-soft);color:var(--brand-ink);font-weight:700}
+.mtoc a{display:block;margin-left:14px;padding:5px 8px 5px 12px;border-left:2px solid var(--line2);border-radius:0 7px 7px 0;font-size:calc(13.5px*var(--fz));color:var(--ink2)}
+.mtoc a:hover{background:var(--surface2);color:var(--ink)}.mtoc a.on{background:var(--brand-soft);color:var(--brand-ink);font-weight:700;border-left-color:var(--brand)}
 .mhero{padding:26px 28px}
 .mhero h1{margin:0 0 8px;font-size:calc(28px*var(--fz));letter-spacing:-.03em}
 .mhero p{margin:0;color:var(--ink2);line-height:1.75}

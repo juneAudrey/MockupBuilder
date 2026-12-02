@@ -2222,7 +2222,8 @@ function evAddText(text, name, url) {
   if (!String(text || '').trim()) return false;
   const d = SF.evParse(String(text), name || '');
   if (evUrl(url)) d.url = evUrl(url);
-  const o = { name: name || '붙여 넣은 글', d, on: true };
+  // 읽은 줄이 없는 글(노션 폴더 페이지 · 목차만 있는 글)은 처음부터 「저장 안 함」 — 미리 보기에서 다시 켤 수 있음
+  const o = { name: name || '붙여 넣은 글', d, on: d.lines.length > 0 };
   const k = EVP.findIndex((p) => p.d.id === d.id);
   if (k >= 0) EVP[k] = o; else EVP.push(o);
   return true;

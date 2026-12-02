@@ -631,6 +631,8 @@
       const l0 = raw[i];
       if (!l0.trim()) continue;
       if (/^\s*(```|---+\s*$|<!--)/.test(l0)) continue;
+      // 노션 내보내기의 하위 페이지 링크 줄(폴더 페이지의 목차) — [제목](폴더/제목 id.md) · 근거 줄이 아님
+      if (/^\s*[-*]?\s*\[[^\]]*\]\([^\n]*\.(?:md|csv)\)\s*$/i.test(l0)) continue;
       // 표 한 줄: | a | b | 또는 a<TAB>b
       let cells = null;
       if (/^\s*\|.*\|\s*$/.test(l0)) { if (/^[\s|:\-]+$/.test(l0)) continue; cells = l0.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim()); }
