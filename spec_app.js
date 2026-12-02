@@ -2342,7 +2342,7 @@ function evPrevHtml() {
   const on = EVP.filter((p) => p.on).length;
   return `<div class="evpl"><div class="evplh"><b>읽은 자료 ${EVP.length}건</b> <span class="muted small">저장할 것만 체크 · 날짜를 못 찾은 것은 골라 주세요</span><span class="r"><button class="btn sm ghost" id="evClr" type="button">비우기</button><button class="btn sm pri" id="evSave" type="button"${on ? '' : ' disabled'}>저장 ${on}건</button></span></div>
     ${EVP.map((p, i) => `<div class="evpi"><input type="checkbox" data-evp="${i}"${p.on ? ' checked' : ''}${p.d.isList ? ' disabled title="목록 페이지는 회의 · 교육 내용이 없어 저장하지 않습니다 — 노션에서 「하위 페이지 포함」을 켜고 다시 내보내 주세요"' : ' title="저장할 것"'}><span class="evd">${p.d.date ? esc(p.d.date) : `<input type="date" data-evdate="${i}" title="날짜를 못 찾았습니다 — 골라 주세요">`}</span><span class="evt">${esc(p.d.time || '')}</span><span class="chip evkind">${esc(p.d.kind)}</span><b class="evtt" title="${esc(p.name || '')}">${esc(p.d.title)}</b>
-      <span class="evc">결정 ${p.d.n.dec} · 액션 ${p.d.n.act} · 질의 ${p.d.n.q}${p.d.n.req ? ` · 요청 ${p.d.n.req}` : ''} · 줄 ${p.d.lines.length}</span>${have.has(idOf(p.d)) ? '<span class="chip warn" title="같은 날짜 · 제목의 자료가 이미 있습니다 — 저장하면 새 글로 바꿉니다(이어 둔 것은 그대로)">이미 있음 · 바꿈</span>' : ''}${p.d.isList ? `<span class="chip warn" title="하위 페이지 링크 ${p.d.pageLinks}개만 있는 목록 페이지입니다 — 링크된 회의 · 교육 페이지 내용은 이 내보내기에 들어 있지 않아 저장하지 않습니다. 노션 ⋯ → 내보내기에서 「하위 페이지 포함」을 켜고 다시 받은 .zip 을 넣어 주세요.">목록 페이지 · 링크 ${p.d.pageLinks} · 저장 안 함</span>` : !p.d.lines.length ? '<span class="chip warn" title="결정 · 액션 · 질의 · 내용 줄을 하나도 읽지 못했습니다">읽은 줄 없음</span>' : ''}${evUrl(p.d.url) ? '<span class="chip" title="노션 주소가 있습니다">노션</span>' : ''}${p.ai ? `<span class="chip evaic" title="${esc([...new Set(p.ai.map((a) => a.spec.name))].join(' · ') || 'AI 가 이은 사양서가 없습니다')}">AI 연결 ${p.ai.length}줄 · 사양서 ${p.nRef}</span>` : ''}${p.miss && p.miss.length ? `<span class="chip warn" title="사양서 목록에서 찾지 못해 잇지 않습니다:\n${esc(p.miss.join('\n'))}">못 찾은 화면 ${p.miss.length}</span>` : ''}</div>`).join('')}</div>`;
+      <span class="evc">결정 ${p.d.n.dec} · 액션 ${p.d.n.act} · 질의 ${p.d.n.q}${p.d.n.req ? ` · 요청 ${p.d.n.req}` : ''} · 줄 ${p.d.lines.length}</span>${have.has(idOf(p.d)) ? '<span class="chip warn" title="같은 날짜 · 제목의 자료가 이미 있습니다 — 저장하면 새 글로 바꿉니다(이어 둔 것은 그대로)">이미 있음 · 바꿈</span>' : ''}${p.d.isList ? `<span class="chip warn" title="하위 페이지 링크 ${p.d.pageLinks}개만 있는 목록 페이지입니다 — 링크된 회의 · 교육 페이지 내용은 이 내보내기에 들어 있지 않아 저장하지 않습니다. 노션 ⋯ → 내보내기에서 「하위 페이지 포함」을 켜고 다시 받은 .zip 을 넣어 주세요.">목록 페이지 · 링크 ${p.d.pageLinks} · 저장 안 함</span>` : !p.d.lines.length ? '<span class="chip warn" title="결정 · 액션 · 질의 · 내용 줄을 하나도 읽지 못했습니다">읽은 줄 없음</span>' : ''}${evUrl(p.d.url) ? '<span class="chip" title="노션 주소가 있습니다">노션</span>' : ''}${p.ai ? `<span class="chip evaic" title="${esc([...new Set(p.ai.map((a) => a.spec.name))].join(' · ') || 'AI 가 이은 사양서가 없습니다')}">AI 연결 ${p.ai.length}줄 · 사양서 ${p.nRef}</span>` : ''}${p.miss && p.miss.length ? `<span class="chip warn" title="사양서 목록에서 찾지 못해 잇지 않습니다:\n${esc(p.miss.join('\n'))}">못 찾은 화면 ${p.miss.length}</span>` : ''}${p.lost && p.lost.length ? `<span class="chip warn" title="저장할 글에서 이 줄을 찾지 못해 잇지 않습니다(너무 짧은 줄 등) — 저장 뒤 사양서 근거 탭의 「근거 직접 추가」로 넣어 주세요:\n${esc(p.lost.join('\n'))}">못 이은 줄 ${p.lost.length}</span>` : ''}</div>`).join('')}</div>`;
 }
 function evAddText(text, name, url) {
   if (!String(text || '').trim()) return false;
@@ -2445,9 +2445,11 @@ function evAiPrompt(t) {
 [규칙]
 1. 회의 · 교육 한 편 = 「=== 자료」 블록 하나. 한 파일에 날짜가 다른 회의가 여럿이면 날짜마다 블록을 나눈다.
    하위 페이지 링크(목차)만 있는 파일은 건너뛴다.
-2. 머리: 날짜는 YYYY-MM-DD(모르면 비움) · 시간은 14:00~15:30 꼴(없으면 비움) · 종류는 회의 / 교육 / 메모 중 하나 ·
-   제목은 원문 제목 · 노션은 파일 안에 노션 주소가 있을 때만 · 요약은 한 줄.
-3. 줄은 「[종류] 글」 한 줄에 한 문장. 종류 = 결정 · 요청 · 질의 · 답변 · 액션 · 내용 중 하나.
+2. 머리: 날짜는 YYYY-MM-DD(모르면 비움) · 시간은 14:00~15:30 꼴(없으면 비움) · 종류는 회의 / 교육 / 메모 중 하나(섞이면 제목에 가까운 것) ·
+   제목은 원문 제목 · 노션은 파일 안의 노션 주소, 없으면 파일 이름 끝 32자리 영문 · 숫자(노션 페이지 id)로 https://www.notion.so/<32자리> (둘 다 없으면 비움) ·
+   참석은 참석자 · 강사 · 교육 대상(없으면 비움) · 모듈은 다룬 업무(영업 · 구매 · 재고 · 생산 · 품질 따위, 없으면 비움) · 요약은 한 줄.
+3. 줄은 「[종류] 글」 한 줄에 한 문장. 종류 = 결정 · 요청 · 질의 · 답변 · 액션 · 내용 중 하나(다른 말 — 이슈 · 확인 · 결정사항 — 은 쓰지 않는다).
+   「질의: … / 답변: …」 처럼 한 줄에 둘이면 [질의] · [답변] 두 줄로 나눈다.
    글은 원문 문장을 거의 그대로(300자 이내) 쓴다 — 지어내거나 여러 문장을 합치지 않는다. 줄 안에서 줄을 바꾸지 않는다.
 4. 사양서와 이어지는 줄 바로 아래에 「→ 화면 이름 [ID] | 이유」 를 쓴다. 여러 화면이면 → 줄을 여러 개 쓴다.
    「화면 이름 [ID]」 는 사양서 목록에 있는 그대로 복사한다(목록에 없는 화면은 쓰지 않는다).
@@ -2461,7 +2463,8 @@ function evAiPrompt(t) {
    분명히 그 화면 이야기이면 잇는다. 같은 업무의 화면이 여럿이면(등록 · 조회 · 팝업) 내용(조회인지 등록인지, 바뀐 것)이 맞는 쪽만.
    시연 순서 · 일정 · 환경(운영DB · 계정) · 표준 기능 소개처럼 사양서와 상관없는 줄은 잇지 않는다. 애매하면 잇지 않는다.
    이유는 40자 안팎 — 회의의 어느 말이 사양서의 어느 칸(개요 · 요청 · 결정 · 바뀐 것 · 이력)과 맞는지.
-5. 사양서와 이어지는 줄은 빠짐없이 쓴다. 이어지지 않는 줄은 결정 · 요청만 남긴다(나머지는 뺀다).
+5. 사양서와 이어지는 줄은 종류와 상관없이 빠짐없이 쓴다. 이어지지 않는 줄은 결정 · 요청만 남긴다(나머지는 뺀다).
+   같은 결정이 본문과 「결정사항」 표 · 목록에 두 번 나오면 더 자세한 한 줄만 쓴다(같은 뜻을 두 번 쓰지 않는다).
 6. 답 전체를 코드 블록 하나(\`\`\`) 안에 쓴다. 코드 블록 앞뒤에 설명을 쓰지 않는다. 첫 줄 「@@근거 v1」, 끝 줄 「@@끝」.
 
 [출력 형식] (아래 글과 화면은 모양을 보이기 위한 예)
@@ -2474,6 +2477,7 @@ function evAiPrompt(t) {
 제목: 영업 업무 회의
 노션: https://www.notion.so/…
 참석: 영업팀, 컨설턴트
+모듈: 영업
 요약: 수주 화면 납기 관리 방식 결정
 [결정] 수주현황 화면에 변경 납기일 컬럼을 추가하고 마지막 변경 1건만 보인다.
 → 수주현황조회(S) [SDSOQUI0000] | 변경 납기일 컬럼 추가 결정
@@ -2526,8 +2530,11 @@ function evAiParse(text, pool) {
       it.refs.push({ raw: clean(left), why: clean(right).replace(/^(이유|근거|까닭)\s*[:：]\s*/, '').slice(0, 200), spec: evAiFind(left, pool) });
       continue;
     }
-    const im = l.match(/^[-*•]?\s*[[【]\s*([가-힣a-zA-Z]{1,4})\s*[\]】]\s*(.+)$/);
-    if (im && EV_AIK[im[1].replace(/\s/g, '')]) {
+    const im = l.match(/^[-*•]?\s*[[【]\s*([가-힣a-zA-Z][가-힣a-zA-Z\s]{0,7})\s*[\]】]\s*(.+)$/);
+    if (im) {
+      // 형식 밖 종류(「[결정사항]」 「[이슈]」 「[확인]」)도 버리지 않는다 — 버리면 아래 「→」 줄이 앞 줄에 붙어 엉뚱한 줄이 이어진다
+      const kw = im[1].replace(/\s/g, '');
+      const kk = EV_AIK[kw] || (/결정|합의|확정/.test(kw) ? 'dec' : /요청|요구/.test(kw) ? 'req' : /질|문의/.test(kw) ? 'q' : /답|회신/.test(kw) ? 'a' : /액션|조치|할일|후속|todo/i.test(kw) ? 'act' : 'note');
       let t = clean(im[2]).replace(/^(결정|요청|질의|질문|답변|액션|조치|내용)\s*[:：]\s*/, '');
       const inl = t.match(/^(.*?)\s+(?:→|=>|⇒|➜)\s+(.*\[[^\]]+\].*)$/); // 한 줄에 「글 → 화면 [ID] | 이유」 로 쓴 것
       const refs = [];
@@ -2536,7 +2543,8 @@ function evAiParse(text, pool) {
         const bar = inl[2].search(/[|｜]/), left = bar >= 0 ? inl[2].slice(0, bar) : inl[2], right = bar >= 0 ? inl[2].slice(bar + 1) : '';
         refs.push({ raw: clean(left), why: clean(right).replace(/^(이유|근거|까닭)\s*[:：]\s*/, '').slice(0, 200), spec: evAiFind(left, pool) });
       }
-      it = { k: EV_AIK[im[1].replace(/\s/g, '')], t, refs }; if (t.length >= 4) d.items.push(it); else it = null;
+      // 짧은 줄도 넣는다 — 저장 글에서 빠지면(4자 미만) 아래 → 와 함께 「못 이은 줄」로 알린다
+      it = { k: kk, t, refs }; if (t) d.items.push(it); else it = null;
       continue;
     }
     const hm = !d.items.length && l.match(/^[-*•]?\s*([가-힣A-Za-z]{1,4})\s*[:：]\s*(.*)$/);
@@ -2549,22 +2557,23 @@ function evAiParse(text, pool) {
 function evAiDoc(b, n) {
   const m = b.meta, nd = SF.nDate ? SF.nDate(m.date) : '';
   const kind = /교육/.test(m.kind || '') ? '교육' : /메모/.test(m.kind || '') ? '메모' : m.kind ? String(m.kind).slice(0, 10) : /교육/.test(m.title || '') ? '교육' : '회의';
-  const head = { date: nd || (/^\d{4}-\d{2}-\d{2}$/.test(m.date || '') ? m.date : ''), time: m.time || '', kind, title: m.title || `AI 정리 자료 ${n}`, people: m.people || '', modules: m.modules || '', url: evUrl(m.url), summary: m.summary || '', project: '', by: 'ai' };
+  const head = { date: nd || (/^\d{4}-\d{2}-\d{2}$/.test(m.date || '') ? m.date : ''), time: m.time || '', kind, title: m.title || `AI 정리 자료 ${n}`, people: m.people || '', modules: m.modules || '', url: evUrl(m.url) || (String(m.url || '').match(/\b[0-9a-f]{32}\b/i) ? 'https://www.notion.so/' + String(m.url).match(/\b[0-9a-f]{32}\b/i)[0] : ''), summary: m.summary || '', project: '', by: 'ai' };
   const body = `<!-- AI 결과 붙여 넣기로 넣은 글 — 원문에서 근거 줄만 정리한 것 -->\n${b.items.map((x) => `- ${EV_AIW[x.k] ? EV_AIW[x.k] + ': ' : ''}${x.t}`).join('\n')}\n`;
   const d = SF.evParse(SF.evDoc({ ...head, id: '', body }), '');
   d.by = 'ai';
   // 블록 줄 차례대로 읽은 줄과 짝 맞춤(「질의: … / 답변: …」 처럼 한 줄이 둘로 나뉘어도)
   const ln = d.lines; let j = 0;
-  const links = [];
+  const links = [], lost = [];
   b.items.forEach((x) => {
     const z = evNorm0(x.t), hs = [];
     while (j < ln.length && z.includes(evNorm0(ln[j].t))) { hs.push(ln[j]); j++; }
     if (!hs.length) { const k = ln.findIndex((o) => evNorm0(o.t) === z); if (k >= 0) hs.push(ln[k]); }
+    if (!hs.length && x.refs.some((r) => r.spec)) lost.push(x.t); // 저장 글에서 그 줄을 못 찾음(너무 짧은 줄 등) — 조용히 빠지지 않게 알린다
     x.refs.forEach((r) => { if (r.spec) hs.forEach((o) => links.push({ h: o.h, t: o.t, k: o.k, spec: r.spec, why: r.why || '' })); });
   });
   const miss = [...new Set(b.items.flatMap((x) => x.refs.filter((r) => !r.spec).map((r) => r.raw)))];
   const nRef = new Set(links.map((x) => x.spec.key)).size;
-  return { name: 'AI 결과', d, on: d.lines.length > 0, ai: links, miss, nRef };
+  return { name: 'AI 결과', d, on: d.lines.length > 0, ai: links, miss, lost, nRef };
 }
 const evNorm0 = (t) => String(t || '').replace(/\s+/g, '');
 function evAiRead(text) {
@@ -2573,15 +2582,15 @@ function evAiRead(text) {
   const pool = evAiPool(tg);
   const blocks = evAiParse(text, pool);
   if (!blocks.length) { toast('AI 결과를 읽지 못했습니다 — 「=== 자료」 블록과 「[결정] …」 줄이 있는지 확인해 주세요(프롬프트를 다시 복사해 쓰면 형식이 맞습니다)'); return 0; }
-  let nl = 0, nm = 0;
+  let nl = 0, nm = 0, nlost = 0;
   blocks.forEach((b, i) => {
     const o = evAiDoc(b, i + 1);
     const k = EVP.findIndex((p) => p.d.id === o.d.id);
     if (k >= 0) EVP[k] = o; else EVP.push(o);
-    nl += o.ai.length; nm += o.miss.length;
+    nl += o.ai.length; nm += o.miss.length; nlost += o.lost.length;
   });
   evPrevDraw();
-  toast(`AI 결과 ${blocks.length}건 읽음 · 이을 줄 ${nl}${nm ? ` · 목록에서 못 찾은 화면 ${nm}` : ''} — 확인 후 「저장」`);
+  toast(`AI 결과 ${blocks.length}건 읽음 · 이을 줄 ${nl}${nm ? ` · 목록에서 못 찾은 화면 ${nm}` : ''}${nlost ? ` · 너무 짧아 못 이은 줄 ${nlost}` : ''} — 확인 후 「저장」`);
   return blocks.length;
 }
 function evPrevDraw() { const el = $('evPrev'); if (!el) return; el.innerHTML = evPrevHtml(); bindEvPrev(); }
