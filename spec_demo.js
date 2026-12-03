@@ -187,13 +187,14 @@
       s0.olds = [{ no: 1, label: '2026-11-10 확정', name: s0.revisions[1].name, path: '', date: '2026-11-10', lines: SF.oldLines(first) }];
     }
     // 진척 현황판 예시: 도구 작업공간의 프로그램 폴더 (초안만 · 확정 뒤 고친 초안 포함)
-    const prog = (sp, o) => ({ key: sp.key, project: sp.project, workspace: sp.workspace, module: sp.module, programId: sp.programId, name: sp.name, folder: '', draft: 'x', draftAt: sp.confirmedAt, conf: 'x', confAt: sp.confirmedAt, newer: false, mockups: sp.mockups.length, memo: !!sp.memo, memoAt: '', open: 0, openLines: [], ...o });
+    // 작성 간트 예시: draftFirst = 가장 이른 초안 날짜 · confHist = 확정 기록 시각(첫 확정 · 재확정)
+    const prog = (sp, o) => ({ key: sp.key, project: sp.project, workspace: sp.workspace, module: sp.module, programId: sp.programId, name: sp.name, folder: '', draft: 'x', draftAt: sp.confirmedAt, conf: 'x', confAt: sp.confirmedAt, newer: false, mockups: sp.mockups.length, memo: !!sp.memo, memoAt: '', open: 0, openLines: [], draftFirst: sp.confirmedAt, confHist: [sp.confirmedAt + ' 17:00'], ...o });
     const programs = [
-      prog(specs[0], { memoAt: '2026-11-13', open: 1, openLines: ['확인 필요: 영업그룹 콤보를 수주등록(S)과 같은 서비스로 맞출지'] }),
-      prog(specs[1], { draftAt: '2026-11-21', newer: true, memoAt: '2026-11-18', open: 1, openLines: ['미확정: 확정취소 권한을 누구에게 줄지'] }),
-      prog(specs[2], {}),
-      { key: '예시상사/설계/SD/출하지시현황(S)', project: '예시상사', workspace: '설계', module: 'SD', programId: '미정', name: '출하지시현황(S)', folder: '', draft: 'x', draftAt: '2026-11-27', conf: '', confAt: '', newer: false, mockups: 1, memo: true, memoAt: '2026-11-27', open: 2, openLines: ['미확정: 출하지시 취소분을 보일지', '질문: 창고 조건을 필수로 할지'] },
-      { key: '예시상사/설계/MM/구매요청현황(S)', project: '예시상사', workspace: '설계', module: 'MM', programId: 'MMRQQUI9003', name: '구매요청현황(S)', folder: '', draft: 'x', draftAt: '2026-11-29', conf: '', confAt: '', newer: false, mockups: 0, memo: false, memoAt: '', open: 0, openLines: [] },
+      prog(specs[0], { memoAt: '2026-11-13', open: 1, openLines: ['확인 필요: 영업그룹 콤보를 수주등록(S)과 같은 서비스로 맞출지'], draftFirst: '2026-11-06', confHist: ['2026-11-10 16:20', '2026-11-13 15:46'] }),
+      prog(specs[1], { draftAt: '2026-11-21', newer: true, memoAt: '2026-11-18', open: 1, openLines: ['미확정: 확정취소 권한을 누구에게 줄지'], draftFirst: '2026-11-16', confHist: ['2026-11-18 17:35'] }),
+      prog(specs[2], { draftFirst: '2026-11-19', confHist: ['2026-11-20 10:31'] }),
+      { key: '예시상사/설계/SD/출하지시현황(S)', project: '예시상사', workspace: '설계', module: 'SD', programId: '미정', name: '출하지시현황(S)', folder: '', draft: 'x', draftAt: '2026-11-27', conf: '', confAt: '', newer: false, mockups: 1, memo: true, memoAt: '2026-11-27', open: 2, openLines: ['미확정: 출하지시 취소분을 보일지', '질문: 창고 조건을 필수로 할지'], draftFirst: '2026-11-24', confHist: [] },
+      { key: '예시상사/설계/MM/구매요청현황(S)', project: '예시상사', workspace: '설계', module: 'MM', programId: 'MMRQQUI9003', name: '구매요청현황(S)', folder: '', draft: 'x', draftAt: '2026-11-29', conf: '', confAt: '', newer: false, mockups: 0, memo: false, memoAt: '', open: 0, openLines: [], draftFirst: '2026-11-29', confHist: [] },
     ];
     return { schema: SF.SCHEMA, revs: SF.INDEX_REVS, builtAt: new Date().toISOString(), warnings: ['[예시] 실제 폴더를 연결하면 읽기 경고가 여기에 나옵니다'], specs, programs, evidence: demoEvidence(specs) };
   };

@@ -8,7 +8,7 @@
 (function () {
   const SF = (window.SF = window.SF || {});
   SF.SCHEMA = 3;
-  SF.INDEX_REVS = 4; // 2: 판 번호(초판 · 2판) · 옛 판 내용(olds)을 색인에 담음 · 3: 진척 현황판용 프로그램 목록(programs · 초안만 있는 것 포함) · 4: 근거 자료(evidence · _근거 폴더) — 이보다 낮은 색인은 열 때 다시 동기화를 권한다
+  SF.INDEX_REVS = 5; // 2: 판 번호(초판 · 2판) · 옛 판 내용(olds)을 색인에 담음 · 3: 진척 현황판용 프로그램 목록(programs · 초안만 있는 것 포함) · 4: 근거 자료(evidence · _근거 폴더) · 5: 작성 간트(programs 의 draftFirst · confHist) — 이보다 낮은 색인은 열 때 다시 동기화를 권한다
 
   /* ---------------- IndexedDB (키-값) ---------------- */
   const DBN = 'spec-finder';
@@ -220,8 +220,29 @@
     const name = m ? m[2] : pd.name;
     const last = (re, files) => files.filter((f) => !f.name.startsWith('~$')).reduce((a, f) => { const d = f.name.match(re); if (!d) return a; const v = +d[1] * 1000 + +d[2]; return v > a.v ? { v, f, date: isoDate(d[1]) } : a; }, { v: 0, f: null, date: '' });
     const draftDir = await child(pd.h, '초안', 'dir');
-    const dr = draftDir ? last(DRE, (await listDir(draftDir)).files) : { v: 0, f: null, date: '' };
-    const cf = conf ? last(CRE, (await listDir(conf)).files) : { v: 0, f: null, date: '' };
+    const dFiles = draftDir ? (await listDir(draftDir)).files : [];
+    const dr = draftDir ? last(DRE, dFiles) : { v: 0, f: null, date: '' };
+    const cFiles = conf ? (await listDir(conf)).files : [];
+    const cf = conf ? last(CRE, cFiles) : { v: 0, f: null, date: '' };
+    // 작성 간트: 시작 = 가장 이른 초안 파일 이름 날짜(초안/ · 초안/old/) · 확정 이력 = 확정/_확정기록.json history[].at(없으면 확정본 파일 이름 날짜)
+    const first = (re, files) => files.reduce((a, f) => { if (f.name.startsWith('~$')) return a; const d = f.name.match(re); return d && (!a || d[1] < a) ? d[1] : a; }, '');
+    let df = first(DRE, dFiles);
+    const dOld = draftDir ? await child(draftDir, 'old', 'dir') : null;
+    if (dOld) { const o = first(DRE, (await listDir(dOld)).files); if (o && (!df || o < df)) df = o; }
+    let confHist = [];
+    if (conf) {
+      const rec = await child(conf, '_확정기록.json', 'file');
+      if (rec) {
+        try { const j = JSON.parse(decode(await (await rec.getFile()).arrayBuffer())); confHist = (Array.isArray(j.history) ? j.history : []).map((h) => String((h && h.at) || '').slice(0, 16)).filter((x) => /^\d{4}-\d{2}-\d{2}/.test(x)); }
+        catch (e) { ctx.warn(`[${project} · ${ws}] ${pd.name}: _확정기록.json 읽기 실패 ${e.message || e}`); }
+      }
+      if (!confHist.length) {
+        const cOld = await child(conf, 'old', 'dir');
+        const names = [...cFiles, ...(cOld ? (await listDir(cOld)).files : [])].filter((f) => !f.name.startsWith('~$')).map((f) => (f.name.match(CRE) || [])[1]).filter(Boolean);
+        confHist = [...new Set(names)].map(isoDate);
+      }
+      confHist.sort();
+    }
     const mock = await child(pd.h, '목업', 'dir');
     const nMock = mock ? (await listDir(mock)).files.filter((f) => /\.html?$/i.test(f.name)).length : 0;
     const mf = await child(pd.h, '_대화메모.md', 'file');
@@ -231,7 +252,7 @@
     ctx.programs.push({
       key: `${project}/${ws}/${mod}/${name}`, project, workspace: ws, module: mod, programId: pid, name,
       folder: ctx.root.id + '|' + ctx.relRoot + o.rel,
-      draft: dr.f ? dr.f.name : '', draftAt: dr.date, draftMtime: dm, conf: cf.f ? cf.f.name : '', confAt: cf.date, confMtime: cm,
+      draft: dr.f ? dr.f.name : '', draftAt: dr.date, draftMtime: dm, conf: cf.f ? cf.f.name : '', confAt: cf.date, confMtime: cm, draftFirst: isoDate(df), confHist,
       newer: !!(dm && cm && dm > cm + 60000), mockups: nMock, memo: !!mf, memoAt: mo.at, open: mo.open.length, openLines: mo.open.slice(0, 6).map((l) => l.slice(0, 300)),
     });
   }

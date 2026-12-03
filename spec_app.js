@@ -816,6 +816,7 @@ function render() {
   if (r === 'impact') return renderImpact();
   if (r === 'check') return renderCheck();
   if (r === 'progress') return renderProgress();
+  if (r === 'gantt') return renderGantt();
   if (r === 'gallery') return renderGallery();
   if (r === 'memos') return renderMemos();
   if (r === 'm') { fMod = a; return go(link('q', '') ); }
@@ -1580,7 +1581,7 @@ const ICO = {
   gallery: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5"/>',
   memos: '<path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6M9 18h3"/>',
   evidence: '<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>',
-  manual: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7M9 11.5h5"/>',
+  gantt: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M6 12.5h6M9 16h7"/>',
 };
 const TOOLS = [
   { k: 'impact', t: '영향도', d: '바꾸면 볼 사양서', c: 'var(--k-col)', to: '#/impact' },
@@ -1589,7 +1590,7 @@ const TOOLS = [
   { k: 'gallery', t: '목업 모음', d: '모든 목업을 한곳에', c: 'var(--brand2)', to: '#/gallery' },
   { k: 'memos', t: '결정 메모', d: '결정 · 미확정 모아 보기', c: 'var(--k-logic)', to: '#/memos' },
   { k: 'evidence', t: '근거 확인', d: '회의 · 교육 ↔ 사양서', c: 'var(--k-tbl)', to: '#/evidence' },
-  { k: 'manual', t: '매뉴얼', d: '기능 설명 · 바로 가기', c: 'var(--k-etc)', to: '#/manual' },
+  { k: 'gantt', t: '작성 간트', d: '시작 ~ 확정 일정', c: 'var(--k-svc)', to: '#/gantt' },
 ].map((t) => ({ ...t, i: ICO[t.k] }));
 const toolCrumb = (t) => `<div class="crumb"><a onclick="go('#/')">홈</a>›<span>${t}</span>›<span>${esc(scopeLabel())}</span></div>`;
 const wordRe = (w) => new RegExp('(^|[^A-Za-z0-9_])' + reEsc(w) + '(?![A-Za-z0-9_])', 'i');
@@ -1817,6 +1818,137 @@ function renderProgress() {
   $('pgQ').oninput = (e) => { pgQ = e.target.value.trim(); const p = e.target.selectionStart; renderProgress(); const i = $('pgQ'); i.focus(); i.setSelectionRange(p, p); };
   $('pgX').onclick = () => xlsxDownload(`진척현황_${todayTxt()}.xlsx`, ['모듈', '프로그램ID', '화면 이름', '상태', '확정일', '판', '최근 초안', '표준 대비 추가', '표준 대비 변경', '목업', '확인할 말', '확인할 말 내용', '프로젝트', '작업공간', '출처'],
     rows.map((r) => [r.module, r.idNone ? 'ID 미정' : r.programId, r.name, PST[r.status][0], r.confAt || '', r.rev ? revName(r.rev) : '', r.draftAt || '', r.add, r.chg, r.mockups, r.open, r.openLines.join('\n'), pName(r.project), wName(r), r.source]));
+}
+
+/* ---------------- 작성 간트 ----------------
+ * 진척 현황판과 같은 프로그램 목록(progRows · 범위 안)을 날짜 축에 그린다.
+ * 시작 = 가장 이른 초안 파일 이름 날짜(초안/ · 초안/old/) — 없거나 첫 확정보다 늦으면 「시작 모름」 = 첫 확정일 하루
+ * 확정 = 확정/_확정기록.json 의 확정 시각(첫 확정 · 재확정) — 기록이 없으면 확정본 파일 이름 날짜 · 수기 사양서는 확정일
+ * 초안만 = 첫 초안 ~ 마지막 초안 · 확정 뒤 고침 = 마지막 확정 ~ 마지막 초안(점선)
+ * 기간 = 보이는 사양서의 가장 이른 날 ~ 가장 늦은 날 · 토 · 일 = 휴일 색 */
+const GDAY = 864e5, GWD = ['일', '월', '화', '수', '목', '금', '토'], GW_OK = [18, 28, 42];
+const gD = (s) => (/^\d{4}-\d{2}-\d{2}/.test(String(s || '')) ? new Date(String(s).slice(0, 10) + 'T00:00:00Z') : null);
+const gIso = (d) => (d ? d.toISOString().slice(0, 10) : '');
+const gMd = (d) => (d ? `${d.getUTCMonth() + 1}/${d.getUTCDate()}` : '');
+let gnQ = '', gnMod = '', gnSort = 'se', gnSel = '', GN_CUR = [];
+function ganttRows() {
+  const rows = [], none = [];
+  progRows().forEach((r) => {
+    const confs = (Array.isArray(r.confHist) && r.confHist.length ? r.confHist : r.confAt ? [r.confAt] : []).filter((c) => gD(c)).slice().sort();
+    const e = gD(confs[0]) || gD(r.draftAt) || gD(r.draftFirst);
+    if (!e) { none.push(r); return; }
+    const lc = gD(confs[confs.length - 1]);
+    const l = lc && lc > e ? lc : e;
+    const fx = r.status === 'newer' && gD(r.draftAt) > l ? gD(r.draftAt) : null;
+    const s0 = gD(r.draftFirst), unk = !s0 || s0 > e, s = unk ? e : s0;
+    rows.push({ r, confs, s, e, l, fx, unk, draft: !confs.length, days: Math.round((e - s) / GDAY) + 1 });
+  });
+  return { rows, none };
+}
+function renderGantt() {
+  const { rows: all, none } = ganttRows();
+  const mods = [...new Set(all.map((x) => x.r.module))].sort((a, b) => (Object.keys(MODC).indexOf(a) + 99) % 99 - (Object.keys(MODC).indexOf(b) + 99) % 99 || a.localeCompare(b));
+  if (gnMod && !mods.includes(gnMod)) gnMod = '';
+  const by = {
+    se: (a, b) => a.s - b.s || a.e - b.e || a.l - b.l || a.r.name.localeCompare(b.r.name, 'ko'),
+    e: (a, b) => a.e - b.e || a.s - b.s || a.r.name.localeCompare(b.r.name, 'ko'),
+    m: (a, b) => (Object.keys(MODC).indexOf(a.r.module) + 99) % 99 - (Object.keys(MODC).indexOf(b.r.module) + 99) % 99 || a.r.module.localeCompare(b.r.module) || a.s - b.s || a.e - b.e,
+  }[gnSort] || ((a, b) => a.s - b.s);
+  const rows = all.filter((x) => (!gnMod || x.r.module === gnMod) && (!gnQ || has(x.r.name, gnQ) || has(x.r.programId, gnQ))).sort(by);
+  GN_CUR = rows;
+  const W = GW_OK.includes(+ls.get('sf.gantt.w')) ? +ls.get('sf.gantt.w') : 28;
+  const done = all.filter((x) => !x.draft), known = done.filter((x) => !x.unk);
+  const avg = known.length ? (known.reduce((a, x) => a + x.days, 0) / known.length).toFixed(1) : '—';
+  const stale = (IDX.revs || 0) < 5;
+  const prev = $('gWrap'), keep = prev ? { x: prev.scrollLeft / Math.max(1, prev.scrollWidth), y: prev.scrollTop } : null;
+  let chart = '<div class="empty" style="padding:24px">조건에 맞는 사양서가 없습니다.</div>';
+  if (rows.length) {
+    const MIN = new Date(Math.min(...rows.map((x) => +x.s))), MAX = new Date(Math.max(...rows.map((x) => +(x.fx || x.l))));
+    const N = Math.round((MAX - MIN) / GDAY) + 1, ix = (d) => Math.round((d - MIN) / GDAY);
+    const ys = [], ms = []; let ds = '', bg = '';
+    for (let k = 0; k < N; k++) {
+      const d = new Date(+MIN + k * GDAY), y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, wd = d.getUTCDay(), we = wd === 0 || wd === 6;
+      if (!ys.length || ys[ys.length - 1].y !== y) ys.push({ y, n: 0 }); ys[ys.length - 1].n++;
+      if (!ms.length || ms[ms.length - 1].y !== y || ms[ms.length - 1].m !== m) ms.push({ y, m, n: 0 }); ms[ms.length - 1].n++;
+      const m1 = d.getUTCDate() === 1 && k;
+      ds += `<div class="gc${wd === 6 ? ' sat' : wd === 0 ? ' sun' : ''}${m1 ? ' m1' : ''}" title="${gIso(d)} (${GWD[wd]})${we ? ' · 휴일' : ''}"><b>${d.getUTCDate()}</b>${W >= 22 ? `<i>${GWD[wd]}</i>` : ''}</div>`;
+      if (we) bg += `<div class="gwk ${wd === 6 ? 'sat' : 'sun'}" style="left:calc(var(--gn) + ${k} * var(--gw))"></div>`;
+      if (m1) bg += `<div class="gml" style="left:calc(var(--gn) + ${k} * var(--gw))"></div>`;
+    }
+    const nw = new Date(), today = gD(`${nw.getFullYear()}-${String(nw.getMonth() + 1).padStart(2, '0')}-${String(nw.getDate()).padStart(2, '0')}`), ti = ix(today); // 이 PC 날짜
+    if (ti >= 0 && ti < N) bg += `<div class="gtd" style="left:calc(var(--gn) + ${ti} * var(--gw) + var(--gw) / 2)" title="오늘 ${gIso(today)}"></div>`;
+    const span = (n) => `style="width:calc(${n} * var(--gw))"`;
+    const body = rows.map((x, i) => {
+      const r = x.r, si = ix(x.s), ei = ix(x.e), li = ix(x.l), fi = x.fx ? ix(x.fx) : -1;
+      const cls = x.draft ? ' draft' : x.unk ? ' unk' : '';
+      const tip = `${r.name} · ${x.unk ? '시작 모름' : '시작 ' + gIso(x.s)} · ${x.draft ? '확정 없음(초안만)' : '확정 ' + x.confs.map((c) => c.slice(0, 16)).join(', ')}`;
+      let h = `<div class="gbar${cls}" data-gi="${i}" title="${esc(tip)}" style="left:calc(${si} * var(--gw) + 2px);width:calc(${ei - si + 1} * var(--gw) - 4px)"></div>`;
+      if (li > ei) h += `<div class="gtail" style="left:calc(${ei + 1} * var(--gw) - 2px);width:calc(${li - ei} * var(--gw))"></div>`;
+      if (fi > li) h += `<div class="gfix" style="left:calc(${li + 1} * var(--gw) - 2px);width:calc(${fi - li} * var(--gw))" title="확정 뒤 고친 초안 ${gIso(x.fx)}"></div>`;
+      [...new Set(x.confs.map((c) => c.slice(0, 10)))].forEach((c, k) => { h += `<div class="gdm${k ? '' : ' first'}" style="left:calc(${ix(gD(c))} * var(--gw) + var(--gw) / 2 - 5px)"></div>`; });
+      const lb = x.draft ? '<b>초안만</b>' : `<b>${x.unk ? '시작 모름' : x.days + '일'}</b>${x.confs.length > 1 ? ` · 확정 ${x.confs.length}회` : ''}${x.fx ? ' · 확정 뒤 고침' : ''}`;
+      h += `<div class="glb" style="left:calc(${Math.max(li, fi) + 1} * var(--gw) + 6px)">${lb}</div>`;
+      return `<div class="grow${gnSel === r.key ? ' sel' : ''}" data-gi="${i}" style="--mc:${modColor(r.module)}">
+        <div class="gname">${modTag(r.module)}<div class="gnt"><a class="gn" data-gi="${i}" title="${r.spec ? '사양서 열기' : '확정본이 없어 사양서 화면이 없습니다 — 누르면 폴더 경로를 복사합니다'}">${esc(r.name)}</a><span class="gid">${esc(r.idNone ? 'ID 미정' : r.programId)} · ${x.unk ? '시작 모름' : gMd(x.s)} ~ ${gMd(x.fx || x.l)}</span></div></div>
+        <div class="gtrack" ${span(N)}>${h}</div></div>`;
+    }).join('');
+    chart = `<div class="gwrap" id="gWrap" style="--gw:${W}px"><div class="ggrid" style="width:calc(var(--gn) + ${N} * var(--gw))">
+      <div class="ghead"><div class="gcorner"><b>사양서</b><span class="muted small">${rows.length}건 · 이름을 누르면 사양서</span></div>
+        <div class="ghcols"><div class="ghr gy">${ys.map((v) => `<div class="gc" ${span(v.n)}><span class="glab">${v.y}년</span></div>`).join('')}</div>
+          <div class="ghr gm">${ms.map((v) => `<div class="gc" ${span(v.n)}><span class="glab">${v.m}월</span></div>`).join('')}</div>
+          <div class="ghr gd">${ds}</div></div></div>
+      <div class="gbody" style="background-size:var(--gw) 100%">${bg}${body}</div></div></div>`;
+  }
+  $('app').innerHTML = `
+  ${toolCrumb('작성 간트')}
+  <div class="card dhero" style="--mc:var(--k-svc)"><h1>작성 간트</h1>
+    <div class="ov">사양서마다 <b>작성 시작 ~ 확정</b>을 날짜 위에 봅니다.<br><span class="muted small">시작 = 가장 이른 초안 파일 날짜 · 확정 = 확정 기록 시각 · 시작을 모르면 확정일 하루 · 토 · 일 = 휴일 색 · ${esc(scopeLabel())} 기준</span></div>
+    <div class="kpis"><div class="kpi"><div class="v">${all.length}</div><div class="l">사양서</div></div><div class="kpi"><div class="v">${done.length}</div><div class="l">확정</div></div><div class="kpi"><div class="v">${all.length - done.length}</div><div class="l">초안만</div></div><div class="kpi"><div class="v">${all.filter((x) => x.unk && !x.draft).length}</div><div class="l">시작 모름</div></div><div class="kpi"><div class="v">${avg}</div><div class="l">평균 작성 일수</div></div></div></div>
+  ${stale ? '<div class="bn" style="margin-top:14px">지금 색인에는 시작일 · 확정 이력이 없습니다 — 위쪽 동기화를 한 번 눌러 주세요(그 전까지는 확정일 하루로 보입니다).</div>' : ''}
+  <div class="card" style="margin-top:14px"><div class="cb">
+    <div class="filterline gtools"><input id="gnQ" placeholder="거르기 — 사양서 이름 · 프로그램ID" value="${esc(gnQ)}">
+      ${mods.length > 1 ? `<span class="seg"><button class="${gnMod ? '' : 'on'}" data-gm2="">모든 모듈</button>${mods.map((m) => `<button class="${gnMod === m ? 'on' : ''}" data-gm2="${esc(m)}">${esc(m)}</button>`).join('')}</span>` : ''}
+      <span class="seg" title="정렬"><button class="${gnSort === 'se' ? 'on' : ''}" data-gs="se">시작 · 종료순</button><button class="${gnSort === 'e' ? 'on' : ''}" data-gs="e">확정순</button><button class="${gnSort === 'm' ? 'on' : ''}" data-gs="m">모듈순</button></span>
+      <span class="seg" title="하루 너비">${GW_OK.map((w, k) => `<button class="${W === w ? 'on' : ''}" data-gw="${w}">${['좁게', '보통', '넓게'][k]}</button>`).join('')}</span></div>
+    <div class="glegend"><span><i class="gl"></i>작성(시작 ~ 첫 확정)</span><span><i class="gl tail"></i>재확정까지</span><span><i class="gl dm"></i>확정</span><span><i class="gl fix"></i>확정 뒤 고침</span><span><i class="gl unk"></i>시작 모름(1일)</span><span><i class="gl draft"></i>초안만</span><span><i class="gl wk"></i>토 · 일 휴일</span></div>
+    <div class="ginfo" id="gInfo">${ganttInfo(gnSel ? rows.find((x) => x.r.key === gnSel) : null)}</div>
+    ${chart}
+    ${none.length ? `<div class="muted small" style="margin-top:8px">날짜를 알 수 없어 빠진 프로그램 ${none.length}건 — ${none.slice(0, 8).map((r) => esc(r.name)).join(', ')}${none.length > 8 ? ' …' : ''}</div>` : ''}
+  </div></div>`;
+  const wrap = $('gWrap');
+  if (wrap && keep) { wrap.scrollLeft = keep.x * wrap.scrollWidth; wrap.scrollTop = keep.y; }
+  $('gnQ').oninput = (e) => { gnQ = e.target.value.trim(); const p = e.target.selectionStart; renderGantt(); const i = $('gnQ'); i.focus(); i.setSelectionRange(p, p); };
+  document.querySelectorAll('[data-gm2]').forEach((b) => (b.onclick = () => { gnMod = b.dataset.gm2; renderGantt(); }));
+  document.querySelectorAll('[data-gs]').forEach((b) => (b.onclick = () => { gnSort = b.dataset.gs; renderGantt(); }));
+  document.querySelectorAll('[data-gw]').forEach((b) => (b.onclick = () => { ls.set('sf.gantt.w', b.dataset.gw); renderGantt(); }));
+  if (!wrap) return;
+  const open = (x) => { if (!x) return; if (x.r.spec) go(link('s', x.r.spec.key)); else if (x.r.folder && !DEMO) copyPath(x.r.folder); else toast('확정본이 없어 사양서 화면이 없습니다'); };
+  wrap.onclick = (e) => {
+    const a = e.target.closest('.gn, .gbar'); if (a) { open(GN_CUR[+a.dataset.gi]); return; }
+    const row = e.target.closest('.grow'); if (!row) return;
+    const x = GN_CUR[+row.dataset.gi]; gnSel = gnSel === x.r.key ? '' : x.r.key;
+    wrap.querySelectorAll('.grow').forEach((el) => el.classList.toggle('sel', GN_CUR[+el.dataset.gi].r.key === gnSel));
+    $('gInfo').innerHTML = ganttInfo(gnSel ? x : null);
+  };
+  let hv = -1;
+  wrap.onmouseover = (e) => {
+    const row = e.target.closest('.grow'); const i = row ? +row.dataset.gi : -1;
+    if (i === hv) return; hv = i;
+    const x = i >= 0 ? GN_CUR[i] : gnSel ? GN_CUR.find((y) => y.r.key === gnSel) : null;
+    $('gInfo').innerHTML = ganttInfo(x);
+  };
+  wrap.onmouseleave = () => { hv = -1; $('gInfo').innerHTML = ganttInfo(gnSel ? GN_CUR.find((y) => y.r.key === gnSel) : null); };
+}
+/* 간트 위 안내 줄 — 마우스를 올린(또는 누른) 사양서 자세히 */
+function ganttInfo(x) {
+  if (!x) return '<span class="muted">이름 · 막대에 마우스를 올리면 자세히 보입니다 · 이름이나 막대를 누르면 그 사양서로 갑니다 · 행을 누르면 이 줄에 고정</span>';
+  const r = x.r;
+  const st = x.draft ? '<span class="chip warn" style="height:20px">초안만</span>' : x.fx ? '<span class="chip chg" style="height:20px">확정 뒤 고침</span>' : '<span class="chip ok" style="height:20px">확정</span>';
+  const cf = x.confs.length ? x.confs.map((c, k) => `<span class="gcf${k ? '' : ' first'}">${k ? '재확정' : '첫 확정'} ${esc(c.slice(0, 16))}</span>`).join('') : `<span class="muted">확정 기록 없음 · 마지막 초안 ${esc(gIso(x.l))}</span>`;
+  return `${modTag(r.module)}<b class="gin">${esc(r.name)}</b><span class="chip id${r.idNone ? ' warn' : ''}" style="height:20px">${esc(r.idNone ? 'ID 미정' : r.programId)}</span>${st}
+    <span class="gik">시작</span>${x.unk ? '<span class="gwarn">모름 — 확정일 하루로 표시</span>' : `${esc(gIso(x.s))} <span class="muted small">첫 초안</span>`}
+    <span class="gik">확정</span>${cf}${x.fx ? `<span class="gik">고친 초안</span>${esc(gIso(x.fx))}` : ''}
+    ${!x.draft && !x.unk ? `<span class="gik">작성</span><b>${x.days}일</b>` : ''}`;
 }
 
 /* ---------------- 목업 모음 ---------------- */
@@ -2801,7 +2933,7 @@ const MAN = [
     go: [MG('읽기 품질 리포트 보기', '#/settings')] },
   { g: '찾기', id: 'home', t: '홈 화면', img: 'home',
     lead: '검색창과 도구 바로 가기, 최근 사양서가 모여 있습니다.',
-    sum: ['큰 검색창 + 범위(프로젝트) 콤보', '도구 타일 7개: 영향도 · 진척 · 일관성 · 목업 · 결정 · 근거 · 매뉴얼', '근거 후보가 있으면 「근거 후보 N건 — 확인 대기」 띠', '즐겨찾기 · 최근 본 · 모듈별 · 최근 확정 · 많이 쓴 테이블'],
+    sum: ['큰 검색창 + 범위(프로젝트) 콤보', '도구 타일 7개: 영향도 · 진척 · 일관성 · 목업 · 결정 · 근거 · 작성 간트', '매뉴얼 = 상단 오른쪽 책 아이콘', '근거 후보가 있으면 「근거 후보 N건 — 확인 대기」 띠', '즐겨찾기 · 최근 본 · 모듈별 · 최근 확정 · 많이 쓴 테이블'],
     steps: ['범위 콤보에서 <b>프로젝트</b>를 고릅니다.<span class="sub">모든 화면 · 도구가 이 범위 안에서만 셉니다.</span>', '검색창에 말을 넣고 <span class="mkbd">Enter</span>.', '도구 타일을 누르면 그 도구로 갑니다.'],
     go: [MG('홈으로', '#/')] },
   { g: '찾기', id: 'search', t: '검색 · 조합 검색', img: 'search',
@@ -2869,6 +3001,12 @@ const MAN = [
     steps: ['홈의 <b>진척 현황판</b> 타일을 누릅니다.', '위 숫자를 누르면 그것만 거릅니다.', '<b>확인할 말</b>을 펴면 미확정 줄이 보입니다.'],
     tip: '「초안만」 · 「확정 뒤 고침」은 도구 작업공간만 셉니다. 처음 한 번은 <b>동기화</b>가 필요합니다.',
     go: [MG('진척 현황판 열기', '#/progress')] },
+  { g: '살펴보기 도구', id: 'gantt', t: '작성 간트', img: 'gantt',
+    lead: '사양서마다 <b>작성 시작 ~ 확정</b>을 날짜 위에 봅니다.',
+    sum: ['머리 3줄: 년 · 월 · 일 — 좌우로 움직여도 년 · 월 글자는 보임', '사양서 이름 칸은 고정 · 토 · 일 = 휴일 색', '시작 = 가장 이른 초안 파일 날짜 · 모르면 확정일 하루', '◆ 확정 · 재확정 · 점선 = 확정 뒤 고친 초안', '정렬: 시작 · 종료순 / 확정순 / 모듈순 · 칸 넓이 3단'],
+    steps: ['홈의 <b>작성 간트</b> 타일을 누릅니다.', '막대에 마우스를 올리면 위 띠에 시작 · 확정 · 작성 일수가 보입니다.', '이름이나 막대를 누르면 그 사양서로 갑니다.<span class="sub">행을 누르면 그 줄만 강조합니다.</span>'],
+    tip: '도구 작업공간 사양서만 날짜를 압니다. 처음 한 번은 <b>동기화</b>가 필요합니다.',
+    go: [MG('작성 간트 열기', '#/gantt')] },
   { g: '살펴보기 도구', id: 'gallery', t: '목업 모음', img: 'gallery',
     lead: '모든 사양서의 <b>목업</b>을 한곳에 모아 봅니다.',
     sum: ['모듈 · 이름으로 거르기', '그림을 누르면 크게', '보이는 그림만 그때 불러와 가벼움'],
@@ -3135,7 +3273,7 @@ async function showBanner() {
   for (const r of SF.roots) if (!(await SF.perm(r.handle, false))) need.push(r);
   $('banner').innerHTML = DEMO ? `<div class="bn" style="background:var(--brand-soft);color:var(--brand-ink)">예시 데이터로 보는 중입니다. 내 사양서를 보려면 폴더를 연결하세요.<button class="btn pri" onclick="document.getElementById('syncBtn').click()">폴더 연결</button></div>`
     : need.length ? `<div class="bn">브라우저를 다시 열어 폴더 읽기 허용이 풀렸습니다. 검색은 되지만 목업 · 엑셀 미리보기와 새 사양서 반영을 하려면 허용해 주세요.<button class="btn" id="regrant">폴더 다시 허용</button></div>`
-    : IDX && !syncing && (IDX.revs || 0) < SF.INDEX_REVS ? `<div class="bn">새 기능을 쓰려면 동기화를 한 번 해 주세요 — ${(IDX.revs || 0) < 2 ? '판 표시 · 옛 판 검색 · ' : ''}${(IDX.revs || 0) < 3 ? '진척 현황판(초안만 있는 프로그램 · 확정 뒤 고친 초안) · ' : ''}근거 자료(회의록 · 교육 ↔ 사양서).<button class="btn" id="regrant">지금 동기화</button></div>` : '';
+    : IDX && !syncing && (IDX.revs || 0) < SF.INDEX_REVS ? `<div class="bn">새 기능을 쓰려면 동기화를 한 번 해 주세요 — ${(IDX.revs || 0) < 2 ? '판 표시 · 옛 판 검색 · ' : ''}${(IDX.revs || 0) < 3 ? '진척 현황판(초안만 있는 프로그램 · 확정 뒤 고친 초안) · ' : ''}${(IDX.revs || 0) < 4 ? '근거 자료(회의록 · 교육 ↔ 사양서) · ' : ''}작성 간트(시작일 · 확정 이력).<button class="btn" id="regrant">지금 동기화</button></div>` : '';
   if ($('regrant')) $('regrant').onclick = () => runSync(true);
 }
 
@@ -3161,6 +3299,8 @@ async function hydrate(root) {
  * 버전을 올리지 않고 css · js 만 고쳐도 ?v= 는 바꾼다(버전.1 · 버전.2 …) — 같은 주소면 옛 파일이 그대로 쓰인다.
  * 버전 = 날짜(yyyymmdd).번호(3자리) — 날짜가 바뀌면 번호는 001 부터 다시 센다. */
 const PATCH = [
+  { v: '20261203.001', at: '2026-12-03 13:39', sum: '작성 간트 — 사양서마다 작성 시작 ~ 확정 일정',
+    items: ['홈 도구 타일 「작성 간트」(근거 확인 오른쪽) — 매뉴얼 타일은 빼고 상단 오른쪽 책 아이콘으로만 엶', '가로 = 날짜(머리 3줄: 년 · 월 · 일 · 좌우로 움직여도 년 · 월 글자는 보임) · 세로 = 사양서명(이름 칸 고정) · 토 · 일 휴일 색 · 오늘 선', '시작 = 초안 · 초안/old 의 가장 이른 초안 파일 날짜 · 모르면 확정일 하루(빗금) · ◆ 확정 · 재확정(_확정기록.json 이력) · 점선 = 확정 뒤 고친 초안', '정렬 시작 · 종료순 / 확정순 / 모듈순 · 모듈 · 글자 거르기 · 칸 넓이 3단 · 막대나 이름을 누르면 그 사양서로', '새 기능을 쓰려면 한 번 다시 동기화 · 매뉴얼에 작성 간트 항목 · 화면 추가'] },
   { v: '20261202.002', at: '2026-12-02 16:49', sum: '근거 — AI 결과 붙여 넣기 · 자료 지우기 · 매뉴얼 화면 정리',
     items: ['근거 자료 카드 「AI 로 정리해서 넣기」 — 프롬프트 복사(이 자리 사양서 목록 · 결과 형식) → AI 에 노션 · 워드 · 메모 회의록 첨부 → 결과를 통째로 붙여 넣으면 사양서에 바로 이어짐(확인됨 · 「AI 연결」 이유)', '목록에서 못 찾은 화면은 「못 찾은 화면 N」 으로 알림 · 같은 회의를 다시 넣으면 새 결과로 바꿈(아님 · 메모는 그대로) · AI 로 넣은 자료는 자동 후보를 찾지 않음', '넣은 자료마다 빨간 휴지통 — 원문 파일과 그 자료에서 이은 근거를 함께 지움', '노션 목록 페이지(하위 페이지 링크만)는 「목록 페이지 · 내용 없음」 으로 알리고 저장하지 않음 — 「하위 페이지 포함」 으로 다시 내보내기 안내 · zip 안의 zip 도 읽음', '매뉴얼 — 캡처 그림 대신 예시 데이터로 띄운 실제 화면(태그) · 밝게 · 어둡게 따라감 · 누르면 크게 · 왼쪽 목차 들여쓰기'] },
   { v: '20261202.001', at: '2026-12-02 10:00', sum: '근거 연결 — 회의록 · 교육 보고서 ↔ 사양서 (왜 만들었나)',
