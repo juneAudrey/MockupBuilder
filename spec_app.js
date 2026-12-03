@@ -1830,7 +1830,108 @@ const GDAY = 864e5, GWD = ['일', '월', '화', '수', '목', '금', '토'], GW_
 const gD = (s) => (/^\d{4}-\d{2}-\d{2}/.test(String(s || '')) ? new Date(String(s).slice(0, 10) + 'T00:00:00Z') : null);
 const gIso = (d) => (d ? d.toISOString().slice(0, 10) : '');
 const gMd = (d) => (d ? `${d.getUTCMonth() + 1}/${d.getUTCDate()}` : '');
-let gnQ = '', gnMod = '', gnSort = 'se', gnSel = '', GN_CUR = [];
+let gnQ = '', gnMod = '', gnSort = 'se', gnSel = '', GN_CUR = [], gnFull = false;
+/* 보기 설정(이 브라우저에 저장) — unk: 「시작 모름」 글자(기본 끔) · fx: 상하로 움직이면 좌우 자동 · fy: 좌우로 움직이면 상하 자동(둘 다 기본 켬) */
+const gOpt = (k) => (k === 'unk' ? ls.get('sf.gantt.unk') === '1' : ls.get('sf.gantt.' + k) !== '0');
+/* 자동 따라가기 — 사람이 한 축을 움직이면 다른 축을 부드럽게 맞춘다. 스크립트가 움직인 값은 사람 움직임으로 치지 않는다(서로 부르며 도는 일 없음). */
+const GF = { wrap: null, raf: 0, pend: 0, lastL: 0, lastT: 0, x: { t: null, set: null }, y: { t: null, set: null }, geo: [] };
+function gFollowStop() { cancelAnimationFrame(GF.raf); cancelAnimationFrame(GF.pend); GF.raf = GF.pend = 0; GF.x.t = GF.y.t = null; GF.wrap = null; }
+function gFollowInit(wrap, geo) {
+  gFollowStop();
+  GF.wrap = wrap; GF.geo = geo; GF.lastL = wrap.scrollLeft; GF.lastT = wrap.scrollTop; GF.x.set = GF.y.set = null;
+  wrap.addEventListener('scroll', () => {
+    if (GF.wrap !== wrap) return;
+    const L = wrap.scrollLeft, T = wrap.scrollTop;
+    const mvX = Math.abs(L - GF.lastL) > 0.5 && !(GF.x.set != null && Math.abs(L - GF.x.set) < 1.5);
+    const mvY = Math.abs(T - GF.lastT) > 0.5 && !(GF.y.set != null && Math.abs(T - GF.y.set) < 1.5);
+    GF.lastL = L; GF.lastT = T;
+    if (mvX) { GF.x.t = null; GF.x.set = null; }
+    if (mvY) { GF.y.t = null; GF.y.set = null; }
+    if (mvX && mvY) return; // 대각선(트랙패드)으로 둘 다 움직이면 사람에게 맡긴다
+    if (!mvX && !mvY) return;
+    const ax = mvY ? 'x' : 'y';
+    if (!gOpt(ax === 'x' ? 'fx' : 'fy')) return;
+    cancelAnimationFrame(GF.pend);
+    GF.pend = requestAnimationFrame(() => { GF.pend = 0; if (GF.wrap !== wrap) return; gGeoTops(wrap); const t = ax === 'x' ? gFollowX(wrap) : gFollowY(wrap); if (t != null) gFollowGo(ax, t); });
+  }, { passive: true });
+}
+/* 줄 위치(바디 좌표) — 글자 크기 · 배율이 바뀌어도 맞도록 쓸 때마다 잰다 */
+function gGeoTops(wrap) { wrap.querySelectorAll('.grow').forEach((el, k) => { const g = GF.geo[k]; if (g) { g.top = el.offsetTop; g.h = el.offsetHeight; } }); }
+/* 크기 — 이름 칸 너비 · 머리 높이 · 날짜 창(트랙 좌표) · 줄 위치 */
+function gDims(wrap) {
+  const head = wrap.querySelector('.ghead'), nm = wrap.querySelector('.gname, .gcorner'), body = wrap.querySelector('.gbody');
+  const gn = nm ? nm.offsetWidth : 0, hh = head ? head.offsetHeight : 0;
+  return { gn, hh, vw: Math.max(40, wrap.clientWidth - gn), vh: Math.max(40, wrap.clientHeight - hh), bt: body ? body.offsetTop : hh, maxL: Math.max(0, wrap.scrollWidth - wrap.clientWidth), maxT: Math.max(0, wrap.scrollHeight - wrap.clientHeight) };
+}
+const gClamp = (v, a, b) => Math.min(b, Math.max(a, v));
+/* 위아래로 움직였을 때 — 보이는 줄의 막대가 가장 많이(시작 · 끝까지) 보이는 가로 자리. 지금 자리보다 나을 때만 옮긴다(덜 흔들림). */
+function gFollowX(wrap) {
+  const d = gDims(wrap), T = wrap.scrollTop, L = GF.x.t != null ? GF.x.t : wrap.scrollLeft;
+  const top = T + d.hh - d.bt, bot = T + wrap.clientHeight - d.bt; // 바디 좌표의 보이는 세로 창
+  const vis = GF.geo.filter((g) => g.top + g.h / 2 >= top && g.top + g.h / 2 <= bot);
+  if (!vis.length) return null;
+  const W = GF.geo.W, pad = Math.max(2 * W, 24), lab = 90;
+  const score = (x) => vis.reduce((a, g) => a + (g.s < x + d.vw && g.e > x ? 2 : 0) + (g.s >= x && g.s <= x + d.vw - W ? 1 : 0) + (g.e + lab <= x + d.vw && g.e >= x ? 1 : 0), 0);
+  const cur = score(L); let best = L, bs = cur;
+  vis.forEach((g) => [g.s - pad, g.e + lab - d.vw].forEach((c) => {
+    c = gClamp(Math.round(c), 0, d.maxL); const sc = score(c);
+    if (sc > bs || (sc === bs && bs > cur && Math.abs(c - L) < Math.abs(best - L))) { best = c; bs = sc; }
+  }));
+  return bs > cur ? best : null;
+}
+/* 좌우로 움직였을 때 — 보이는 날짜에 막대가 걸린 사양서가 가장 많이 보이는 세로 자리. 걸린 것이 없으면 가장 가까운 날짜의 사양서. */
+function gFollowY(wrap) {
+  const d = gDims(wrap), L = wrap.scrollLeft, T = GF.y.t != null ? GF.y.t : wrap.scrollTop, W = GF.geo.W;
+  const a = L, b = L + d.vw;
+  let hit = GF.geo.filter((g) => g.s < b - W / 2 && g.e > a + W / 2);
+  if (!hit.length) {
+    const dist = (g) => (g.s >= b ? g.s - b : g.e <= a ? a - g.e : 0);
+    const m = Math.min(...GF.geo.map(dist)); if (!isFinite(m)) return null;
+    hit = GF.geo.filter((g) => dist(g) === m).slice(0, 1);
+  }
+  const pad = 6;
+  const score = (t) => hit.reduce((s, g) => s + (g.top >= t + d.hh - d.bt - 1 && g.top + g.h <= t + wrap.clientHeight - d.bt + 1 ? 1 : 0), 0);
+  const cur = score(T); let best = T, bs = cur;
+  hit.forEach((g) => [g.top + d.bt - d.hh - pad, g.top + g.h + d.bt - wrap.clientHeight + pad].forEach((c) => {
+    c = gClamp(Math.round(c), 0, d.maxT); const sc = score(c);
+    if (sc > bs || (sc === bs && bs > cur && Math.abs(c - T) < Math.abs(best - T))) { best = c; bs = sc; }
+  }));
+  return bs > cur ? best : null;
+}
+/* 부드럽게 — 매 프레임 남은 거리의 일부만 간다(감속). 사람이 그 축을 만지면 바로 멈춘다. */
+function gFollowGo(ax, t) {
+  GF[ax].t = t;
+  if (GF.raf) return;
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const step = () => {
+    GF.raf = 0;
+    const w = GF.wrap; if (!w) return;
+    let more = false;
+    ['x', 'y'].forEach((k) => {
+      const a = GF[k]; if (a.t == null) return;
+      const p = k === 'x' ? 'scrollLeft' : 'scrollTop', cur = w[p], dd = a.t - cur;
+      if (Math.abs(dd) < 0.75 || reduce) { w[p] = a.t; a.set = w[p]; a.t = null; return; }
+      const nv = cur + (Math.abs(dd) * 0.16 < 1 ? Math.sign(dd) : dd * 0.16);
+      w[p] = nv; a.set = w[p];
+      if (Math.abs(a.set - cur) < 0.1) { a.t = null; return; } // 끝에 닿아 더 못 감
+      more = true;
+    });
+    if (more) GF.raf = requestAnimationFrame(step);
+  };
+  GF.raf = requestAnimationFrame(step);
+}
+/* 전체 화면 — 간트 카드만 화면 가득(Esc · 단추로 닫기). 다른 화면으로 가면 저절로 닫힌다. */
+function gFullSet(on) {
+  gnFull = !!on;
+  document.documentElement.classList.toggle('gfull', gnFull);
+  const c = $('gCard'); if (c) c.classList.toggle('full', gnFull);
+  const b = $('gFull'); if (b) { b.innerHTML = gFullBtn(); b.title = gnFull ? '전체 화면 닫기 (Esc)' : '간트만 전체 화면으로 보기 (Esc 로 닫기)'; b.classList.toggle('on', gnFull); }
+}
+const gFullBtn = () => (gnFull
+  ? '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg><span>닫기</span>'
+  : '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>전체 화면</span>');
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && gnFull && !$('modal').classList.contains('on') && !$('ctxm')) gFullSet(false); }, true); // 먼저 듣는다 — 범례 창이 위에 있으면 그 창만 닫힘
+window.addEventListener('hashchange', () => { if (route()[0] !== 'gantt') { if (gnFull) gFullSet(false); gFollowStop(); } });
 function ganttRows() {
   const rows = [], none = [];
   progRows().forEach((r) => {
@@ -1861,6 +1962,8 @@ function renderGantt() {
   const avg = known.length ? (known.reduce((a, x) => a + x.days, 0) / known.length).toFixed(1) : '—';
   const stale = (IDX.revs || 0) < 5;
   const prev = $('gWrap'), keep = prev ? { x: prev.scrollLeft / Math.max(1, prev.scrollWidth), y: prev.scrollTop } : null;
+  const showUnk = gOpt('unk'), geo = [];
+  gFollowStop();
   let chart = '<div class="empty" style="padding:24px">조건에 맞는 사양서가 없습니다.</div>';
   if (rows.length) {
     const MIN = new Date(Math.min(...rows.map((x) => +x.s))), MAX = new Date(Math.max(...rows.map((x) => +(x.fx || x.l))));
@@ -1886,8 +1989,9 @@ function renderGantt() {
       if (li > ei) h += `<div class="gtail" style="left:calc(${ei + 1} * var(--gw) - 2px);width:calc(${li - ei} * var(--gw))"></div>`;
       if (fi > li) h += `<div class="gfix" style="left:calc(${li + 1} * var(--gw) - 2px);width:calc(${fi - li} * var(--gw))" title="확정 뒤 고친 초안 ${gIso(x.fx)}"></div>`;
       [...new Set(x.confs.map((c) => c.slice(0, 10)))].forEach((c, k) => { h += `<div class="gdm${k ? '' : ' first'}" style="left:calc(${ix(gD(c))} * var(--gw) + var(--gw) / 2 - 5px)"></div>`; });
-      const lb = x.draft ? '<b>초안만</b>' : `<b>${x.unk ? '시작 모름' : x.days + '일'}</b>${x.confs.length > 1 ? ` · 확정 ${x.confs.length}회` : ''}${x.fx ? ' · 확정 뒤 고침' : ''}`;
-      h += `<div class="glb" style="left:calc(${Math.max(li, fi) + 1} * var(--gw) + 6px)">${lb}</div>`;
+      const lp = x.draft ? ['<b>초안만</b>'] : [x.unk ? (showUnk ? '<b>시작 모름</b>' : '') : `<b>${x.days}일</b>`, x.confs.length > 1 ? `확정 ${x.confs.length}회` : '', x.fx ? '확정 뒤 고침' : ''].filter(Boolean);
+      if (lp.length) h += `<div class="glb" style="left:calc(${Math.max(li, fi) + 1} * var(--gw) + 6px)">${lp.join(' · ')}</div>`;
+      geo.push({ s: si * W, e: (Math.max(li, fi) + 1) * W });
       return `<div class="grow${gnSel === r.key ? ' sel' : ''}" data-gi="${i}" style="--mc:${modColor(r.module)}">
         <div class="gname">${modTag(r.module)}<div class="gnt"><a class="gn" data-gi="${i}" title="${r.spec ? '사양서 열기' : '확정본이 없어 사양서 화면이 없습니다 — 누르면 폴더 경로를 복사합니다'}">${esc(r.name)}</a><span class="gid">${esc(r.idNone ? 'ID 미정' : r.programId)} · ${x.unk ? '시작 모름' : gMd(x.s)} ~ ${gMd(x.fx || x.l)}</span></div></div>
         <div class="gtrack" ${span(N)}>${h}</div></div>`;
@@ -1905,7 +2009,17 @@ function renderGantt() {
     <div class="ov">사양서마다 <b>작성 시작 ~ 확정</b>을 날짜 위에 봅니다.<br><span class="muted small">시작 = 가장 이른 초안 파일 날짜 · 확정 = 확정 기록 시각 · 시작을 모르면 확정일 하루 · 토 · 일 = 휴일 색 · ${esc(scopeLabel())} 기준</span></div>
     <div class="kpis"><div class="kpi"><div class="v">${all.length}</div><div class="l">사양서</div></div><div class="kpi"><div class="v">${done.length}</div><div class="l">확정</div></div><div class="kpi"><div class="v">${all.length - done.length}</div><div class="l">초안만</div></div><div class="kpi"><div class="v">${all.filter((x) => x.unk && !x.draft).length}</div><div class="l">시작 모름</div></div><div class="kpi"><div class="v">${avg}</div><div class="l">평균 작성 일수</div></div></div></div>
   ${stale ? '<div class="bn" style="margin-top:14px">지금 색인에는 시작일 · 확정 이력이 없습니다 — 위쪽 동기화를 한 번 눌러 주세요(그 전까지는 확정일 하루로 보입니다).</div>' : ''}
-  <div class="card" style="margin-top:14px"><div class="cb">
+  <div class="card gcard${gnFull ? ' full' : ''}" id="gCard" style="margin-top:14px"><div class="cb">
+    <div class="gopts" role="group" aria-label="간트 보기 설정">
+      <b class="gft">작성 간트</b>
+      <span class="goh">자동 맞춤</span>
+      <button type="button" class="gsw${gOpt('fx') ? ' on' : ''}" data-gopt="fx" aria-pressed="${gOpt('fx')}" title="위아래로 움직이면 — 보이는 사양서의 막대가 보이도록 날짜(좌우)를 저절로 옮깁니다"><i></i>상하 이동 → 날짜 따라감</button>
+      <button type="button" class="gsw${gOpt('fy') ? ' on' : ''}" data-gopt="fy" aria-pressed="${gOpt('fy')}" title="좌우로 움직이면 — 보이는 날짜에 막대가 걸린 사양서가 보이도록 줄(상하)을 저절로 옮깁니다"><i></i>좌우 이동 → 사양서 따라감</button>
+      <span class="gsep"></span>
+      <span class="goh">표시</span>
+      <button type="button" class="gsw${showUnk ? ' on' : ''}" data-gopt="unk" aria-pressed="${showUnk}" title="시작일을 모르는 막대(확정일 하루) 옆에 「시작 모름」 글자를 씁니다"><i></i>‘시작 모름’ 글자</button>
+      <button type="button" class="btn gfs${gnFull ? ' on' : ''}" id="gFull" title="${gnFull ? '전체 화면 닫기 (Esc)' : '간트만 전체 화면으로 보기 (Esc 로 닫기)'}">${gFullBtn()}</button>
+    </div>
     <div class="filterline gtools"><input id="gnQ" placeholder="거르기 — 사양서 이름 · 프로그램ID" value="${esc(gnQ)}">
       ${mods.length > 1 ? `<span class="seg"><button class="${gnMod ? '' : 'on'}" data-gm2="">모든 모듈</button>${mods.map((m) => `<button class="${gnMod === m ? 'on' : ''}" data-gm2="${esc(m)}">${esc(m)}</button>`).join('')}</span>` : ''}
       <span class="seg" title="정렬"><button class="${gnSort === 'se' ? 'on' : ''}" data-gs="se">시작 · 종료순</button><button class="${gnSort === 'e' ? 'on' : ''}" data-gs="e">확정순</button><button class="${gnSort === 'm' ? 'on' : ''}" data-gs="m">모듈순</button></span>
@@ -1921,7 +2035,19 @@ function renderGantt() {
   document.querySelectorAll('[data-gm2]').forEach((b) => (b.onclick = () => { gnMod = b.dataset.gm2; renderGantt(); }));
   document.querySelectorAll('[data-gs]').forEach((b) => (b.onclick = () => { gnSort = b.dataset.gs; renderGantt(); }));
   document.querySelectorAll('[data-gw]').forEach((b) => (b.onclick = () => { ls.set('sf.gantt.w', b.dataset.gw); renderGantt(); }));
+  document.querySelectorAll('[data-gopt]').forEach((b) => (b.onclick = () => {
+    const k = b.dataset.gopt, on = !gOpt(k);
+    ls.set('sf.gantt.' + k, on ? '1' : '0');
+    if (k === 'unk') { renderGantt(); return; } // 막대 글자가 바뀌므로 다시 그림(스크롤 자리는 그대로)
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+    if (!on) { const a = GF[k === 'fx' ? 'x' : 'y']; a.t = null; }
+    toast(`${k === 'fx' ? '상하 이동 → 날짜 따라감' : '좌우 이동 → 사양서 따라감'} ${on ? '켬' : '끔'}`);
+  }));
+  $('gFull').onclick = () => gFullSet(!gnFull);
+  document.documentElement.classList.toggle('gfull', gnFull);
   if (!wrap) return;
+  geo.W = W;
+  gFollowInit(wrap, geo);
   const open = (x) => { if (!x) return; if (x.r.spec) go(link('s', x.r.spec.key)); else if (x.r.folder && !DEMO) copyPath(x.r.folder); else toast('확정본이 없어 사양서 화면이 없습니다'); };
   wrap.onclick = (e) => {
     const a = e.target.closest('.gn, .gbar'); if (a) { open(GN_CUR[+a.dataset.gi]); return; }
@@ -3003,8 +3129,8 @@ const MAN = [
     go: [MG('진척 현황판 열기', '#/progress')] },
   { g: '살펴보기 도구', id: 'gantt', t: '작성 간트', img: 'gantt',
     lead: '사양서마다 <b>작성 시작 ~ 확정</b>을 날짜 위에 봅니다.',
-    sum: ['머리 3줄: 년 · 월 · 일 — 좌우로 움직여도 년 · 월 글자는 보임', '사양서 이름 칸은 고정 · 토 · 일 = 휴일 색', '시작 = 가장 이른 초안 파일 날짜 · 모르면 확정일 하루', '◆ 확정 · 재확정 · 점선 = 확정 뒤 고친 초안', '정렬: 시작 · 종료순 / 확정순 / 모듈순 · 칸 넓이 3단'],
-    steps: ['홈의 <b>작성 간트</b> 타일을 누릅니다.', '막대에 마우스를 올리면 위 띠에 시작 · 확정 · 작성 일수가 보입니다.', '이름이나 막대를 누르면 그 사양서로 갑니다.<span class="sub">행을 누르면 그 줄만 강조합니다.</span>'],
+    sum: ['머리 3줄: 년 · 월 · 일 — 좌우로 움직여도 년 · 월 글자는 보임', '사양서 이름 칸은 고정 · 토 · 일 = 휴일 색', '시작 = 가장 이른 초안 파일 날짜 · 모르면 확정일 하루', '◆ 확정 · 재확정 · 점선 = 확정 뒤 고친 초안', '정렬: 시작 · 종료순 / 확정순 / 모듈순 · 칸 넓이 3단', '자동 맞춤(기본 켬): 상하로 움직이면 날짜가, 좌우로 움직이면 사양서 줄이 저절로 따라감', '‘시작 모름’ 글자는 기본 끔 · 오른쪽 <b>전체 화면</b>(Esc 로 닫기)'],
+    steps: ['홈의 <b>작성 간트</b> 타일을 누릅니다.', '간트 위 설정 줄에서 <b>자동 맞춤</b> 두 개와 <b>‘시작 모름’ 글자</b>를 켜고 끕니다.<span class="sub">이 브라우저에 기억됩니다. 자동으로 움직이는 중에 그 방향을 직접 움직이면 바로 멈춥니다.</span>', '막대에 마우스를 올리면 위 띠에 시작 · 확정 · 작성 일수가 보입니다.', '이름이나 막대를 누르면 그 사양서로 갑니다.<span class="sub">행을 누르면 그 줄만 강조합니다.</span>'],
     tip: '도구 작업공간 사양서만 날짜를 압니다. 처음 한 번은 <b>동기화</b>가 필요합니다.',
     go: [MG('작성 간트 열기', '#/gantt')] },
   { g: '살펴보기 도구', id: 'gallery', t: '목업 모음', img: 'gallery',
@@ -3299,6 +3425,8 @@ async function hydrate(root) {
  * 버전을 올리지 않고 css · js 만 고쳐도 ?v= 는 바꾼다(버전.1 · 버전.2 …) — 같은 주소면 옛 파일이 그대로 쓰인다.
  * 버전 = 날짜(yyyymmdd).번호(3자리) — 날짜가 바뀌면 번호는 001 부터 다시 센다. */
 const PATCH = [
+  { v: '20261203.002', at: '2026-12-03 14:00', sum: '작성 간트 — 자동 맞춤 스크롤 · 전체 화면 · ‘시작 모름’ 글자 켜고 끄기',
+    items: ['간트 위 설정 줄 — 스위치로 켜고 끔(이 브라우저에 기억)', '상하 이동 → 날짜 따라감(기본 켬): 위아래로 움직이면 보이는 사양서의 막대가 보이도록 날짜가 부드럽게 옮겨감', '좌우 이동 → 사양서 따라감(기본 켬): 좌우로 움직이면 그 날짜에 막대가 걸린 사양서 줄로 부드럽게 옮겨감 · 자동으로 움직이는 중에 그 방향을 직접 움직이면 바로 멈춤', '‘시작 모름’ 글자(기본 끔) — 시작일을 모르는 막대 옆 글자', '전체 화면 — 간트만 화면 가득 · 닫기 단추 · Esc · 다른 화면으로 가면 저절로 닫힘'] },
   { v: '20261203.001', at: '2026-12-03 13:39', sum: '작성 간트 — 사양서마다 작성 시작 ~ 확정 일정',
     items: ['홈 도구 타일 「작성 간트」(근거 확인 오른쪽) — 매뉴얼 타일은 빼고 상단 오른쪽 책 아이콘으로만 엶', '가로 = 날짜(머리 3줄: 년 · 월 · 일 · 좌우로 움직여도 년 · 월 글자는 보임) · 세로 = 사양서명(이름 칸 고정) · 토 · 일 휴일 색 · 오늘 선', '시작 = 초안 · 초안/old 의 가장 이른 초안 파일 날짜 · 모르면 확정일 하루(빗금) · ◆ 확정 · 재확정(_확정기록.json 이력) · 점선 = 확정 뒤 고친 초안', '정렬 시작 · 종료순 / 확정순 / 모듈순 · 모듈 · 글자 거르기 · 칸 넓이 3단 · 막대나 이름을 누르면 그 사양서로', '새 기능을 쓰려면 한 번 다시 동기화 · 매뉴얼에 작성 간트 항목 · 화면 추가'] },
   { v: '20261202.002', at: '2026-12-02 16:49', sum: '근거 — AI 결과 붙여 넣기 · 자료 지우기 · 매뉴얼 화면 정리',

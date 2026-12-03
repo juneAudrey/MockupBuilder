@@ -904,4 +904,29 @@ button.evb.no:hover{border-color:var(--warn);color:var(--warn)}
 .gdm.first{background:var(--mc)}
 .glb{position:absolute;top:12px;white-space:nowrap;pointer-events:none;font-size:calc(11px*var(--fz));color:var(--ink3)}
 .glb b{color:var(--ink2);font-weight:700}
+/* 보기 설정 줄 — 켜고 끄는 스위치 · 전체 화면 */
+.gopts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-bottom:10px;padding:6px 6px 6px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface2)}
+.gopts .goh{font-size:calc(11.5px*var(--fz));font-weight:700;color:var(--ink3)}
+.gopts .gsep{width:1px;height:20px;background:var(--line);margin:0 4px}
+.gopts .gft{display:none;font-size:calc(15px*var(--fz));margin-right:8px}
+.gsw{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 12px 0 6px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink2);font:inherit;font-size:calc(12.5px*var(--fz));cursor:pointer;user-select:none;white-space:nowrap}
+.gsw:hover{border-color:var(--line2);color:var(--ink)}
+.gsw:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.gsw i{position:relative;flex:none;width:30px;height:18px;border-radius:999px;background:var(--line2);transition:background .18s}
+.gsw i::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.35);transition:transform .18s}
+.gsw.on{color:var(--ink);font-weight:600;border-color:color-mix(in srgb,var(--brand) 40%,var(--line))}
+.gsw.on i{background:var(--brand)}
+.gsw.on i::after{transform:translateX(12px)}
+.gfs{margin-left:auto;height:30px;font-size:calc(12.5px*var(--fz))}
+.gfs.on{border-color:var(--brand);color:var(--brand)}
+.gfs svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* 전체 화면 — 간트 카드만 화면 가득 · 위 머리줄(30)보다 위 · 창(50)보다 아래 */
+.gcard.full{position:fixed;inset:0;z-index:45;margin:0!important;border-radius:0;border:0;display:flex;flex-direction:column;background:var(--bg)}
+.gcard.full>.cb{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 16px}
+.gcard.full .gopts{background:var(--surface)}
+.gcard.full .gopts .gft{display:inline}
+.gcard.full .gwrap{flex:1;min-height:0;max-height:none}
+html.gfull{overflow:hidden}
+html.gfull #fab{display:none}
+@media (max-width:720px){.gopts .gsep{display:none}.gfs{margin-left:0}}
 @media (max-width:720px){.gwrap{--gn:170px}.gname .mod{display:none}.ginfo .gik{margin-left:4px}}
