@@ -305,11 +305,111 @@
     };
   }
 
+  /* ---------- 하단 버전 클릭 → 배포된 최신 버전 확인 / 새로 불러오기 ---------- */
+  // 화면 하단 "by June (ver.YYYYMMDD.NNN)" 를 클릭하면 배포 사이트의 index.html 을 캐시 없이 다시 읽어
+  // 최신 버전을 확인하고, 새 버전이면(확인 후) 스크립트/CSS 까지 캐시를 무시하고 받아 둔 뒤 화면을 다시 불러온다.
+  // (GitHub Pages 는 파일을 일정 시간 캐시하므로, 올렸는데 옛 버전이 계속 보이는 상황을 버튼 하나로 풀기 위함)
+  // Shift+클릭: 버전이 같아도 강제로 새로 불러온다. 이 텍스트는 접속 로그의 app_ver 를 읽는 데도 쓰이므로
+  // (APP_VERSION) 문구는 건드리지 않고 속성/이벤트만 붙인다.
+  let _verCheckBusy = false;
+  function bindVersionRefresh() {
+    const credit = document.querySelector('.credit');
+    if (!credit) return;
+    credit.style.cursor = 'pointer';
+    credit.setAttribute('role', 'button');
+    credit.setAttribute('tabindex', '0');
+    credit.title = '클릭: 배포된 최신 버전 확인 / 새로 불러오기 (Shift+클릭: 강제 새로 불러오기)';
+    credit.addEventListener('click', (e) => { checkLatestVersion(!!e.shiftKey); });
+    credit.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); checkLatestVersion(!!e.shiftKey); }
+    });
+  }
+
+  async function checkLatestVersion(force) {
+    if (_verCheckBusy) return;
+    _verCheckBusy = true;
+    try {
+      const creditEl = document.querySelector('.credit');
+      const curM = creditEl && creditEl.textContent && creditEl.textContent.match(/ver\.(\d{8}\.\d{3})/);
+      const current = curM ? curM[1] : '';
+      // 현재 페이지(배포 사이트)의 주소 — 쿼리/해시는 떼고 같은 문서를 다시 받는다.
+      const base = String(location.href).split('#')[0].split('?')[0];
+      if (!/^https?:/i.test(base)) {
+        setStatus('배포 사이트(https)에서만 최신 버전을 확인할 수 있습니다.', true);
+        return;
+      }
+      setStatus('배포된 최신 버전을 확인하는 중…');
+      let html;
+      try {
+        // cache:'reload' — 브라우저 캐시를 무시하고 서버에서 새로 받으며, 받은 응답으로 캐시도 갱신한다.
+        const res = await fetch(base, { cache: 'reload' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        html = await res.text();
+      } catch (e) {
+        setStatus('최신 버전 확인 실패: ' + (e && e.message ? e.message : e) + ' (네트워크/사이트 접속을 확인하세요)', true);
+        return;
+      }
+      const latM = html.match(/by June \(ver\.(\d{8}\.\d{3})\)/);
+      if (!latM) { setStatus('배포 사이트에서 버전 정보를 찾지 못했습니다.', true); return; }
+      const latest = latM[1];
+      if (!force && current && latest <= current) {
+        // 최신이거나(같음) 배포본이 더 오래된 경우(아직 새 파일을 올리지 않음/캐시 전파 전)
+        setStatus(latest === current
+          ? ('최신 버전입니다 (ver.' + current + ')')
+          : ('배포된 버전(ver.' + latest + ')이 현재 화면(ver.' + current + ')보다 오래됐습니다. 새로 불러오지 않습니다.'));
+        return;
+      }
+      const msg = force
+        ? ('배포된 버전(ver.' + latest + ')을 강제로 새로 불러올까요?\n(현재 화면: ver.' + (current || '확인 불가') + ')')
+        : ('새 버전 ver.' + latest + ' 이(가) 있습니다 (현재 ver.' + current + ').\n지금 불러올까요?');
+      if (!window.confirm(msg + '\n\n※ 새로 불러오면 현재 화면의 그래프·수집 바구니·검색 결과가 사라집니다.\n   필요하면 먼저 .erp 로 저장하세요.')) {
+        setStatus('새로 불러오기를 취소했습니다.');
+        return;
+      }
+      // 새로 받아야 할 같은 출처의 스크립트/CSS 를 캐시 무시로 미리 받아 캐시를 갱신한다
+      // (index.html 의 ?v= 가 안 바뀐 파일이 있어도 옛 캐시가 남지 않게).
+      setStatus('새 버전 파일을 받는 중…');
+      const urls = new Set();
+      const addUrl = (u) => {
+        try {
+          const abs = new URL(u, base);
+          if (abs.origin === location.origin) urls.add(abs.href);
+        } catch (e) { /* 무시 */ }
+      };
+      let m;
+      const scriptRe = /<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi;
+      while ((m = scriptRe.exec(html)) !== null) addUrl(m[1]);
+      const linkRe = /<link\b[^>]*>/gi;
+      while ((m = linkRe.exec(html)) !== null) {
+        if (!/\brel\s*=\s*["']?stylesheet/i.test(m[0])) continue;
+        const h = /\bhref\s*=\s*["']([^"']+)["']/i.exec(m[0]);
+        if (h) addUrl(h[1]);
+      }
+      const failed = [];
+      await Promise.all([...urls].map(async (u) => {
+        try {
+          const r = await fetch(u, { cache: 'reload' });
+          if (!r.ok) failed.push(u.split('/').pop() + ' (HTTP ' + r.status + ')');
+        } catch (e) { failed.push(u.split('/').pop()); }
+      }));
+      if (failed.length) {
+        // 일부만 새로 받아진 채로 다시 불러오면 새/옛 파일이 섞일 수 있으므로 중단한다(현재 화면은 그대로).
+        setStatus('새 버전 파일을 받지 못했습니다: ' + failed.join(', ') + ' — 새로 불러오지 않았습니다.', true);
+        return;
+      }
+      setStatus('새 버전을 불러옵니다…');
+      location.reload();
+    } finally {
+      _verCheckBusy = false;
+    }
+  }
+
   function bindEvents() {
     // 모드 스위치
     el('msDb').addEventListener('click', () => switchMode('db'));
     el('msOffline').addEventListener('click', () => switchMode('offline'));
     el('btnLoadErp').addEventListener('click', handleLoadErp);
+    bindVersionRefresh(); // 하단 버전 클릭 → 최신 버전 확인/새로 불러오기
     el('btnDbConnect').addEventListener('click', connectDb);
     el('btnDbDisconnect').addEventListener('click', disconnectDb);
     el('dbType').addEventListener('change', onDbTypeChange);
@@ -4127,6 +4227,15 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
       + (dup > 0 ? ' · 테넌트/회사 미지정이라 회사별 중복 ' + dup + '건은 생략' : '') + '</div>';
   }
 
+  // 상세 팝업(컬럼/컴포넌트 정보 · 초기값 추적 · 흐름도 단계 상세) 제목줄 우측의 [접기/펼치기] 옆 [X 닫기] 버튼.
+  // 세 팝업이 같은 마크업/스타일(.fsb-btns > .fsb-min + .fsb-close)을 쓰도록 한 곳에서 만든다.
+  // 닫기 동작은 팝업마다 상태 정리 방식이 달라(선택 표시/data-current-id 등) 각 팝업의 표시 함수에서 바인딩한다.
+  function fsbCloseBtnHtml() {
+    return '<button type="button" class="fsb-close" title="닫기" aria-label="닫기">'
+      + '<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true" focusable="false">'
+      + '<path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></button>';
+  }
+
   function showInfoDetail(compId, base, hostKind) {
     hostKind = hostKind === 'tab' ? 'tab' : 'modal';
     const box = el(hostKind === 'tab' ? 'uiTabInfoBox' : 'vwInfoBox');
@@ -4226,8 +4335,8 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
       html += '<div class="iv-card ci-card ci-basic"><div class="iv-card-head">연관 이벤트</div>' + ev + '</div>';
     }
     box.innerHTML = '<div class="fsb-head"><b>ℹ️ ' + (base.gridId ? '컬럼 정보 · ' : '컴포넌트 정보 · ') + escHtmlLite(base.label || base.id || compId) + '</b>'
-      + '<button class="fsb-min" title="' + (_infoBoxCollapsed ? '펼치기' : '접기') + '">'
-      + (_infoBoxCollapsed ? '▸ 펼치기' : '▾ 접기') + '</button></div>'
+      + '<span class="fsb-btns"><button class="fsb-min" title="' + (_infoBoxCollapsed ? '펼치기' : '접기') + '">'
+      + (_infoBoxCollapsed ? '▸ 펼치기' : '▾ 접기') + '</button>' + fsbCloseBtnHtml() + '</span></div>'
       + '<div class="iv-body">' + html + '</div>';
     box.classList.toggle('collapsed', _infoBoxCollapsed);
     box.style.display = 'flex';
@@ -4237,6 +4346,12 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
       box.classList.toggle('collapsed', _infoBoxCollapsed);
       minBtn.textContent = _infoBoxCollapsed ? '▸ 펼치기' : '▾ 접기';
       minBtn.title = _infoBoxCollapsed ? '펼치기' : '접기';
+    });
+    // [X 닫기]: 패널을 숨기고 디자인 미리보기의 "I" 배지 선택 표시도 함께 지운다(같은 배지를 다시 누르면 다시 열림).
+    const infoCloseBtn = box.querySelector('.fsb-close');
+    if (infoCloseBtn) infoCloseBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      hideInfoBox(hostKind);
     });
     const gotoBtn = box.querySelector('.ci-goto-wf');
     if (gotoBtn && !gotoBtn.disabled) {
@@ -4254,8 +4369,8 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
     });
   }
 
-  // 초기값 상세패널(#vwInitBox) 표시/갱신. flowStepBox 와 동일하게 "닫기" 없이 접기/펼치기만 지원 —
-  // 화면을 옮기며(다른 배지 클릭) 계속 참고할 일이 많아 항상 화면에 남겨둔다.
+  // 초기값 상세패널(#vwInitBox) 표시/갱신. flowStepBox 와 동일하게 [접기/펼치기]와 [X 닫기]를 지원 —
+  // 화면을 옮기며(다른 배지 클릭) 계속 참고할 수 있도록 기본은 열어 두되, 필요하면 X 로 닫을 수 있다.
   let _initBoxCollapsed = false;
   function showInitDetail(compId, infoArr, hostKind) {
     hostKind = hostKind === 'tab' ? 'tab' : 'modal';
@@ -4276,8 +4391,8 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
       ? infoArr.map(info => renderInitInfoCard(compId, info)).join('')
       : '<div class="mut" style="padding:8px 0">초기값 정보를 찾지 못했습니다.</div>';
     box.innerHTML = '<div class="fsb-head"><b>🎯 초기값 추적 · ' + escHtmlLite(compId) + '</b>'
-      + '<button id="ivbMin" class="fsb-min" title="' + (_initBoxCollapsed ? '펼치기' : '접기') + '">'
-      + (_initBoxCollapsed ? '▸ 펼치기' : '▾ 접기') + '</button></div>'
+      + '<span class="fsb-btns"><button id="ivbMin" class="fsb-min" title="' + (_initBoxCollapsed ? '펼치기' : '접기') + '">'
+      + (_initBoxCollapsed ? '▸ 펼치기' : '▾ 접기') + '</button>' + fsbCloseBtnHtml() + '</span></div>'
       + '<div class="iv-body">' + cards + '</div>';
     box.classList.toggle('collapsed', _initBoxCollapsed);
     box.style.display = 'flex';
@@ -4287,6 +4402,13 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
       box.classList.toggle('collapsed', _initBoxCollapsed);
       minBtn.textContent = _initBoxCollapsed ? '▸ 펼치기' : '▾ 접기';
       minBtn.title = _initBoxCollapsed ? '펼치기' : '접기';
+    });
+    // [X 닫기]: IV 배지 재클릭(토글)으로 닫는 것과 동일하게 숨기고 현재 선택 id 를 지운다.
+    const initCloseBtn = box.querySelector('.fsb-close');
+    if (initCloseBtn) initCloseBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      box.style.display = 'none';
+      box.removeAttribute('data-current-id');
     });
     const gotoBtn = box.querySelector('.iv-goto-wf');
     if (gotoBtn && !gotoBtn.disabled) {
@@ -5452,7 +5574,7 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
   function onFlowStepTap(compId) {
     const step = F.getStep(compId);
     const box = el('flowStepBox');
-    if (!step) return; // 팝업은 상시 표시(닫기 없음) — 유효하지 않은 탭은 그냥 무시
+    if (!step) return; // 유효하지 않은 탭은 그냥 무시(팝업은 [X]로 닫을 수 있고, 단계를 다시 클릭하면 다시 열림)
     // 최초 표시 시 1회만: right(우측 정렬) 대신 left 로 위치를 고정한다.
     // 네이티브 CSS resize는 항상 "왼쪽 위는 그대로, 너비/높이만 늘어남" 방식으로 동작하는데
     // right로 고정돼 있으면 너비가 늘어날 때 오히려 왼쪽으로 자라 보여(오른쪽 끝은 그대로) 커서를
@@ -5475,6 +5597,14 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
       box.classList.toggle('collapsed', flowBoxCollapsed);
       minBtn.textContent = flowBoxCollapsed ? '▸ 펼치기' : '▾ 접기';
       minBtn.title = flowBoxCollapsed ? '펼치기' : '접기';
+    });
+    // [X 닫기]: 상세 팝업을 숨기고 흐름도에서 선택(굵은 테두리)된 단계 표시도 지운다.
+    // 같은 단계를 다시 클릭하면 팝업이 다시 열린다(위치/크기/접힘 상태는 그대로 유지).
+    const stepCloseBtn = box.querySelector('.fsb-close');
+    if (stepCloseBtn) stepCloseBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      box.style.display = 'none';
+      if (F && F.clearSelection) F.clearSelection();
     });
     const pv = step.propertyValue || {};
     // DB별 SQL 탭 전환/복사(공통 바인더)
@@ -5686,8 +5816,8 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
     const t = step.processType || step.type || '';
     const pv = step.propertyValue || {};
     let html = '<div class="fsb-head"><div><span class="badge b-WF">' + esc(t) + '</span></div>'
-      + '<button id="fsbMin" class="fsb-min" title="' + (flowBoxCollapsed ? '펼치기' : '접기') + '">'
-      + (flowBoxCollapsed ? '▸ 펼치기' : '▾ 접기') + '</button></div>';
+      + '<span class="fsb-btns"><button id="fsbMin" class="fsb-min" title="' + (flowBoxCollapsed ? '펼치기' : '접기') + '">'
+      + (flowBoxCollapsed ? '▸ 펼치기' : '▾ 접기') + '</button>' + fsbCloseBtnHtml() + '</span></div>';
     html += kv('컴포넌트ID', step.compId);
     if (pv.processNm) html += kv('이름', pv.processNm);
     if (pv.tableNm) html += kv('테이블', pv.tableNm);

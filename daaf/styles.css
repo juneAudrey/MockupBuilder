@@ -255,10 +255,16 @@ body{display:flex;flex-direction:column;height:100vh;overflow:hidden}
   overflow:auto;resize:both;background:#fff;border:1px solid var(--line);border-radius:10px;
   box-shadow:0 6px 18px rgba(15,23,42,.12);padding:12px 14px;font-size:12px;z-index:5}
 .fsb-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
-/* 닫기(X) 대신 최소화 버튼만 제공 — 팝업은 항상 화면에 남아있고, 접기/펼치기만 가능하다. */
+/* 제목줄 우측 버튼 묶음: [▾ 접기/▸ 펼치기] + [X 닫기]. 접어도(.collapsed) 제목줄은 남으므로 X 도 항상 보인다. */
+.fsb-btns{flex:none;display:inline-flex;align-items:center;gap:6px}
 .fsb-min{border:1px solid var(--line);background:#f8fafc;color:var(--mut);font-size:11px;
   cursor:pointer;line-height:1;padding:3px 8px;border-radius:6px;white-space:nowrap}
 .fsb-min:hover{color:var(--ink);background:#eef2f7}
+.fsb-close{border:1px solid var(--line);background:#f8fafc;color:var(--mut);
+  cursor:pointer;line-height:1;padding:3px 6px;border-radius:6px;
+  display:inline-flex;align-items:center;justify-content:center}
+.fsb-close svg{display:block}
+.fsb-close:hover{color:#b91c1c;background:#fee2e2;border-color:#fecaca}
 .flow-stepbox .kv,.flow-stepbox .d-sec,.flow-stepbox .sql-head{flex:none}
 /* SQL/코드 미리보기: 팝업 안에서 남는 세로 공간을 전부 차지 → 크기를 키우면 그만큼 더 보인다 */
 .flow-stepbox .sql-code{flex:1 1 auto;min-height:70px;max-height:none}
@@ -376,6 +382,9 @@ body{display:flex;flex-direction:column;height:100vh;overflow:hidden}
 .status{font-size:11px;color:var(--mut)}
 .status.err{color:#dc2626;font-weight:600}
 .credit{font-size:10px;color:#94a3b8;white-space:nowrap;font-style:italic}
+.credit[role=button]{cursor:pointer;user-select:none}
+.credit[role=button]:hover{color:#475569;text-decoration:underline}
+.credit[role=button]:focus-visible{outline:2px solid #94a3b8;outline-offset:2px;border-radius:3px}
 
 /* 모드 3-way 스위치 */
 .mode-switch{display:flex;background:#1e293b;border-radius:9px;padding:3px;gap:2px;flex:none}

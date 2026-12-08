@@ -657,8 +657,13 @@ window.WaveFlow = (function () {
     if (minimapEnabled) drawMinimap();
   }
 
+  // 선택(굵은 테두리) 표시만 지운다 — 상세 팝업의 [X 닫기]에서 사용.
+  function clearSelection() {
+    if (cy) cy.nodes().removeClass('flow-selected');
+  }
+
   return {
     init, render, renderScope, clear, relayout, fit, getStep, hasData, findStepByQuery, selectAndZoom,
-    goToStart, goToEnd, setMinimapEnabled, search
+    goToStart, goToEnd, setMinimapEnabled, search, clearSelection
   };
 })();

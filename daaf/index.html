@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>Daaf Wave [파도타기]</title>
-<link rel="stylesheet" href="styles.css?v=20261021.001">
+<link rel="stylesheet" href="styles.css?v=20261208.001">
 </head>
 <body>
   <header class="topbar">
@@ -342,7 +342,7 @@
     <div id="basketList" class="bk-list"></div>
     <div class="status-row">
       <div id="status" class="status">준비됨</div>
-      <div class="credit">by June (ver.20261110.001)</div>
+      <div class="credit">by June (ver.20261208.001)</div>
     </div>
   </footer>
 
@@ -469,7 +469,7 @@
           </div>
           <iframe id="vwDesignView" class="viewer-design" sandbox="allow-same-origin"></iframe>
           <!-- 컴포넌트의 "IV"(초기값) 배지를 클릭하면 여기에 정적/스크립트/체인 추적 결과를 보여준다.
-               흐름도의 #flowStepBox 와 동일하게 닫기 없이 접기/펼치기만 지원(항상 화면에 남음). -->
+               흐름도의 #flowStepBox 와 동일하게 [접기/펼치기]와 [X 닫기] 버튼을 지원. -->
           <div id="vwInitBox" class="flow-stepbox vw-init-box" style="display:none"></div>
           <!-- 컴포넌트의 "I"(컴포넌트 정보) 배지를 클릭하면 컬럼 매핑·공통코드 등 종합정보를 보여준다(IV 패널과 같은 틀). -->
           <div id="vwInfoBox" class="flow-stepbox vw-init-box vw-info-box" style="display:none"></div>
@@ -639,7 +639,7 @@
             <div class="gacc-in">
               <ul class="gul">
                 <li>단계 클릭 → 우측 팝업에 <b>쿼리·조건식·메시지</b> 원본 표시 및 <b>복사</b></li>
-                <li>팝업은 <b>[▾ 접기]/[▸ 펼치기]</b> 가능(상태는 다른 단계·WF로 이동해도 유지)</li>
+                <li>팝업은 <b>[▾ 접기]/[▸ 펼치기]</b>(상태는 다른 단계·WF로 이동해도 유지)와 우측 <b>[X]</b>(닫기, 같은 단계/배지를 다시 누르면 다시 열림) 가능</li>
                 <li>상세의 각 "SQL 쿼리" <b>[🔀 이동]</b> → 흐름도에서 그 쿼리 단계로 바로 이동·선택·줌</li>
               </ul>
             </div>
@@ -844,12 +844,12 @@
 
   <script src="cytoscape.min.js"></script>
   <script src="demo-data.js"></script>
-  <script src="parser.js?v=20261021.001"></script>
-  <script src="store.js?v=20261021.001"></script>
-  <script src="graph.js?v=20261021.001"></script>
-  <script src="flowchart.js?v=20261021.001"></script>
-  <script src="offline.js?v=20261021.001"></script>
-  <script src="app.js?v=20261021.001"></script>
-  <script src="tour.js?v=20261021.001"></script>
+  <script src="parser.js?v=20261208.001"></script>
+  <script src="store.js?v=20261208.001"></script>
+  <script src="graph.js?v=20261208.001"></script>
+  <script src="flowchart.js?v=20261208.001"></script>
+  <script src="offline.js?v=20261208.001"></script>
+  <script src="app.js?v=20261208.001"></script>
+  <script src="tour.js?v=20261208.001"></script>
 </body>
 </html>
