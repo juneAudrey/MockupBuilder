@@ -1817,11 +1817,18 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
       const wfNode = store.addNode({ type: 'WF', id: ref.id, uid: ref.uid, name: ref.id, depth });
       store.addEdge(fromNode.key, wfNode.key, 'calls');
       // 이 WF 를 실행하는 트리거(버튼/이벤트) 찾기
-      const trig = triggers.find(t => t.event === 'BTN_WORKFLOW' &&
+      const trigAll = triggers.filter(t => t.event === 'BTN_WORKFLOW' &&
         ((t.serviceUid && ref.uid && String(t.serviceUid) === String(ref.uid)) ||
          (t.serviceId && ref.id && t.serviceId === ref.id)));
+      const trig = trigAll[0];
       const edge = store.edges.get(fromNode.key + '->' + wfNode.key);
-      if (edge && trig) { edge.trigger = { label: trig.label, event: trig.event, serviceName: trig.serviceName }; }
+      if (edge && trig) {
+        // 같은 WF 를 여러 버튼이 실행하면(예: 조회 / 구성원 탭 Search) 버튼 이름을 모두 보여준다.
+        const labels = [];
+        trigAll.forEach(t => { if (t.label && labels.indexOf(t.label) === -1) labels.push(t.label); });
+        const svcName = (trigAll.find(t => t.serviceName) || {}).serviceName;
+        edge.trigger = { label: labels.length ? labels.join(' / ') : trig.label, event: trig.event, serviceName: svcName || trig.serviceName };
+      }
       // 조회 Depth 설정을 넘어서면 큐에 넣지 않고(=영영 조회 안 됨) 별도 표시만 해둔다.
       // 큐에는 넣되 나중에 skip 하면 "조회했는데 없음(_missing)"과 구분이 안 되어
       // 사용자가 "WF 가 비어있다"를 DB 문제로 오해하게 된다.

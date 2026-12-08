@@ -1051,6 +1051,21 @@
       const formRpId = Array.isArray(pv.form) ? (pv.form.find(f => f && f.reportProgramId) || {}).reportProgramId : null;
       return pv.reportProgramId || pv.reportPgmId || pv.reportId || pv.rptProgramId || formRpId;
     }
+    // usrEventFn 이 실제로 호출하는 WF(헬퍼 경유 포함)로 만든 배지. 없으면 null.
+    function scriptWfLink(pv, declared) {
+      if (typeof pv.usrEventFn !== 'string') return null;
+      if (pv.usrEventFn.indexOf('/execute') === -1 && pv.usrEventFn.indexOf('$pageObjects') === -1) return null;
+      if (!scriptFnIndex) scriptFnIndex = getScriptIndex(resourceJson, resourceJsText);
+      const found = resolveScriptWfTargets(pv.usrEventFn, scriptFnIndex);
+      if (!found.length) return null;
+      const navKey = 'WF:u' + found[0].uid;
+      const idPart = 'uid=' + found[0].uid;
+      const extraCnt = found.length > 1 ? (' 외 ' + (found.length - 1) + '건') : '';
+      const viaTxt = found[0].via ? (' · ' + found[0].via + '() 경유') : '';
+      const staleTxt = (declared && declared.navKey !== navKey) ? ' · 화면 설정의 서비스 연결(' + (pv.serviceId || ('uid=' + pv.serviceUid)) + ')은 실행되지 않음' : '';
+      const title = withExtra(navKey, idPart, 'WF 연결: ' + idPart + extraCnt + ' · 직접호출(스크립트)' + viaTxt + staleTxt + ' (더블클릭: 그래프 이동)');
+      return { navKey, cls: 'lk-wf', badge: 'WF', title };
+    }
     function findWfLink(pv) {
       const svcUid = pv.serviceUid != null ? String(pv.serviceUid) : null;
       const svcId = pv.serviceId || null;
@@ -1087,7 +1102,16 @@
       }
       // 1) 저장/실행 버튼 등: serviceUid/serviceId (BTN_WORKFLOW 계열, 또는 eventType 없는 콤보/그리드)
       const wfLink = findWfLink(pv);
-      if (wfLink) return wfLink;
+      if (wfLink) {
+        // BTN_USR_EVENT 는 화면 설정의 serviceId/serviceUid 가 아니라 usrEventFn 코드가 실제로 실행된다.
+        // 코드가 (직접 또는 $pageObjects 헬퍼를 거쳐) 호출하는 WF 가 확인되면 그 WF 를 연결하고,
+        // 설정값은 옛 연결이 남은 것이므로 따르지 않는다(못 찾는 WF 로 가는 배지 방지).
+        if (pv.eventType === 'BTN_USR_EVENT' && typeof pv.usrEventFn === 'string') {
+          const sl = scriptWfLink(pv, wfLink);
+          if (sl) return sl;
+        }
+        return wfLink;
+      }
       // 2) 팝업 버튼: programId — 실제로는 대부분 최상위 pv.programId 가 아니라
       //    BTN_OPEN_POPUP 패턴의 pv.form[].programId 에 들어있다(예: btnOpenPop → form:[{programId:"SDSOPUI0001"}]).
       //    최상위 pv.programId 는 드물게만 쓰이므로 폴백으로 남겨둔다.
@@ -1139,23 +1163,11 @@
         //    빠져 있어 배지가 전혀 안 붙는 버그가 있었다 — 여기서도 동일하게 잡아준다.
         //    이 함수는 배지 1개만 표시하므로(복수 지원 X) 첫 번째 UID를 대표로 쓰고,
         //    여러 건이면 툴팁에 "외 N건"으로 알려준다.
-        if (pv.usrEventFn.indexOf('/execute') !== -1) {
-          const wfCallRe = /\/wf\/(\d+)\/execute/g;
-          const uids = [];
-          const seen = new Set();
-          let wm;
-          while ((wm = wfCallRe.exec(pv.usrEventFn)) !== null) {
-            if (seen.has(wm[1])) continue;
-            seen.add(wm[1]); uids.push(wm[1]);
-          }
-          if (uids.length) {
-            const navKey = 'WF:u' + uids[0];
-            const idPart = 'uid=' + uids[0];
-            const extraCnt = uids.length > 1 ? (' 외 ' + (uids.length - 1) + '건') : '';
-            const baseTitle = 'WF 연결: ' + idPart + extraCnt + ' · 직접호출(스크립트) (더블클릭: 그래프 이동)';
-            const title = withExtra(navKey, idPart, baseTitle);
-            return { navKey, cls: 'lk-wf', badge: 'WF', title };
-          }
+        //    + 화면 onLoad 에 정의된 $pageObjects 공용 함수를 거쳐 WF 를 호출하는 경우(구성원 탭 Search 버튼,
+        //    조회 버튼 → $pageObjects['search'] → WF 등)도 resolveScriptWfTargets 가 호출 사슬을 따라간다.
+        {
+          const sl = scriptWfLink(pv, null);
+          if (sl) return sl;
         }
       }
       return null;
@@ -1467,6 +1479,62 @@
     return out;
   }
 
+  // 코드 조각에서 주석(// ..., /* ... */)을 지운다(문자열 리터럴은 그대로 둔다).
+  // 주석 처리된 호출(예: /*$pageObjects['getOrgMember'](param);*/)이 실제 호출로 오인되지 않게 하기 위함.
+  function stripJsComments(src) {
+    let out = '';
+    for (let i = 0; i < src.length; i++) {
+      const c = src[i];
+      if (c === '"' || c === "'" || c === '`') {
+        let j = i + 1;
+        for (; j < src.length && src[j] !== c; j++) { if (src[j] === '\\') j++; }
+        out += src.slice(i, j + 1); i = j; continue;
+      }
+      if (c === '/' && src[i + 1] === '/') { const nl = src.indexOf('\n', i); if (nl < 0) break; i = nl - 1; continue; }
+      if (c === '/' && src[i + 1] === '*') { const ce = src.indexOf('*/', i + 2); if (ce < 0) break; i = ce + 1; out += ' '; continue; }
+      out += c;
+    }
+    return out;
+  }
+
+  // 코드 조각(버튼 이벤트 본문 등)이 실제로 호출하는 WF uid 목록: [{ uid, via }] (발견 순, 중복 제거).
+  //  - 본문에서 직접:   ajax.postJson('.../wf/{uid}/execute.do', ...)
+  //  - 헬퍼를 거쳐서:   $pageObjects['search'](...) 처럼 onLoad/RESOURCE_JS 에 정의된 함수 안에서 호출하는 경우
+  //    (헬퍼가 다른 헬퍼를 부르는 연쇄도 따라간다 — resolveScriptPopupTargets 와 같은 함수 색인/순환 방지 규칙).
+  // via = 처음 거쳐 간 헬퍼 이름(직접 호출이면 null).
+  // BTN_USR_EVENT 버튼은 화면 설정의 serviceId/serviceUid 가 아니라 이 코드가 실제로 실행되므로,
+  // 설정값이 옛 WF 를 가리키는 화면(복사해 온 화면 등)에서도 실제 호출 WF 를 따라갈 수 있다.
+  function resolveScriptWfTargets(code, fnIndex) {
+    const out = [];
+    const seen = new Set();
+    const visited = new Set();
+    (function walk(src, depth, via) {
+      if (!src || typeof src !== 'string' || depth > SCRIPT_RESOLVE_MAX_DEPTH) return;
+      const clean = stripJsComments(src);
+      const wfRe = /\/wf\/(\d+)\/execute/g;
+      let wm;
+      while ((wm = wfRe.exec(clean)) !== null) {
+        if (seen.has(wm[1])) continue;
+        seen.add(wm[1]); out.push({ uid: wm[1], via: via || null });
+      }
+      if (!fnIndex) return;
+      const callRe = /\$pageObjects\s*(?:\[\s*(['"])([A-Za-z_$][\w$]*)\1\s*\]|\.\s*([A-Za-z_$][\w$]*))\s*\(|(?:^|[^\w$.])([A-Za-z_$][\w$]*)\s*\(/g;
+      let m;
+      while ((m = callRe.exec(clean)) !== null) {
+        const name = m[2] || m[3] || m[4];
+        const defs = fnIndex[name];
+        if (!defs || !defs.length) continue;
+        if (m[4] && /function\s*$/.test(clean.slice(Math.max(0, m.index - 12), m.index + 1))) continue;
+        defs.forEach(def => {
+          if (visited.has(def.body)) return; // 같은 본문은 한 번만(순환 호출 방지)
+          visited.add(def.body);
+          walk(def.body, depth + 1, via || name);
+        });
+      }
+    })(code, 0, null);
+    return out;
+  }
+
   // 컴포넌트 트리 전체에서 "스크립트로 여는 팝업"을 BTN_OPEN_POPUP 트리거로 뽑는다.
   // 버튼의 usrEventFn 은 extractStructuralButtonTriggers 가 라벨과 함께 이미 처리하므로, 여기서는
   // 그 밖의 스크립트(입력창 blur/change 이벤트, 그리드 이벤트, beforeSubmit/afterSubmit, 페이지 onLoad 등)를
@@ -1610,6 +1678,13 @@
         const label = pv.label || (groupLabel ? groupLabel + ' 코드도움' : '') || pv.id || '';
         resolveScriptPopupTargets(pv.usrEventFn, fnIndex, true)
           .forEach(programId => out.push({ event: 'BTN_OPEN_POPUP', programId, label, script: true }));
+        // WF 실행: 스크립트가 직접 호출하거나 $pageObjects 공용 함수를 거쳐 호출하는 WF
+        // (예: 조회 버튼 → $pageObjects['search'] → WF, 구성원 탭 Search → getOrgMember → WF).
+        // 파도타기 그래프에서 이 WF 로 가는 연결선에 버튼 이름(label)을 붙이는 용도다.
+        // 설정값(serviceId/serviceUid)이 옛 WF 를 가리켜도 실제 실행되는 건 이 코드이므로, 코드로 WF 가
+        // 확인되면 설정값은 트리거로 만들지 않는다(설정값만 있고 코드로는 못 찾을 때는 기존 동작 그대로).
+        const wfFound = resolveScriptWfTargets(pv.usrEventFn, fnIndex);
+        wfFound.forEach(r => out.push({ event: 'BTN_WORKFLOW', serviceId: null, serviceUid: r.uid, serviceName: pv.serviceName && String(pv.serviceUid) === r.uid ? pv.serviceName : null, label: pv.label || (groupLabel ? groupLabel : '') || pv.id || '', custom: true, via: r.via || null }));
       }
       const nextGroup = pv.formLabel || pv.label || groupLabel || null;
       Object.keys(o).forEach(k => scan(o[k], nextGroup));
@@ -1621,7 +1696,8 @@
   function parseUi(row) {
     const text = textOf(row, ['RESOURCE_JSON', 'RESOURCE_JS', 'RESOURCE_DTO', 'RESOURCE_HTML']);
     const seen = new Set();
-    const triggerKey = (t) => t.event + '|' + (t.event === 'BTN_OPEN_POPUP' ? t.programId : (t.serviceUid ? 'u' + t.serviceUid : 's' + t.serviceId));
+    const triggerKey = (t) => t.event + '|' + (t.event === 'BTN_OPEN_POPUP' ? t.programId : (t.serviceUid ? 'u' + t.serviceUid : 's' + t.serviceId))
+      + (t.custom ? '|c|' + (t.label || '') : '');   // 스크립트 버튼 트리거는 버튼별로 따로 보관(같은 WF 를 여러 버튼이 불러도 각각 표시)
     const triggers = [];
     // 순서 = 우선순위(같은 대상이면 먼저 나온 트리거의 라벨을 쓴다): 선언적 → 그리드 컬럼 버튼 →
     // 구조 순회(버튼 usrEventFn 간접호출 포함) → 그 밖의 스크립트(blur/그리드 이벤트/onLoad 등).
@@ -1769,24 +1845,26 @@
         const svcId = pv.serviceId || null;
         const navKey = svcUid ? ('WF:u' + svcUid) : (svcId ? ('WF:s' + svcId) : null);
         const label = svcId || (svcUid ? ('uid=' + svcUid) : null);
+        // BTN_USR_EVENT 버튼은 화면 설정의 serviceId/serviceUid 가 아니라 usrEventFn 코드가 실제로 실행된다.
+        // 코드가 (직접 또는 $pageObjects 헬퍼를 거쳐) 호출하는 WF 가 확인되면 그 WF 만 연결하고,
+        // 설정값(옛 연결이 남은 경우가 있음)은 배지로 만들지 않는다 — 아래 (a-2) 가 실제 호출 WF 배지를 만든다.
+        const scriptWfs = (compKey && pv.eventType === 'BTN_USR_EVENT' && typeof pv.usrEventFn === 'string'
+          && (pv.usrEventFn.indexOf('/execute') !== -1 || pv.usrEventFn.indexOf('$pageObjects') !== -1))
+          ? resolveScriptWfTargets(pv.usrEventFn, getScriptIndex(resourceJson, resourceJsText)) : [];
         // (a) 컴포넌트 자체가 WF 서비스를 가짐 (버튼/콤보 등)
-        if (navKey && compKey) addLink(compKey, { navKey, label, kind: 'wf' });
+        if (navKey && compKey && !scriptWfs.length) addLink(compKey, { navKey, label, kind: 'wf' });
         // (a-2) BTN_USR_EVENT 버튼: 선언적 serviceId/serviceUid 바인딩이 없고, usrEventFn(커스텀 JS)
         //    안에서 ajax.postJson(... '/wf/{uid}/execute...' ...) 형태로 WF 를 직접 호출하는 경우가
         //    실무 화면(결의전표등록 저장 등)에 흔하다. 이 경우 (a) 규칙은 navKey 를 못 만들어 배지가
         //    전혀 안 붙는다 — 그래프(파도타기)에는 extractServiceRefs 가 잡아주지만, 디자인 미리보기
         //    배지는 이 컴포넌트 트리 스캔에서만 만들어지므로 여기서도 별도로 잡아줘야 한다.
         //    custom:true 로 표시해 배지/툴팁에서 "직접호출(스크립트)"임을 구분할 수 있게 한다.
-        if (compKey && typeof pv.usrEventFn === 'string' && pv.usrEventFn.indexOf('/execute') !== -1) {
-          const wfCallRe = /\/wf\/(\d+)\/execute/g;
-          const seenUid = new Set();
-          let wm;
-          while ((wm = wfCallRe.exec(pv.usrEventFn)) !== null) {
-            const uid = wm[1];
-            if (seenUid.has(uid)) continue;
-            seenUid.add(uid);
-            addLink(compKey, { navKey: 'WF:u' + uid, label: 'uid=' + uid, kind: 'wf', custom: true });
-          }
+        //    $pageObjects 헬퍼를 거쳐 호출하는 경우(조회 → $pageObjects['search'] → WF)도 따라간다.
+        if (compKey && typeof pv.usrEventFn === 'string'
+          && (pv.usrEventFn.indexOf('/execute') !== -1 || pv.usrEventFn.indexOf('$pageObjects') !== -1)) {
+          const found = scriptWfs.length ? scriptWfs
+            : resolveScriptWfTargets(pv.usrEventFn, getScriptIndex(resourceJson, resourceJsText));
+          found.forEach(f => addLink(compKey, { navKey: 'WF:u' + f.uid, label: 'uid=' + f.uid, kind: 'wf', custom: true }));
         }
         // (a-3) BTN_USR_EVENT 버튼이 스크립트로 여는 팝업(본문 직접 / $pageObjects 헬퍼 경유 / 헬퍼 인자).
         //    json 모드(buildDesignHtml compLink 4-a)와 파도타기 그래프(extractStructuralButtonTriggers)는
@@ -2387,5 +2465,5 @@
     return out;
   }
 
-  return { computeComponentInfoMap, gridColumnInfo, gridColumnInfoKey, extractEntityFieldMap, extractServiceRefs, extractTables, extractScriptPopupTriggers, extractStructuralButtonTriggers, resolveScriptPopupTargets, indexScriptFunctions, extractQueries, extractTriggers, extractGridButtonTriggers, extractGridToolbarButtonTriggers, computeGridToolbarLinks, computeGridToolbarButtonList, extractCodes, extractReportRefs, looksLikeReportId, buildDesignHtml, buildReportPreviewHtml, collectAllWfSteps, extractLangMap, computeLinkMap, computeInlineReportMap, computeInitValueMap, computeGridServiceMap, collectGridIds, collectGridOptionsMap, computeGridColumnDefs, computeGridColumnPopups, mapLiveGridColumns, renderGridColumnsTableFromDefs, buildGridColumnsTableHtml, parseUi, parseRp, parseWf, textOf };
+  return { computeComponentInfoMap, gridColumnInfo, gridColumnInfoKey, extractEntityFieldMap, extractServiceRefs, extractTables, extractScriptPopupTriggers, extractStructuralButtonTriggers, resolveScriptPopupTargets, resolveScriptWfTargets, indexScriptFunctions, extractQueries, extractTriggers, extractGridButtonTriggers, extractGridToolbarButtonTriggers, computeGridToolbarLinks, computeGridToolbarButtonList, extractCodes, extractReportRefs, looksLikeReportId, buildDesignHtml, buildReportPreviewHtml, collectAllWfSteps, extractLangMap, computeLinkMap, computeInlineReportMap, computeInitValueMap, computeGridServiceMap, collectGridIds, collectGridOptionsMap, computeGridColumnDefs, computeGridColumnPopups, mapLiveGridColumns, renderGridColumnsTableFromDefs, buildGridColumnsTableHtml, parseUi, parseRp, parseWf, textOf };
 });
