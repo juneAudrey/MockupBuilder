@@ -162,9 +162,15 @@
     return Object.keys(out).map(k => out[k]);
   }
 
-  // 프로그램ID 가 리포트 명명규칙( ...RP + 숫자 )으로 보이는지
+  // 프로그램ID 가 리포트 명명규칙으로 보이는지 — 첫 추정일 뿐이다(app.js 가 DB 에서 못 찾으면 UI↔Rp 로 다시 찾는다).
+  // 2026-12-08 DEV 실측: 예전 규칙(/RP[A-Z]*\d{2,}$/)은 실제 리포트(z_rp_deploy_info 112건)를 하나도 못 맞히고,
+  // UI 212건(MMGRPUI0001 = 구매입고 팝업 · ERPM120001 …)을 리포트로 오판해 팝업 연결이 끊겼다(없는 Rp 노드).
+  // 실제 리포트 이름: FI_GL · CO_BU_AAR · MM_PO · SD_BILL_TS(모듈_이름) · FIDAMUI0011_PRINT_REPORT · SDDNMUI0070-REPORT · ...RP0001
   function looksLikeReportId(pgmId) {
-    return !!pgmId && /RP[A-Z]*\d{2,}$/i.test(pgmId);
+    if (!pgmId) return false;
+    const s = String(pgmId);
+    // 모듈_이름 규칙은 업무 모듈 접두만(UI_ · AV_ · DD_ 같은 시험 화면을 리포트로 보지 않게).
+    return /[_-]REPORT$/i.test(s) || /^(CO|FI|MM|SD|PS|PP|IM|QM|HR|AC|BC|PM)_[A-Z0-9_]+$/.test(s) || /[A-Z]RP\d{3,}$/.test(s);
   }
 
   // RESOURCE_WF 안에서 참조 테이블명 추출 (leaf)

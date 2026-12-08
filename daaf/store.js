@@ -10,6 +10,29 @@
     const nodes = new Map();   // key -> node
     const edges = new Map();   // "from->to" -> edge
     const basket = new Set();  // 담긴 node key
+    // 옛 key → 새 key. 참조가 가리킨 key 로는 DB 에 없어 다른 key 로 다시 찾은 노드
+    // (WF: 옛 SERVICE_UID → SERVICE_ID 로 찾은 실제 UID · UI↔Rp: 다른 종류로 등록된 프로그램)를
+    // 옛 key 로 찾아도(디자인 배지 navKey · 다시 참조) 새 노드가 나오게 한다.
+    const aliases = new Map();
+    const _get = nodes.get.bind(nodes);
+    nodes.get = (k) => {
+      const n = _get(k);
+      if (n !== undefined) return n;
+      if (aliases.has(k)) return _get(aliases.get(k));
+      // 디자인 배지·트리거 이동 키는 이름 규칙으로 UI/Rp 를 추정해 만든다 — 그 종류로 없으면 다른 종류의 같은 ID 노드
+      // (저장한 그래프를 다시 불러와 별칭이 없을 때도).
+      if (typeof k === 'string') {
+        const m = /^(UI|Rp):(.+)$/.exec(k);
+        if (m) return _get((m[1] === 'UI' ? 'Rp:' : 'UI:') + m[2]);
+      }
+      return undefined;
+    };
+    function resolveKey(k) {
+      let guard = 0;
+      while (aliases.has(k) && !_get(k) && guard++ < 10) k = aliases.get(k);
+      return k;
+    }
+    function alias(oldKey, newKey) { if (oldKey && newKey && oldKey !== newKey) aliases.set(oldKey, newKey); }
 
     function nodeKey(type, id, uid) {
       if (type === 'WF') return 'WF:' + (uid != null ? ('u' + uid) : ('s' + id));
@@ -17,7 +40,7 @@
       return type + ':' + id;
     }
     function addNode(n) {
-      const key = n.key || nodeKey(n.type, n.id, n.uid);
+      const key = resolveKey(n.key || nodeKey(n.type, n.id, n.uid));
       n.key = key;
       if (!nodes.has(key)) nodes.set(key, n);
       else {
@@ -45,7 +68,27 @@
       if (on) basket.add(key); else basket.delete(key);
       return basket.has(key);
     }
-    function clear() { nodes.clear(); edges.clear(); basket.clear(); }
+    // 노드 oldN 을 newN 으로 합친다 — oldN 에 붙은 엣지를 newN 으로 옮기고 oldN 은 지운다(옛 key 는 별칭).
+    // 옮긴 엣지가 자기 자신을 가리키게 되면: WF 는 순환(cycle) 엣지로 두고, 그 밖(UI/Rp)은 지운다.
+    function relink(oldN, newN) {
+      if (!oldN || !newN || oldN === newN || oldN.key === newN.key) return newN;
+      [...edges.entries()].forEach(([k, e]) => {
+        if (e.from !== oldN.key && e.to !== oldN.key) return;
+        edges.delete(k);
+        const from = e.from === oldN.key ? newN.key : e.from;
+        const to = e.to === oldN.key ? newN.key : e.to;
+        if (from === to && newN.type !== 'WF') return;
+        const ne = addEdge(from, to, from === to ? 'cycle' : e.relType);
+        Object.keys(e).forEach(p => { if (p !== 'from' && p !== 'to' && p !== 'relType' && ne[p] === undefined) ne[p] = e[p]; });
+        if (from === to) { ne.cycle = true; newN.cycle = true; }
+      });
+      if (basket.has(oldN.key)) { basket.delete(oldN.key); basket.add(newN.key); }
+      nodes.delete(oldN.key);
+      alias(oldN.key, newN.key);
+      if (newN.depth == null || (oldN.depth != null && oldN.depth < newN.depth)) newN.depth = oldN.depth;
+      return newN;
+    }
+    function clear() { nodes.clear(); edges.clear(); basket.clear(); aliases.clear(); }
     function clearBasket() { basket.clear(); }
 
     function counts(keysOpt) {
@@ -57,6 +100,7 @@
 
     return {
       nodes, edges, basket, nodeKey, addNode, addEdge, toggleBasket, clear, clearBasket, counts,
+      relink, alias, resolveKey,
       allKeys: () => [...nodes.keys()],
       basketKeys: () => [...basket]
     };

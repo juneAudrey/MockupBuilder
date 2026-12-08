@@ -1558,7 +1558,7 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
       try { triggers = P.parseUi(n.raw).triggers || []; } catch (e) { return; }
       triggers.forEach(t => {
         if (t.event !== 'BTN_OPEN_POPUP' || !t.programId || t.programId === n.id) return;
-        const type = P.looksLikeReportId(t.programId) ? 'Rp' : 'UI';
+        const type = popupTargetType(t.programId);
         const toKey = store.nodeKey(type, t.programId, null);
         if (store.edges.has(n.key + '->' + toKey)) return;
         const target = store.addNode({ type, id: t.programId, name: t.programId,
@@ -1800,9 +1800,13 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
       if (waves.includes('Rp')) grew = (await expandReports(ctx)) || grew;
       if (!grew) break;   // 더 확장할 팝업 UI/리포트 가 없으면 종료
     }
-    if (!ctx.cancelToken.cancelled) {
-      if (waves.includes('WF')) await expandWaves(ctx);  // 마지막 UI 가 부른 WF 마무리
-      if (waves.includes('Rp')) await expandReports(ctx);
+    // 마무리: 마지막 UI/리포트가 부른 WF, WF 가 부른 리포트, UI↔Rp 로 다시 찾은 노드까지 더 자랄 게 없을 때까지.
+    for (let guard = 0; guard < 1000 && !ctx.cancelToken.cancelled; guard++) {
+      if (waves.includes('WF')) await expandWaves(ctx);
+      let more = 0;
+      if (waves.includes('Rp')) more += await expandReports(ctx);
+      more += await expandUiPopups(ctx);
+      if (!more) break;
     }
 
     return localRoot;
@@ -1842,8 +1846,8 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
     triggers.forEach(t => {
       if (t.event !== 'BTN_OPEN_POPUP' || !t.programId) return;
       if (t.programId === fromNode.id) return; // 자기 자신 제외
-      // 팝업 대상이 리포트 명명규칙이면 Rp 노드로 연결(리포트 파도타기)
-      if (P.looksLikeReportId(t.programId)) {
+      // 팝업 대상이 리포트면 Rp 노드로 연결(리포트 파도타기) — 이미 그래프에 있는 종류를 먼저 따르고, 없으면 이름 규칙
+      if (popupTargetType(t.programId) === 'Rp') {
         if (ctx.waves.includes('Rp')) {
           const rpNode = store.addNode({ type: 'Rp', id: t.programId, name: t.programId, depth });
           store.addEdge(fromNode.key, rpNode.key, 'opens');
@@ -1869,10 +1873,25 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
     if (ctx.waves.includes('Rp')) linkReports(fromNode, parsed.reports, depth, ctx);
   }
 
+  // 팝업으로 여는 프로그램이 UI 인지 Rp 인지 — 그래프에 이미 있는 노드(DB 에서 확인된 종류)를 먼저 따른다.
+  // 이름 규칙(looksLikeReportId)은 첫 추정이라, DB 에서 다른 종류로 다시 찾은 노드와 갈라지지 않게 한다
+  // (저장한 그래프를 다시 불러올 때도 같은 화면이 UI/Rp 두 노드로 생기지 않게).
+  function popupTargetType(programId) {
+    const ui = store.nodes.get(store.nodeKey('UI', programId, null));
+    const rp = store.nodes.get(store.nodeKey('Rp', programId, null));
+    if (ui && ui.type === 'UI' && !ui._missing) return 'UI';
+    if (rp && rp.type === 'Rp' && !rp._missing) return 'Rp';
+    return P.looksLikeReportId(programId) ? 'Rp' : 'UI';
+  }
+
   // 리포트 참조를 Rp 노드로 연결(확장 큐 등록)
   function linkReports(fromNode, reports, depth, ctx) {
     (reports || []).forEach(rp => {
       if (!rp.id && !rp.uid) return;
+      // 리포트 컴포넌트의 reportProgramId 가 그 화면 자신의 PROGRAM_ID 인 경우(예: 결의전표출력 FIGLOUI0006)는
+      // 별도 리포트 배포가 아니라 화면 안에 리포트 정의(reportJsonData)를 품은 것이다 — 없는 Rp 노드를 만들지 않는다
+      // (디자인 배지는 computeInlineReportMap 으로 그 정의를 바로 연다).
+      if (rp.id && fromNode && rp.id === fromNode.id && fromNode.type !== 'Rp') return;
       const rpNode = store.addNode({ type: 'Rp', id: rp.id || rp.uid, name: rp.id || rp.uid, depth });
       store.addEdge(fromNode.key, rpNode.key, 'opens');
       const e = store.edges.get(fromNode.key + '->' + rpNode.key);
@@ -1929,14 +1948,66 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
         const r = await fetchWave('WF', 'service', n.id, ctx.tenantId, ctx.coCd);
         rows = rows.concat(r);
       }
-      const byUid = {}; const byId = {};
-      rows.forEach(r => { if (r.SERVICE_UID != null) byUid[String(r.SERVICE_UID)] = r; if (r.SERVICE_ID) byId[r.SERVICE_ID] = r; });
+      const byUid = {}; const byId = {}; const idCount = {};
+      rows.forEach(r => { if (r.SERVICE_UID != null) byUid[String(r.SERVICE_UID)] = r; if (r.SERVICE_ID && !byId[r.SERVICE_ID]) byId[r.SERVICE_ID] = r; });
+
+      // 옛 SERVICE_UID 참조 — 화면/WF 에 박힌 serviceUid 가 DB 에 없지만(재배포로 UID 가 바뀜 · 다른 환경 UID)
+      // 같은 serviceId 는 배포돼 있는 경우가 많다(2026-12-08 DEV: MMGRRUI0001_IO_TYPE_CD 4732→4736 ·
+      // MMGRPUI0001_PO_TYPE_CD 4743→4751 · FIEXPCOM_EXP_ADDON 100089→16326 · LIST_MINOR_COMBO 7263→2191 …).
+      // UID 로 못 찾으면 SERVICE_ID 로 한 번 더 찾아 실제 노드에 잇는다(UID·ID 둘 다 없을 때만 _missing).
+      const staleIds = [...new Set(frontier.filter(n => n.uid && !byUid[n.uid] && n.id).map(n => n.id))];
+      for (const id of staleIds) {
+        if (ctx.cancelToken && ctx.cancelToken.cancelled) break;
+        let r = [];
+        try { r = await fetchWave('WF', 'service', id, ctx.tenantId, ctx.coCd); } catch (e) { r = []; }
+        idCount[id] = r.length;
+        r.forEach(x => { if (x.SERVICE_UID != null && !byUid[String(x.SERVICE_UID)]) byUid[String(x.SERVICE_UID)] = x; });
+        if (r.length && !byId[id]) byId[id] = r[0];
+      }
 
       frontier.forEach(n => {
+        if (!store.nodes.has(n.key)) return;   // 앞에서 다른 노드로 합쳐짐
         const row = (n.uid && byUid[n.uid]) || (n.id && byId[n.id]);
         const nextDepth = (n.depth || 0) + 1;
         n._expanded = true;
-        if (!row) { n._missing = true; return; }
+        if (!row) {
+          n._missing = true;
+          if (n.uid && n.id) n.linkNote = 'SERVICE_UID ' + n.uid + ' 도, SERVICE_ID ' + n.id + ' 도 DB 에 없습니다 — 화면/WF 에 남은 옛 참조(미배포·삭제)입니다.';
+          return;
+        }
+        // UID 가 달라진 경우: 실제 UID 노드로 합친다(옛 key 는 별칭으로 남아 배지·재참조도 실제 노드로 간다).
+        if (n.uid && String(row.SERVICE_UID) !== String(n.uid)) {
+          const realKey = store.nodeKey('WF', row.SERVICE_ID, String(row.SERVICE_UID));
+          const already = store.nodes.get(realKey);
+          const real = store.addNode({ key: realKey, type: 'WF', id: row.SERVICE_ID, uid: String(row.SERVICE_UID),
+                                       name: row.SERVICE_NAME || row.SERVICE_ID, depth: n.depth, raw: row });
+          const cnt = idCount[row.SERVICE_ID] || 1;
+          const note = '참조한 SERVICE_UID ' + n.uid + ' 는 DB 에 없어 SERVICE_ID(' + row.SERVICE_ID + ')로 연결했습니다'
+            + (cnt > 1 ? ' — 같은 SERVICE_ID 배포가 ' + cnt + '건이라 UID ' + row.SERVICE_UID + ' 를 골랐습니다.' : '.');
+          real.linkNote = real.linkNote ? (real.linkNote.indexOf(n.uid) >= 0 ? real.linkNote : real.linkNote + ' / ' + note) : note;
+          [...store.edges.values()].forEach(e => { if (e.to === n.key) e.staleUid = n.uid; });
+          store.relink(n, real);
+          if (already && (already._expanded || already._queuedDepth != null)) return;   // 이미 확장했거나 확장 대기
+          real._queuedDepth = n._queuedDepth != null ? n._queuedDepth : n.depth;        // 다음 바퀴에 확장
+          return;
+        }
+        // SERVICE_ID 로만 참조돼 'WF:s<id>' 로 만든 노드: 실제 UID 노드('WF:u<uid>')와 key 가 달라, 예전에는
+        // 참조 엣지가 빈 's' 노드에 남고 내용은 따로 생긴 'u' 노드에 붙어 연결이 끊겨 보였다(2026-12-08 BC:
+        // BCALLICM003_SELECT_SERVICE · BCMNU0001_TREE_SELECT · MANUALMNU_DEL_GRID · BCPOS0001_saveTab1 …).
+        // 실제 UID 노드로 합친다(이미 확장된 노드면 엣지만 옮기고 끝).
+        if (!n.uid && row.SERVICE_UID != null) {
+          const realKey = store.nodeKey('WF', row.SERVICE_ID, String(row.SERVICE_UID));
+          if (realKey !== n.key) {
+            const already = store.nodes.get(realKey);
+            const real = store.addNode({ key: realKey, type: 'WF', id: row.SERVICE_ID, uid: String(row.SERVICE_UID),
+                                         name: row.SERVICE_NAME || row.SERVICE_ID, depth: n.depth, raw: row });
+            store.relink(n, real);
+            // 이미 확장됐거나, 이번 바퀴(frontier)에서 확장될 노드면 엣지만 옮기고 끝
+            if (already && (already._expanded || frontier.indexOf(already) >= 0)) return;
+            n = real;
+            n._expanded = true;
+          }
+        }
         // 노드 보강
         const node = store.addNode({ type: 'WF', id: row.SERVICE_ID, uid: String(row.SERVICE_UID),
                                      name: row.SERVICE_NAME || row.SERVICE_ID, depth: n.depth, raw: row });
@@ -1952,6 +2023,7 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
           // 그 노드로 합친다.
           let childKey = store.nodeKey('WF', ref.id, ref.uid);
           let existing = store.nodes.get(childKey);
+          if (existing) childKey = existing.key;   // 옛 UID 별칭이면 실제 노드 key
           if (!existing && !ref.uid) {
             const byId = findWfNodeById(ref.id);
             if (byId) { childKey = byId.key; existing = byId; }
@@ -2013,7 +2085,24 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
       // 파도타기가 끊기지 않도록 CO_CD 제한 없이(relaxed) 조회한다.
       try { rows = await fetchWave(n.type, 'program', n.id, ctx.tenantId, ctx.coCd, true); }
       catch (e) { n._missing = true; continue; }
-      if (!rows.length) { n._missing = true; continue; }
+      if (!rows.length) {
+        // 팝업으로 여는 대상이 UI 가 아니라 리포트로 배포된 경우(IMMVCOUI0015 · MMPOOUI0032 처럼 UI 같은 이름의 리포트)
+        // → 리포트로 다시 찾아 Rp 노드로 잇는다.
+        if (n.type === 'UI' && ctx.waves.includes('Rp')) {
+          let rp = [];
+          try { rp = await fetchWave('Rp', 'program', n.id, ctx.tenantId, ctx.coCd, true); } catch (e) { rp = []; }
+          if (rp.length) {
+            const rpNode = store.addNode({ type: 'Rp', id: n.id, name: n.name || n.id, depth: n.depth });
+            rpNode.linkNote = 'UI 로 여는 대상이지만 화면(UI)이 아니라 리포트(z_rp_deploy_info)로 배포돼 있어 리포트로 연결했습니다.';
+            store.relink(n, rpNode);
+            if (!rpNode._expanded) rpNode._queuedRpDepth = n._queuedUiDepth;
+            continue;
+          }
+        }
+        n._missing = true;
+        n.linkNote = 'PROGRAM_ID ' + n.id + ' 가 화면(z_ui_deploy_info)' + (ctx.waves.includes('Rp') ? '·리포트' : '') + ' 어디에도 없습니다 — 미배포이거나 스크립트에 남은 옛 팝업 주소입니다.';
+        continue;
+      }
       const row = rows[0];
       const idCol = 'PROGRAM_ID';
       const displayName = menuNm || row.PROGRAM_NM || n.name || n.id;
@@ -2044,7 +2133,21 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
       // 리포트도 팝업 UI 와 동일한 이유(공용 리포트가 다른 CO_CD 로 등록된 경우)로 relaxed 조회.
       try { rows = await fetchWave('Rp', 'program', n.id, ctx.tenantId, ctx.coCd, true); }
       catch (e) { n._missing = true; continue; }
-      if (!rows.length) { n._missing = true; continue; }
+      if (!rows.length) {
+        // 리포트로 추정했지만(이름 규칙 · reportProgramId) 실제로는 화면(UI)으로 배포된 경우 → UI 로 다시 찾아 잇는다.
+        let ui = [];
+        try { ui = await fetchWave('UI', 'program', n.id, ctx.tenantId, ctx.coCd, true); } catch (e) { ui = []; }
+        if (ui.length) {
+          const uiNode = store.addNode({ type: 'UI', id: n.id, name: n.name || n.id, depth: n.depth });
+          uiNode.linkNote = '리포트로 추정한 대상이지만 리포트(z_rp_deploy_info)가 아니라 화면(UI)으로 배포돼 있어 화면으로 연결했습니다.';
+          store.relink(n, uiNode);
+          if (!uiNode._expanded) uiNode._queuedUiDepth = n._queuedRpDepth;
+          continue;
+        }
+        n._missing = true;
+        n.linkNote = 'REPORT_PROGRAM_ID ' + n.id + ' 가 리포트(z_rp_deploy_info)·화면 어디에도 없습니다 — 미배포 리포트입니다.';
+        continue;
+      }
       const row = rows[0];
       const node = store.addNode({ type: 'Rp', id: row.REPORT_PROGRAM_ID || n.id,
         name: row.REPORT_PROGRAM_NM || n.name || n.id, module: row.MODULE_CD, depth: n.depth, raw: row });
@@ -2052,8 +2155,36 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
       // 리포트가 부르는 WF
       linkRefs(node, parsed, ctx, (n._queuedRpDepth || 1) + 1);
       if (parsed.tables) linkTables(node, parsed.tables, (n._queuedRpDepth || 1) + 1);
+      // 리포트 데이터를 채우는 WF(b_report_file(_tenant).SERVICE_UID) — REPORT_JSON 에는 이 연결이 없어
+      // 그래프에서 리포트가 막다른 노드로 끊겨 보였다(상세의 "SQL 보기"만 이 경로를 썼다).
+      if (ctx.waves.includes('WF')) await linkReportDataWf(node, ctx, (n._queuedRpDepth || 1) + 1);
     }
     return pending.length;
+  }
+
+  // 리포트 → 데이터 공급 WF 엣지. 조회 경로는 resolveReportQuerySteps() 와 같다(온라인 / 오프라인 · 데모는 건너뜀).
+  async function linkReportDataWf(rpNode, ctx, depth) {
+    if (!rpNode || !rpNode.id) return;
+    let row = null;
+    try {
+      const lang = (el('langSel') && el('langSel').value) || 'ko';
+      const q = { reportProgramId: rpNode.id, tenantId: ctx.tenantId, coCd: ctx.coCd, lang };
+      if (offlineActive && WaveOffline.isOnline()) {
+        if (!window.api.offlineLookupReportService) return;
+        const r = await window.api.offlineLookupReportService(Object.assign({ filePath: WaveOffline.folder() }, q));
+        row = r && r.ok ? r.row : null;
+      } else if (!demoMode && cfg && window.api.lookupReportService) {
+        const r = await window.api.lookupReportService(Object.assign({ cfg }, q));
+        row = r && r.ok ? r.row : null;
+      }
+    } catch (e) { row = null; }
+    if (!row || row.SERVICE_UID == null || String(row.SERVICE_UID) === '0') return;
+    const wfNode = store.addNode({ type: 'WF', id: null, uid: String(row.SERVICE_UID), name: 'UID ' + row.SERVICE_UID, depth });
+    store.addEdge(rpNode.key, wfNode.key, 'calls');
+    const e = store.edges.get(rpNode.key + '->' + wfNode.key);
+    if (e && !e.trigger) e.trigger = { label: '리포트 데이터', event: 'REPORT_DATA' };
+    if (depth > ctx.maxDepth) wfNode._depthLimited = true;
+    else if (!wfNode._expanded && (!wfNode._queuedDepth || depth < wfNode._queuedDepth)) wfNode._queuedDepth = depth;
   }
 
   // 프로그램ID → 메뉴명 조회 (좌측 메뉴검색과 동일 소스). 결과 캐시.
@@ -2438,7 +2569,13 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
       html += '<div class="warn">⚠ 이 ' + esc(n.type) + '는 코드/UI에서 참조(호출)는 되지만, '
         + '현재 조회한 TENANT_ID/CO_CD 범위의 DB에서는 실제 데이터를 찾지 못했습니다.'
         + '<br>(SERVICE_ID/PROGRAM_ID: ' + esc(n.id || '-') + (n.uid ? (', SERVICE_UID: ' + esc(n.uid)) : '')
-        + ') 다른 테넌트에 등록돼 있거나, 삭제/미배포된 서비스일 수 있습니다.</div>';
+        + ') 다른 테넌트에 등록돼 있거나, 삭제/미배포된 서비스일 수 있습니다.'
+        + (n.linkNote ? '<br>' + esc(n.linkNote) : '') + '</div>';
+    } else if (n.linkNote) {
+      html += '<div class="muted" style="margin:4px 0">🔗 ' + esc(n.linkNote) + '</div>';
+    }
+    if (n._depthLimited || n._missing || n.linkNote) {
+      // (위에서 이미 안내)
     } else if (n.type === 'WF' && !n.raw && !n._expanded) {
       // WF 는 UI/Rp 참조(트리거)에서 발견되는 즉시 노드가 만들어지지만, 실제 DB 조회는
       // expandWaves() 안에서만 이뤄지고 이 함수는 검색 시 "WF" Wave 체크박스가 켜져 있을 때만
@@ -2526,7 +2663,7 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
               + (t.serviceName ? ' <span class="muted">(' + esc(t.serviceName) + ')</span>' : '') + '</div>';
           } else {
             // 팝업 대상이 리포트 명명규칙이면 그래프에는 Rp 노드로 연결되므로(linkRefs) 이동 키도 Rp 로 맞춘다.
-            const isRp = P.looksLikeReportId(t.programId);
+            const isRp = popupTargetType(t.programId) === 'Rp';
             const tk = store.nodeKey(isRp ? 'Rp' : 'UI', t.programId, null);
             body += '<div class="trig nav" data-nav="' + esc(tk) + '" title="더블클릭: 그래프에서 이동">'
               + '<span class="ev ev-pop">' + (isRp ? '리포트' : 'UI호출') + '</span> ' + btn
