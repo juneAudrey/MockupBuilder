@@ -930,3 +930,70 @@ html.gfull{overflow:hidden}
 html.gfull #fab{display:none}
 @media (max-width:720px){.gopts .gsep{display:none}.gfs{margin-left:0}}
 @media (max-width:720px){.gwrap{--gn:170px}.gname .mod{display:none}.ginfo .gik{margin-left:4px}}
+
+/* ---------------- 처음 화면 (20261209) ----------------
+ * 검색 + 숫자 띠(한 카드) → 근거 띠 → 도구 7 → [최근 확정 · 개정 | 모듈별 + 많이 쓴 테이블]
+ * 즐겨찾기 · 최근 본은 오른쪽 아래 단추(★ · 시계)의 창으로 옮김 */
+.hero.home2{padding:36px 40px 0}
+.hstats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;margin:26px -40px 0;border-top:1px solid var(--line);background:var(--line)}
+.hst{display:flex;flex-direction:column;gap:2px;min-width:0;padding:14px 22px 15px;color:var(--ink);border-left:1px solid var(--line);text-decoration:none}
+.hst:first-child{border-left:0}
+.hst[onclick],.hst#hstAll{cursor:pointer}
+.hst[onclick]:hover,.hst#hstAll:hover{background:var(--brand-soft)}
+.hst b{font-size:calc(24px*var(--fz));font-weight:800;letter-spacing:-.03em;line-height:1.1}
+.hst b small{font-size:calc(13px*var(--fz));color:var(--ink3);font-weight:600;margin-left:3px}
+.hst>span{font-size:calc(12.5px*var(--fz));color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hst>span em{display:block;font-style:normal;font-size:calc(11.5px*var(--fz));overflow:hidden;text-overflow:ellipsis}
+.hsh{display:flex;align-items:baseline;gap:10px;margin:20px 2px 10px;font-size:calc(15px*var(--fz));font-weight:800;letter-spacing:-.01em}
+.hsh .muted{font-size:calc(12.5px*var(--fz));font-weight:500}
+.hfab{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:calc(12px*var(--fz));font-weight:500;color:var(--ink3);white-space:nowrap}
+.hfab svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-2px}
+.hero.home2+.evalert{margin-top:14px}
+.hgrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start;margin-top:4px}
+.hside{display:flex;flex-direction:column;gap:14px;min-width:0}
+.hgrid .card .ch .r{margin-left:auto;font-weight:600}
+.hlist li>a{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hlist li .r .muted{font-family:var(--mono);font-size:calc(11.5px*var(--fz))}
+.hmods{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.hmods .modt{padding:9px 10px;gap:10px}
+.hmods .modt .mod{height:30px;min-width:38px}
+.hmods .modt:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+@media (max-width:1100px){.hstats{grid-template-columns:repeat(4,minmax(0,1fr))}.hst:first-child{grid-column:1/-1}.hgrid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:720px){.hero.home2{padding:24px 18px 0}.hstats{margin:20px -18px 0;grid-template-columns:repeat(2,minmax(0,1fr))}.hst{padding:12px 14px}.hfab{display:none}.hlist li .r .muted{display:none}}
+
+/* 오른쪽 아래 단추 — 즐겨찾기 · 최근 본(개수 배지) | 화면 이동 */
+.fab .fsep{display:block;height:1px;margin:2px 6px;background:var(--line)}
+.fab button[data-f="fav"],.fab button[data-f="rec"]{position:relative}
+.fab button[data-f="fav"]:not(:disabled){color:#d99a06}
+.fab button[data-f="rec"]:not(:disabled){color:var(--brand-ink)}
+.fab button.on{background:var(--brand-soft)}
+.fab .fbn{position:absolute;top:1px;right:1px;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:var(--brand);color:#fff;font-size:10px;font-weight:700;line-height:15px;text-align:center;font-variant-numeric:tabular-nums;pointer-events:none}
+.fab .fbn[hidden]{display:none}
+
+/* 즐겨찾기 · 최근 본 창 (배지 범례와 같은 크기) */
+.fp{display:flex;flex-direction:column;gap:12px;max-width:980px;margin:0 auto;padding:4px 0 12px}
+.fptop{display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;top:0;z-index:2;padding:4px 0 8px;background:var(--surface)}
+.fptop input{flex:1 1 320px;height:40px;border-radius:10px;border:1px solid var(--line2);background:var(--surface);padding:0 14px;font:inherit;color:var(--ink);outline:none}
+.fptop input:focus{border-color:var(--brand);box-shadow:0 0 0 4px color-mix(in srgb,var(--brand) 14%,transparent)}
+.fpseg button{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;cursor:pointer}
+.fpseg svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fpseg button[data-fp="fav"].on svg{color:#d99a06}
+.fpseg b{font-weight:700;font-size:calc(11.5px*var(--fz));padding:0 6px;border-radius:999px;background:var(--surface2);color:var(--ink3)}
+.fpseg button.on b{background:var(--brand-soft);color:var(--brand-ink)}
+.fpclr{height:30px;font-size:calc(12.5px*var(--fz));margin-left:6px}
+.fpg{display:flex;align-items:center;gap:8px;margin:6px 2px 4px;font-size:calc(12.5px*var(--fz));font-weight:700;color:var(--ink3)}
+.fpg .muted{font-weight:500}
+.fplist{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:8px}
+.fpr{display:flex;align-items:center;gap:10px;min-width:0;padding:10px 10px 10px 12px;border:1px solid var(--line);border-left:3px solid var(--mc);border-radius:10px;background:var(--surface);transition:border-color .15s,box-shadow .15s}
+.fpr:hover{border-color:color-mix(in srgb,var(--mc) 45%,var(--line));border-left-color:var(--mc);box-shadow:var(--shadow)}
+.fpr.out{opacity:.62}
+.fpt{display:flex;flex-direction:column;min-width:0;flex:1}
+.fpt a{font-weight:700;color:var(--ink);cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(14.5px*var(--fz))}
+.fpt a:hover{color:var(--brand)}
+.fpm{font-size:calc(12px*var(--fz));color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fpa{flex:none;font-size:calc(12px*var(--fz));color:var(--ink3);white-space:nowrap}
+.fpr .favbtn{flex:none}
+.fpempty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:60px 20px;text-align:center;color:var(--ink3)}
+.fpempty svg{width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.6}
+.fpempty b{color:var(--ink2);font-size:calc(15px*var(--fz))}
+@media (max-width:720px){.fplist{grid-template-columns:minmax(0,1fr)}.fpr .chip{display:none}.fptop input{flex-basis:100%}}

@@ -677,16 +677,26 @@ const FAB_ICON = {
   fwd: '<path d="M9 6l6 6-6 6"/>',
   top: '<path d="M6 5h12"/><path d="M12 19V9"/><path d="M7 13l5-5 5 5"/>',
   bot: '<path d="M6 19h12"/><path d="M12 5v10"/><path d="M7 11l5 5 5-5"/>',
+  fav: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
+  rec: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
 };
+let fpTab = 'fav', fpQ = ''; // 즐겨찾기 · 최근 본 창의 칸 · 거르기 말
 (() => {
   const f = document.createElement('nav'); f.className = 'fab'; f.id = 'fab'; f.setAttribute('aria-label', '화면 이동');
-  const B = (k, t) => `<button type="button" data-f="${k}" title="${t}" aria-label="${t}"><svg viewBox="0 0 24 24">${FAB_ICON[k]}</svg></button>`;
-  f.innerHTML = B('home', '처음 화면') + B('back', '뒤로 (Alt + ←)') + B('fwd', '앞으로 (Alt + →)') + B('top', '맨 위로') + B('bot', '맨 아래로');
+  const B = (k, t) => `<button type="button" data-f="${k}" title="${t}" aria-label="${t}"><svg viewBox="0 0 24 24">${FAB_ICON[k]}</svg>${k === 'fav' || k === 'rec' ? '<span class="fbn" hidden></span>' : ''}</button>`;
+  f.innerHTML = B('fav', '즐겨찾기 — 별 단추로 모은 사양서') + B('rec', '최근 본 사양서') + '<i class="fsep" aria-hidden="true"></i>'
+    + B('home', '처음 화면') + B('back', '뒤로 (Alt + ←)') + B('fwd', '앞으로 (Alt + →)') + B('top', '맨 위로') + B('bot', '맨 아래로');
   document.body.appendChild(f);
   const scroller = () => document.scrollingElement || document.documentElement;
   f.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const k = b.dataset.f;
+    if (k === 'fav' || k === 'rec') {
+      // 같은 창이 이미 열려 있으면 닫기(토글) · 다른 칸이면 그 칸으로
+      if ($('modal').classList.contains('on') && $('fpBox') && fpTab === k) { closeModal(); return; }
+      if ($('fpBox')) { fpTab = k; drawFavPop(); return; }
+      openFavPop(k); return;
+    }
     if (k === 'home') go('#/');
     else if (k === 'back') goBack();
     else if (k === 'fwd') goFwd();
@@ -787,6 +797,16 @@ function updateFab() {
   q('fwd').hidden = !canFwd();
   q('top').disabled = !(max > 4 && y > 4);
   q('bot').disabled = !(max > 4 && y < max - 4);
+  // 즐겨찾기 · 최근 본 — 자료가 있을 때만 · 개수 배지(0 이면 숨김)
+  [['fav', () => favSpecs().length], ['rec', () => recentSpecs().length]].forEach(([k, cnt]) => {
+    const b = q(k); if (!b) return;
+    let n = 0; try { n = IDX ? cnt() : 0; } catch (e) { n = 0; }
+    b.disabled = !IDX;
+    const s = b.querySelector('.fbn'); s.hidden = !n; s.textContent = n > 99 ? '99+' : n;
+    const t = (k === 'fav' ? '즐겨찾기' : '최근 본 사양서') + (IDX ? ` ${n}건 — 눌러서 보기` : ' — 폴더를 연결하면 씁니다');
+    b.title = t; b.setAttribute('aria-label', t);
+    b.classList.toggle('on', $('modal').classList.contains('on') && !!$('fpBox') && fpTab === k);
+  });
 }
 function route() { const segs = location.hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch (e) { return x; } }); return segs; }
 let lastQ = null; // 지금 보이는 검색 결과의 검색어 (다른 화면이면 null)
@@ -898,53 +918,54 @@ function renderHome() {
   const SC = L.filter((s) => inScope(s)), hidden = S.filter((s) => !s.isLatest && inScope(s)).length;
   const mods = {}; SC.forEach((s) => (mods[s.module] = (mods[s.module] || 0) + 1));
   const nTool = SC.filter((s) => s.source !== '수기').length;
-  const recent = [...SC].filter((s) => s.confirmedAt).sort((a, b) => b.confirmedAt.localeCompare(a.confirmedAt) || (b.rev || 0) - (a.rev || 0)).slice(0, 8);
+  const recent = [...SC].filter((s) => s.confirmedAt).sort((a, b) => b.confirmedAt.localeCompare(a.confirmedAt) || (b.rev || 0) - (a.rev || 0)).slice(0, 10);
   const tops = Object.values(TBL).map((t) => ({ id: t.id, name: t.name, n: Object.keys(t.specs).length })).sort((a, b) => b.n - a.n).slice(0, 9);
   const max = tops[0]?.n || 1;
   const nCols = SC.reduce((a, s) => a + s.columns.length, 0), nSql = SC.reduce((a, s) => a + s.sql.length, 0), nMock = SC.reduce((a, s) => a + s.mockups.length, 0);
   const colEx = (() => { for (const t of tops) { const c = Object.keys(TBL[t.id].cols).find((c) => c.length > 6); if (c) return c; } return ''; })();
   const sugg = [tops[0] && ['테이블', tops[0].id], colEx && ['컬럼', colEx], SC[0] && ['화면', SC[0].name.replace(/\(S\)$/, '')], ['로직', '확정']].filter(Boolean);
-  const favs = favSpecs(), recs = recentSpecs();
+  const nMod = Object.keys(mods).length, nRec = recent.length;
+  const ST = (v, l, to, tip) => `<a class="hst"${to === '' ? ' id="hstAll"' : to ? ` onclick="go('${to}')"` : ''}${tip ? ` title="${esc(tip)}"` : ''}><b>${v}</b><span>${l}</span></a>`;
   $('app').innerHTML = `
-  <section class="hero">
+  <section class="hero home2">
     <h1>무엇을 찾을까요?</h1>
     <p>테이블 · 컬럼 · 화면 라벨 · 프로그램ID · 로직에 나온 말로 찾습니다. 여러 말을 포함 · 또는 · 제외로 조합할 수 있습니다. <span class="muted">@프로젝트 로 범위 지정</span></p>
     <div class="bigsearch"><div class="box"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       <input id="q1" placeholder="예) S_SO_HDR S_SO_DTL  ·  S_SO_HDR | S_SO_DTL  ·  S_SO_HDR -S_SO_DTL" autocomplete="off" spellcheck="false" autofocus></div>${scopeSelect('scHome')}</div>
     <div class="qrow"><div class="sugg" id="sugg"><span class="lab">이렇게 찾아 보세요</span>${sugg.map(([k, v]) => `<button data-q="${esc(v)}"><b>${k}</b>${esc(v)}</button>`).join('')}</div>
       <div class="qhelp" id="qhelp"></div></div>
+    <div class="hstats">
+      ${ST(`${SC.length}<small>건</small>`, `사양서 · ${esc(scopeLabel())}<em>도구 ${nTool} · 수기 ${SC.length - nTool}${hidden ? ` · 옛 판 · 사본 ${hidden} 묶음` : ''}</em>`, '', '모든 사양서 목록 보기 — 도구 = AX사양서도구로 확정 · 수기 = 도구 밖에서 만든 사양서' + (hidden ? ' · 같은 프로그램의 옛 판 · 다른 폴더 사본은 최신 판 하나로 묶어 셉니다' : ''))}
+      ${ST(Object.keys(TBL).length, '테이블')}
+      ${ST(nCols.toLocaleString(), '화면 컬럼 매핑')}
+      ${ST(nSql, '쿼리 파일')}
+      ${ST(nMock, '목업', '#/gallery', '목업 모음 열기')}
+    </div>
   </section>
-  <div class="stats">
-    <div class="card stat"><div class="v">${SC.length}<small>건</small></div><div class="l">사양서 · ${esc(scopeLabel())}<br><span title="도구 = AX사양서도구로 확정 · 수기 = 도구 밖에서 만든 사양서">도구 ${nTool} · 수기 ${SC.length - nTool}</span>${hidden ? `<br><span title="같은 프로그램의 옛 판 · 다른 폴더 사본은 최신 판 하나로 묶어 셉니다">옛 판 · 사본 ${hidden}건 묶음</span>` : ''}</div></div>
-    <div class="card stat"><div class="v">${Object.keys(TBL).length}</div><div class="l">테이블</div></div>
-    <div class="card stat"><div class="v">${nCols.toLocaleString()}</div><div class="l">화면 컬럼 매핑</div></div>
-    <div class="card stat"><div class="v">${nSql}</div><div class="l">쿼리 파일</div></div>
-    <div class="card stat"><div class="v">${nMock}</div><div class="l">목업</div></div>
-  </div>
   ${(() => { const nc = evScopeItems().filter((x) => x.st === 'cand').length, ns = new Set(evScopeItems().filter((x) => x.st === 'cand').map((x) => x.spec.key)).size; return nc ? `<a class="evalert" onclick="evGo('cand')"><span class="ti"><svg viewBox="0 0 24 24">${ICO.evidence}</svg></span><span><b>근거 후보 ${nc}건 — 확인 대기</b><small>회의록 · 교육 자료의 줄이 사양서 ${ns}건과 이어질 수 있습니다 · 눌러서 ✓ 맞음 / ✕ 아님</small></span><span class="r">확인하기 →</span></a>` : ''; })()}
+  <h3 class="hsh">살펴보기 도구<span class="muted">지금 범위 · 최신 판 기준</span><span class="hfab" title="오른쪽 아래 단추로 엽니다"><svg viewBox="0 0 24 24">${FAB_ICON.fav}</svg>즐겨찾기 · <svg viewBox="0 0 24 24">${FAB_ICON.rec}</svg>최근 본 = 오른쪽 아래</span></h3>
   <div class="tools">${TOOLS.map((t) => `<a class="toolt" style="--tc:${t.c}" onclick="go('${t.to}')"><span class="ti"><svg viewBox="0 0 24 24">${t.i}</svg></span><span><b>${t.t}</b><small>${t.d}</small></span></a>`).join('')}</div>
-  ${favs.length || recs.length ? `<div class="grid2" style="margin:0 0 14px">
-    <div class="card"><div class="ch">즐겨찾기 <span class="muted">${favs.length} · 사양서 화면의 ☆ 로 넣고 뺍니다</span></div><div class="cb"><ul class="list">
-      ${favs.slice(0, 12).map((s) => `<li>${specLink(s)}<span class="r">${esc(pidTxt(s))}</span></li>`).join('') || '<li class="muted">사양서 이름 옆 ☆ 를 누르면 여기에 모입니다</li>'}
-      ${favs.length > 12 ? `<li class="muted small">외 ${favs.length - 12}건</li>` : ''}</ul></div></div>
-    <div class="card"><div class="ch">최근 본 사양서 <span class="muted">이 브라우저</span>${recs.length ? '<a class="r small" id="recClr">지우기</a>' : ''}</div><div class="cb"><ul class="list">
-      ${recs.slice(0, 8).map((x) => `<li>${specLink(x.s)}<span class="r">${agoTxt(x.t)}</span></li>`).join('') || '<li class="muted">아직 없음</li>'}</ul></div></div>
-  </div>` : ''}
-  <div class="card"><div class="ch">모듈별 <span class="muted">눌러서 그 모듈만 보기</span></div><div class="cb"><div class="mods">
-    ${Object.entries(mods).sort((a, b) => b[1] - a[1]).map(([m, n]) => `<div class="modt" style="--mc:${modColor(m)}" data-m="${esc(m)}">${modTag(m)}<div><b>${esc(MODN[m] || m)}</b><span>${n}건</span></div></div>`).join('')}
-  </div></div></div>
-  <div class="grid2">
-    <div class="card"><div class="ch">최근 확정 · 개정 <span class="muted">최신 판 기준</span></div><div class="cb"><ul class="list">
-      ${recent.map((s) => `<li>${modTag(s.module)}<a onclick="go('${link('s', s.key)}')">${esc(s.name)}</a>${s.source === '수기' ? '<span class="chip src-m">수기</span>' : ''}<span class="r">${revTag(s)}<span>${esc(s.confirmedAt)}</span></span></li>`).join('') || '<li class="muted">없음</li>'}
+  <div class="hgrid">
+    <div class="card hrec"><div class="ch">최근 확정 · 개정 <span class="muted">최신 판 기준 · ${nRec}건</span><a class="r small" onclick="go('#/progress')">진척 현황판 →</a></div><div class="cb"><ul class="list hlist">
+      ${recent.map((s) => `<li>${modTag(s.module)}<a onclick="go('${link('s', s.key)}')" title="${esc(s.name)}">${esc(s.name)}</a>${s.source === '수기' ? '<span class="chip src-m">수기</span>' : ''}<span class="r"><span class="muted">${esc(pidTxt(s))}</span>${revTag(s)}<span>${esc(s.confirmedAt)}</span></span></li>`).join('') || '<li class="muted">아직 확정한 사양서가 없습니다</li>'}
     </ul></div></div>
-    <div class="card"><div class="ch">많이 쓴 테이블 <span class="muted">사양서 수</span></div><div class="cb">
-      ${tops.map((t) => `<div class="bar"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${tblHtml(t.id)} <span class="muted small">${esc(t.name)}</span></span><div class="track"><div class="fill" style="width:${(t.n / max) * 100}%"></div></div><span class="n">${t.n}</span></div>`).join('')}
-    </div></div>
+    <div class="hside">
+      <div class="card"><div class="ch">모듈별 <span class="muted">${nMod}개 · 눌러서 그 모듈만 보기</span></div><div class="cb"><div class="mods hmods">
+        ${Object.entries(mods).sort((a, b) => b[1] - a[1]).map(([m, n]) => `<div class="modt" role="button" tabindex="0" style="--mc:${modColor(m)}" data-m="${esc(m)}" title="${esc(MODN[m] || m)} 사양서 ${n}건 보기">${modTag(m)}<div><b>${esc(MODN[m] || m)}</b><span>${n}건</span></div></div>`).join('') || '<span class="muted">없음</span>'}
+      </div></div></div>
+      <div class="card"><div class="ch">많이 쓴 테이블 <span class="muted">사양서 수</span><a class="r small" onclick="go('#/impact')">영향도 →</a></div><div class="cb">
+        ${tops.map((t) => `<div class="bar"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${tblHtml(t.id)} <span class="muted small">${esc(t.name)}</span></span><div class="track"><div class="fill" style="width:${(t.n / max) * 100}%"></div></div><span class="n">${t.n}</span></div>`).join('') || '<span class="muted">없음</span>'}
+      </div></div>
+    </div>
   </div>`;
   bindSearch($('q1')); bindScope('scHome'); bindQHelp($('q1'), $('qhelp'));
-  if ($('recClr')) $('recClr').onclick = () => { ls.set(recLS(), '[]'); renderHome(); toast('최근 본 목록을 지웠습니다'); };
+  $('hstAll').onclick = () => { fMod = fSrc = fKind = null; go(link('q', '*')); };
   document.querySelectorAll('.sugg button').forEach((b) => (b.onclick = () => go(link('q', b.dataset.q))));
-  document.querySelectorAll('.modt').forEach((d) => (d.onclick = () => { fMod = d.dataset.m; fSrc = fKind = null; go(link('q', '*')); }));
+  document.querySelectorAll('.modt').forEach((d) => {
+    d.onclick = () => { fMod = d.dataset.m; fSrc = fKind = null; go(link('q', '*')); };
+    d.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); d.click(); } };
+  });
+  updateFab();
 }
 
 /* ---------------- 결과 ---------------- */
@@ -1612,7 +1633,7 @@ const todayTxt = () => { const d = new Date(); return `${d.getFullYear()}${Strin
 const favLS = () => (DEMO ? 'sf.fav.demo' : 'sf.fav'), recLS = () => (DEMO ? 'sf.recent.demo' : 'sf.recent');
 const lsArr = (k) => { try { const v = JSON.parse(ls.get(k) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
 const isFav = (k) => lsArr(favLS()).includes(k);
-const FAV_TIP = ['즐겨찾기에 넣기 — 처음 화면에 모아 보입니다', '즐겨찾기에서 빼기'];
+const FAV_TIP = ['즐겨찾기에 넣기 — 오른쪽 아래 ★ 단추에 모아 보입니다', '즐겨찾기에서 빼기'];
 const favBtn = (s) => `<button class="favbtn${isFav(s.key) ? ' on' : ''}" data-fk="${esc(s.key)}" onclick="toggleFav(this.dataset.fk)" title="${FAV_TIP[isFav(s.key) ? 1 : 0]}"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg></button>`;
 window.toggleFav = (k) => {
   const a = lsArr(favLS()), i = a.indexOf(k);
@@ -1620,9 +1641,56 @@ window.toggleFav = (k) => {
   ls.set(favLS(), JSON.stringify(a.slice(0, 300)));
   toast(i >= 0 ? '즐겨찾기에서 뺐습니다' : '즐겨찾기에 넣었습니다');
   document.querySelectorAll('.favbtn').forEach((b) => { if (b.dataset.fk === k) { b.classList.toggle('on', i < 0); b.title = FAV_TIP[i < 0 ? 1 : 0]; } });
-  if (!route()[0] && IDX) renderHome();
+  if ($('fpBox')) drawFavPop();
+  updateFab();
 };
-function pushRecent(k) { const a = lsArr(recLS()).filter((x) => x && x.k !== k); a.unshift({ k, t: Date.now() }); ls.set(recLS(), JSON.stringify(a.slice(0, 30))); }
+function pushRecent(k) { const a = lsArr(recLS()).filter((x) => x && x.k !== k); a.unshift({ k, t: Date.now() }); ls.set(recLS(), JSON.stringify(a.slice(0, 30))); updateFab(); }
+/* 즐겨찾기 · 최근 본 창 — 오른쪽 아래 ★ · 시계 단추로 엶(배지 범례와 같은 크기) · 위 두 칸으로 서로 바꿈 */
+function openFavPop(tab) {
+  if (!IDX) { toast('사양서 폴더를 연결하거나 예시로 둘러보면 쓸 수 있습니다'); return; }
+  fpTab = tab === 'rec' ? 'rec' : 'fav'; fpQ = '';
+  openModal('', `<div class="fp"><div class="fptop"><input id="fpQ" placeholder="거르기 — 사양서 이름 · 프로그램ID · 모듈" autocomplete="off" spellcheck="false"><span class="muted small" id="fpHint"></span></div><div id="fpBox"></div></div>`);
+  const q = $('fpQ');
+  q.oninput = () => { fpQ = q.value.trim(); drawFavPop(); };
+  q.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { const a = $('fpBox').querySelector('[data-go]'); if (a) a.click(); } };
+  $('fpBox').onclick = (e) => {
+    const a = e.target.closest('[data-go]'); if (!a) return;
+    closeModal(); go(link('s', a.dataset.go));
+  };
+  drawFavPop();
+  setTimeout(() => { if ($('fpQ')) $('fpQ').focus(); }, 30);
+}
+window.openFavPop = openFavPop;
+function drawFavPop() {
+  const box = $('fpBox'); if (!box) return;
+  const favs = favSpecs(), recs = recentSpecs(), fav = fpTab === 'fav';
+  $('mTitle').textContent = fav ? '즐겨찾기' : '최근 본 사양서';
+  $('mTools').innerHTML = `<span class="seg fpseg" role="tablist"><button role="tab" aria-selected="${fav}" class="${fav ? 'on' : ''}" data-fp="fav"><svg viewBox="0 0 24 24">${FAB_ICON.fav}</svg>즐겨찾기<b>${favs.length}</b></button><button role="tab" aria-selected="${!fav}" class="${fav ? '' : 'on'}" data-fp="rec"><svg viewBox="0 0 24 24">${FAB_ICON.rec}</svg>최근 본<b>${recs.length}</b></button></span>${!fav && recs.length ? '<button class="btn ghost fpclr" id="fpClr" title="최근 본 기록을 모두 지웁니다(사양서는 그대로)">목록 지우기</button>' : ''}`;
+  $('mTools').querySelectorAll('[data-fp]').forEach((b) => (b.onclick = () => { fpTab = b.dataset.fp; drawFavPop(); if ($('fpQ')) $('fpQ').focus(); }));
+  if ($('fpClr')) $('fpClr').onclick = () => { ls.set(recLS(), '[]'); toast('최근 본 목록을 지웠습니다'); drawFavPop(); updateFab(); };
+  const ok = (s) => !fpQ || has(s.name, fpQ) || has(pidTxt(s), fpQ) || has(s.module, fpQ) || has(MODN[s.module] || '', fpQ);
+  const multiP = new Set(L.map((s) => s.project)).size > 1;
+  const row = (s, right) => `<li class="fpr${inScope(s) ? '' : ' out'}" style="--mc:${modColor(s.module)}">
+      ${modTag(s.module)}<div class="fpt"><a data-go="${esc(s.key)}" title="${esc(s.name)} — 사양서 열기">${esc(s.name)}</a>
+        <span class="fpm">${esc(pidTxt(s))}${s.confirmedAt ? ` · 확정 ${esc(String(s.confirmedAt).slice(0, 10))}` : ' · 확정 전'}${multiP ? ` · ${esc(pName(s.project))}` : ''}${inScope(s) ? '' : ' · <span title="위쪽 범위(프로젝트 콤보) 밖의 사양서입니다">범위 밖</span>'}</span></div>
+      ${right ? `<span class="fpa">${right}</span>` : ''}${srcChip(s)}${favBtn(s)}</li>`;
+  let html = '', n = 0;
+  if (fav) {
+    const list = favs.filter(ok); n = list.length;
+    html = list.length ? `<ul class="fplist">${list.map((s) => row(s)).join('')}</ul>` : '';
+    $('fpHint').textContent = favs.length ? '최근에 넣은 것이 위 · ★ 를 누르면 뺌 · Enter = 첫 사양서 열기' : '';
+    if (!favs.length) html = `<div class="fpempty"><svg viewBox="0 0 24 24">${FAB_ICON.fav}</svg><b>아직 즐겨찾기가 없습니다</b><span>사양서 화면 이름 옆 <b>☆</b> 를 누르면 여기에 모입니다. 이 브라우저에만 저장됩니다.</span></div>`;
+  } else {
+    const list = recs.filter((x) => ok(x.s)); n = list.length;
+    const day = (t) => { const d0 = new Date(); d0.setHours(0, 0, 0, 0); const dd = (d0 - new Date(t).setHours(0, 0, 0, 0)) / 864e5; return dd <= 0 ? '오늘' : dd === 1 ? '어제' : dd < 7 ? '이번 주' : '그 전'; };
+    const grp = {}; list.forEach((x) => (grp[day(x.t)] = grp[day(x.t)] || []).push(x));
+    html = ['오늘', '어제', '이번 주', '그 전'].filter((g) => grp[g]).map((g) => `<h4 class="fpg">${g}<span class="muted">${grp[g].length}</span></h4><ul class="fplist">${grp[g].map((x) => row(x.s, `<span title="${esc(new Date(x.t).toLocaleString())}">${agoTxt(x.t)}</span>`)).join('')}</ul>`).join('');
+    $('fpHint').textContent = recs.length ? '최근 30건 · 이 브라우저 · ☆ 로 바로 즐겨찾기 · Enter = 첫 사양서 열기' : '';
+    if (!recs.length) html = `<div class="fpempty"><svg viewBox="0 0 24 24">${FAB_ICON.rec}</svg><b>아직 본 사양서가 없습니다</b><span>사양서를 열면 여기에 시간 순으로 쌓입니다(최근 30건).</span></div>`;
+  }
+  if ((fav ? favs.length : recs.length) && !n) html = `<div class="fpempty"><b>「${esc(fpQ)}」 에 맞는 사양서가 없습니다</b></div>`;
+  box.innerHTML = html;
+}
 /* 저장한 자리가 지금 색인에 있으면 그 프로그램의 최신 판으로 (없으면 뺀다) */
 const favSpecs = () => lsArr(favLS()).map((k) => BYKEY[k] && progOfKey(k)).filter(Boolean).filter((s, i, a) => a.indexOf(s) === i);
 const recentSpecs = () => lsArr(recLS()).map((x) => x && BYKEY[x.k] && { s: progOfKey(x.k), t: x.t }).filter(Boolean).filter((x, i, a) => a.findIndex((y) => y.s === x.s) === i);
@@ -3058,9 +3126,9 @@ const MAN = [
     steps: ['상단 오른쪽 <b>동기화</b> 버튼을 누릅니다.', '끝나면 「새로 읽음 N건」 알림이 뜹니다.', '읽지 못한 파일은 <b>폴더 · 설정 → 읽기 품질 리포트</b>에 남습니다.'],
     go: [MG('읽기 품질 리포트 보기', '#/settings')] },
   { g: '찾기', id: 'home', t: '홈 화면', img: 'home',
-    lead: '검색창과 도구 바로 가기, 최근 사양서가 모여 있습니다.',
-    sum: ['큰 검색창 + 범위(프로젝트) 콤보', '도구 타일 7개: 영향도 · 진척 · 일관성 · 목업 · 결정 · 근거 · 작성 간트', '매뉴얼 = 상단 오른쪽 책 아이콘', '근거 후보가 있으면 「근거 후보 N건 — 확인 대기」 띠', '즐겨찾기 · 최근 본 · 모듈별 · 최근 확정 · 많이 쓴 테이블'],
-    steps: ['범위 콤보에서 <b>프로젝트</b>를 고릅니다.<span class="sub">모든 화면 · 도구가 이 범위 안에서만 셉니다.</span>', '검색창에 말을 넣고 <span class="mkbd">Enter</span>.', '도구 타일을 누르면 그 도구로 갑니다.'],
+    lead: '검색창 · 숫자 띠 · 도구 바로 가기 · 최근 확정 사양서가 한 화면에 모여 있습니다.',
+    sum: ['큰 검색창 + 범위(프로젝트) 콤보', '검색 카드 아래 숫자 띠 — 사양서 수를 누르면 전체 목록 · 목업 수를 누르면 목업 모음', '근거 후보가 있으면 「근거 후보 N건 — 확인 대기」 띠', '살펴보기 도구 타일 7개: 영향도 · 진척 · 일관성 · 목업 · 결정 · 근거 · 작성 간트', '왼쪽 최근 확정 · 개정 10건 · 오른쪽 모듈별 + 많이 쓴 테이블', '즐겨찾기 · 최근 본 = 오른쪽 아래 ★ · 시계 단추 · 매뉴얼 = 상단 오른쪽 책 아이콘'],
+    steps: ['범위 콤보에서 <b>프로젝트</b>를 고릅니다.<span class="sub">모든 화면 · 도구가 이 범위 안에서만 셉니다.</span>', '검색창에 말을 넣고 <span class="mkbd">Enter</span>.', '도구 타일 · 모듈 칸 · 숫자를 누르면 그 화면으로 갑니다.'],
     go: [MG('홈으로', '#/')] },
   { g: '찾기', id: 'search', t: '검색 · 조합 검색', img: 'search',
     lead: '테이블 · 컬럼 · 화면 이름 · 프로그램ID · 로직 글 무엇이든 찾습니다.',
@@ -3144,10 +3212,10 @@ const MAN = [
     steps: ['홈의 <b>결정 메모</b> 타일을 누릅니다.', '숫자를 눌러 결정 / 확인할 것만 봅니다.', '화면 이름을 누르면 그 사양서의 결정 메모 탭.'],
     go: [MG('결정 메모 열기', '#/memos')] },
   { g: '살펴보기 도구', id: 'fav', t: '즐겨찾기 · 최근 본', img: 'home_fav',
-    lead: '자주 보는 사양서를 홈에 모아 둡니다.',
-    sum: ['사양서 이름 옆 ☆ → ★', '최근 본 30건 자동 기록', '이 브라우저에만 저장'],
-    steps: ['사양서 화면 이름 옆 <b>☆</b>를 누릅니다.', '홈의 <b>즐겨찾기</b> 카드에 모입니다.', '최근 본 목록은 <b>지우기</b>로 비웁니다.'],
-    go: [MG('홈에서 보기', '#/')] },
+    lead: '자주 보는 사양서와 최근 본 사양서를 오른쪽 아래 단추로 어느 화면에서나 엽니다.',
+    sum: ['오른쪽 아래 세로 단추 맨 위 — ★ 즐겨찾기 · 시계 최근 본 (숫자 = 개수)', '누르면 배지 범례와 같은 크기의 창 · 위 두 칸으로 서로 바꿈', '거르기 칸 · Enter = 첫 사양서 열기 · ★ 로 바로 넣고 빼기', '최근 본 30건 자동 기록(오늘 · 어제 · 이번 주 · 그 전) · 이 브라우저에만 저장'],
+    steps: ['사양서 화면 이름 옆 <b>☆</b>를 누릅니다.', '오른쪽 아래 <b>★</b> 단추를 누르면 즐겨찾기 창이 뜹니다.<span class="sub">시계 단추 = 최근 본 · 창 위 두 칸으로 바꿈 · Esc 로 닫기</span>', '사양서 이름을 누르면 그 사양서로 갑니다. 최근 본은 <b>목록 지우기</b>로 비웁니다.'],
+    go: [MG('즐겨찾기 창 열기', 'fav'), MG('최근 본 창 열기', 'rec')] },
   { g: '근거 (왜 만들었나)', id: 'evai', t: 'AI 로 정리해서 넣기 — 프롬프트 · 결과 붙여 넣기', img: 'ev_add',
     lead: '노션 · 워드 · 메모 회의록을 AI(Claude 등)에 맡기고, 나온 결과를 통째로 붙여 넣으면 <b>사양서에 바로 이어집니다</b>(맞음 · 아님 확인 없이).',
     sum: ['<b>프롬프트 복사</b>: 이 자리 사양서 목록(화면 이름 [ID] · 기준 화면 + 개요 · 메뉴 · 배경 · 바뀐 것 · 요청 · 결정 · 이력 · 화면 말) + 결과 형식', 'AI 에 회의록 파일(<code>.md</code> · <code>.docx</code> · <code>.pdf</code> · 메모)을 함께 첨부', '결과(<code>@@근거 v1</code> 코드 블록)를 통째로 붙여 넣고 <b>읽기</b> → <b>저장</b>', '저장하면 AI 가 이은 줄 = <b>확인됨</b> · 「AI 연결」 이유가 붙음'],
@@ -3207,6 +3275,7 @@ window.manGo = (i, j) => {
   const g = MAN[i] && MAN[i].go[j]; if (!g) return;
   const to = g.to;
   if (to === 'legend') return openLegend();
+  if (to === 'fav' || to === 'rec') { manNeedData(); return IDX && openFavPop(to); }
   if (to === 'notes') return $('verBtn').click();
   if (to === 'view') { window.scrollTo(0, 0); setTimeout(() => $('viewBtn').click(), 0); return; }
   if (to === '#/settings') return go(to);
@@ -3425,6 +3494,8 @@ async function hydrate(root) {
  * 버전을 올리지 않고 css · js 만 고쳐도 ?v= 는 바꾼다(버전.1 · 버전.2 …) — 같은 주소면 옛 파일이 그대로 쓰인다.
  * 버전 = 날짜(yyyymmdd).번호(3자리) — 날짜가 바뀌면 번호는 001 부터 다시 센다. */
 const PATCH = [
+  { v: '20261209.001', at: '2026-12-09 10:00', sum: '처음 화면 새 배치 — 즐겨찾기 · 최근 본은 오른쪽 아래 단추 창으로',
+    items: ['오른쪽 아래 세로 단추 맨 위에 ★ 즐겨찾기 · 시계 최근 본 단추 — 개수 배지 · 누르면 배지 범례와 같은 크기의 창', '창: 위 두 칸으로 즐겨찾기 ↔ 최근 본 바꾸기 · 거르기 칸(이름 · 프로그램ID · 모듈) · Enter = 첫 사양서 열기 · ★ 로 바로 넣고 빼기 · 최근 본은 오늘 · 어제 · 이번 주 · 그 전으로 묶음 · 목록 지우기', '처음 화면: 검색 카드 아래 숫자 띠(사양서 수 → 전체 목록 · 목업 수 → 목업 모음) → 살펴보기 도구 → 왼쪽 최근 확정 · 개정 10건 · 오른쪽 모듈별 + 많이 쓴 테이블', '모듈 칸은 키보드(Tab · Enter)로도 열림 · 좁은 화면에서는 한 줄씩 쌓임'] },
   { v: '20261203.002', at: '2026-12-03 14:00', sum: '작성 간트 — 자동 맞춤 스크롤 · 전체 화면 · ‘시작 모름’ 글자 켜고 끄기',
     items: ['간트 위 설정 줄 — 스위치로 켜고 끔(이 브라우저에 기억)', '상하 이동 → 날짜 따라감(기본 켬): 위아래로 움직이면 보이는 사양서의 막대가 보이도록 날짜가 부드럽게 옮겨감', '좌우 이동 → 사양서 따라감(기본 켬): 좌우로 움직이면 그 날짜에 막대가 걸린 사양서 줄로 부드럽게 옮겨감 · 자동으로 움직이는 중에 그 방향을 직접 움직이면 바로 멈춤', '‘시작 모름’ 글자(기본 끔) — 시작일을 모르는 막대 옆 글자', '전체 화면 — 간트만 화면 가득 · 닫기 단추 · Esc · 다른 화면으로 가면 저절로 닫힘'] },
   { v: '20261203.001', at: '2026-12-03 13:39', sum: '작성 간트 — 사양서마다 작성 시작 ~ 확정 일정',
@@ -3535,8 +3606,8 @@ window.openLegend = openLegend;
   b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') open(e); });
 })();
 
-function openModal(title, html, tools) { $('modal').classList.remove('sm'); $('mTitle').textContent = title; $('mBody').innerHTML = html; $('mTools').innerHTML = tools || ''; $('modal').classList.add('on'); }
-function closeModal() { $('modal').classList.remove('on', 'sm'); $('mBody').innerHTML = ''; }
+function openModal(title, html, tools) { $('modal').classList.remove('sm'); $('mTitle').textContent = title; $('mBody').innerHTML = html; $('mTools').innerHTML = tools || ''; $('modal').classList.add('on'); updateFab(); }
+function closeModal() { $('modal').classList.remove('on', 'sm'); $('mBody').innerHTML = ''; updateFab(); }
 window.closeModal = closeModal;
 window.openMock = async (ref) => {
   if (DEMO) { const h = (SF.demoMocks || {})[ref]; if (h) { openModal(fileName(ref), '<iframe id="demoMock"></iframe>'); $('demoMock').srcdoc = h; } else toast('예시 데이터라 목업 미리보기가 없습니다'); return; }
