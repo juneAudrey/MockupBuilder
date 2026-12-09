@@ -941,7 +941,12 @@ button.evb.no:hover{border-color:var(--warn);color:var(--warn)}
 .gglb{top:11px}
 .gl.gspanl{background:color-mix(in srgb,var(--k-svc) 14%,var(--surface));border:1px solid color-mix(in srgb,var(--k-svc) 45%,transparent)}
 .gl.heat{background:linear-gradient(90deg,color-mix(in srgb,var(--k-svc) 28%,var(--surface)),var(--k-svc))}
-.gl.td{width:0;height:14px;border-left:2px solid var(--bad);border-radius:0;background:none;opacity:.7}/* 전체 화면 — 간트 카드만 화면 가득 · 위 머리줄(30)보다 위 · 창(50)보다 아래 */
+.gl.td{width:0;height:14px;border-left:2px solid var(--bad);border-radius:0;background:none;opacity:.7}/* 날짜 없으면 파일 수정일(추정) — 점선 테두리 · 옅게 (20261209.007) */
+.gbar.est{outline:1.5px dashed var(--mc);outline-offset:1px;opacity:.75}
+.gbar.est.draft{outline-color:var(--ink3)}
+.gest{font-style:normal;padding:0 5px;border-radius:4px;border:1px dashed var(--line2);color:var(--ink3)}
+.gl.est{background:color-mix(in srgb,var(--k-svc) 60%,var(--surface));outline:1.5px dashed var(--k-svc);outline-offset:1px}
+/* 전체 화면 — 간트 카드만 화면 가득 · 위 머리줄(30)보다 위 · 창(50)보다 아래 */
 .gcard.full{position:fixed;inset:0;z-index:45;margin:0!important;border-radius:0;border:0;display:flex;flex-direction:column;background:var(--bg)}
 .gcard.full>.cb{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 16px}
 .gcard.full .gopts{background:var(--surface)}

@@ -8,7 +8,7 @@
 (function () {
   const SF = (window.SF = window.SF || {});
   SF.SCHEMA = 3;
-  SF.INDEX_REVS = 6; // 6: 목업 폴더의 출력물(그림 · PDF)도 mockups 에 담음 · 2: 판 번호(초판 · 2판) · 옛 판 내용(olds)을 색인에 담음 · 3: 진척 현황판용 프로그램 목록(programs · 초안만 있는 것 포함) · 4: 근거 자료(evidence · _근거 폴더) · 5: 작성 간트(programs 의 draftFirst · confHist) — 이보다 낮은 색인은 열 때 다시 동기화를 권한다
+  SF.INDEX_REVS = 7; // 7: 프로그램 · 수기 사양서의 파일 수정일(fileFirst · fileLast — 작성 간트에서 날짜가 없을 때 추정) · 6: 목업 폴더의 출력물(그림 · PDF)도 mockups 에 담음 · 2: 판 번호(초판 · 2판) · 옛 판 내용(olds)을 색인에 담음 · 3: 진척 현황판용 프로그램 목록(programs · 초안만 있는 것 포함) · 4: 근거 자료(evidence · _근거 폴더) · 5: 작성 간트(programs 의 draftFirst · confHist) — 이보다 낮은 색인은 열 때 다시 동기화를 권한다
 
   /* ---------------- IndexedDB (키-값) ---------------- */
   const DBN = 'spec-finder';
@@ -244,15 +244,20 @@
       confHist.sort();
     }
     const mock = await child(pd.h, '목업', 'dir');
-    const nMock = mock ? (await listDir(mock)).files.filter((f) => VIEW_RE.test(f.name) && !f.name.startsWith('~$')).length : 0;
+    const mFiles = mock ? (await listDir(mock)).files.filter((f) => VIEW_RE.test(f.name) && !f.name.startsWith('~$')) : [];
+    const nMock = mFiles.length;
     const mf = await child(pd.h, '_대화메모.md', 'file');
     if (!dr.f && !cf.f && !nMock && !mf) return; // 프로그램 폴더가 아님
+    // 작성 간트: 이름 · 기록에 날짜가 없을 때 쓸 파일 수정일 — 초안(old 포함) · 확정본(old 포함) · 목업 · 대화메모 중 가장 이른 날 ~ 가장 늦은 날
+    const xl = (fs) => fs.filter((f) => /\.xlsx$/i.test(f.name) && !f.name.startsWith('~$')).map((f) => f.h);
+    const cOld2 = conf ? await child(conf, 'old', 'dir') : null;
+    const span = await mtimeSpan([...xl(dFiles), ...(dOld ? xl((await listDir(dOld)).files) : []), ...xl(cFiles), ...(cOld2 ? xl((await listDir(cOld2)).files) : []), ...mFiles.map((f) => f.h), ...(mf ? [mf] : [])]);
     const dm = dr.f ? (await dr.f.h.getFile()).lastModified : 0, cm = cf.f ? (await cf.f.h.getFile()).lastModified : 0;
     const mo = mf ? SF.memoOpen(decode(await (await mf.getFile()).arrayBuffer())) : { at: '', open: [] };
     ctx.programs.push({
       key: `${project}/${ws}/${mod}/${name}`, project, workspace: ws, module: mod, programId: pid, name,
       folder: ctx.root.id + '|' + ctx.relRoot + o.rel,
-      draft: dr.f ? dr.f.name : '', draftAt: dr.date, draftMtime: dm, conf: cf.f ? cf.f.name : '', confAt: cf.date, confMtime: cm, draftFirst: isoDate(df), confHist,
+      draft: dr.f ? dr.f.name : '', draftAt: dr.date, draftMtime: dm, conf: cf.f ? cf.f.name : '', confAt: cf.date, confMtime: cm, draftFirst: isoDate(df), confHist, ...span,
       newer: !!(dm && cm && dm > cm + 60000), mockups: nMock, memo: !!mf, memoAt: mo.at, open: mo.open.length, openLines: mo.open.slice(0, 6).map((l) => l.slice(0, 300)),
     });
   }
@@ -278,6 +283,14 @@
   }
   const stdOrFull = (sh) => { const b = SF.adapters.std(sh); return b.parsed ? b : SF.adapters.full(sh); };
   const isoDate = (d) => (d ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : '');
+  // 파일 수정 시각(ms) → 이 PC 날짜 yyyy-mm-dd (브라우저는 파일을 만든 날을 알려 주지 않아 수정일만 쓴다)
+  const isoMs = (ms) => { if (!ms) return ''; const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  async function mtimeSpan(hs) {
+    let a = 0, b = 0;
+    for (const h of hs) { try { const m = (await h.getFile()).lastModified; if (m > 0) { if (!a || m < a) a = m; if (m > b) b = m; } } catch (e) { /* 지워진 파일 */ } }
+    return { fileFirst: isoMs(a), fileLast: isoMs(b) };
+  }
+  const spanMs = (ms) => { const v = ms.filter((m) => m > 0); return v.length ? { fileFirst: isoMs(Math.min(...v)), fileLast: isoMs(Math.max(...v)) } : { fileFirst: '', fileLast: '' }; };
   // 목업 폴더에서 미리볼 파일 — 화면 HTML · 출력물 그림 · PDF
   const VIEW_RE = /\.(html?|png|jpe?g|gif|webp|bmp|svg|pdf)$/i;
   const viewRank = (n) => (/\.html?$/i.test(n) ? 0 : /\.pdf$/i.test(n) ? 2 : 1);
@@ -453,7 +466,7 @@
         const g = (GROUPS.find(([rx]) => rx.test(f.parts[0])) || [0, 'etc'])[1];
         const ext = extOf(fn);
         const file = await f.h.getFile();
-        const item = { name: fn, path: R(f.parts), dir: f.parts.slice(0, -1).join('/'), ext, size: file.size };
+        const item = { name: fn, path: R(f.parts), dir: f.parts.slice(0, -1).join('/'), ext, size: file.size, mt: file.lastModified || 0 };
         if (g === 'sql' || (ext === '.sql' && g !== 'legacy')) {
           const full = texts.get(f.h)?.t ?? decode(await file.arrayBuffer());
           item.text = full.slice(0, SQL_MAX); item.cut = full.length > SQL_MAX; item.aux = AUX_DIR.test(item.dir) || AUX_NAME.test(fn);
@@ -476,7 +489,7 @@
           try { ok = !!(await readExcelCached(ctx, R([fn]), f.h, SF.adapters.std)).parsed; } catch (e) { ok = false; }
           if (!ok) {
             const file = await f.h.getFile();
-            extras[/출력|양식/.test(fn) ? 'output' : 'etc'].push({ name: fn, path: R([fn]), dir: '', ext: '.xlsx', size: file.size });
+            extras[/출력|양식/.test(fn) ? 'output' : 'etc'].push({ name: fn, path: R([fn]), dir: '', ext: '.xlsx', size: file.size, mt: file.lastModified || 0 });
             continue;
           }
         }
@@ -531,6 +544,9 @@
         if (own && mainKey === null) mock.push(...(byFam.get('__main__') || []));
         if (isMain && mainKey === null) { mainKey = key; mainName = normName(pname); }
         const dates = (body.history || []).map((h) => h[0]).sort();
+        // 작성 간트 — 날짜가 없을 때 쓸 파일 수정일: 엑셀 판 · 목업. 엑셀이 없는 자료 폴더는 작업 자료(SQL · 프롬프트 · 검토)의 수정일(옮겨 온 원본 소스 · 구사양서 · 출력 양식은 날짜가 옛것이라 뺌)
+        let span = await mtimeSpan([...versions.map((v) => v.f.h), ...mock.map((h) => h.h)]);
+        if (!span.fileLast && own) span = spanMs(['sql', 'prompt', 'review'].flatMap((g) => extras[g].map((x) => x.mt)));
         // 옛 판(현재 판을 뺀 나머지)도 읽어 둔다 — 검색어가 옛 판에만 있을 때 알려 주려고
         const oldRevs = [];
         for (let k = 0; k < versions.length - 1; k++) {
@@ -541,7 +557,7 @@
           key, project, workspace: label, source: '수기',
           module: MOD_MAP[req.slice(0, 2)] || req.slice(0, 2), reqId: req + (sub ? '-' + sub : ''), programId: body.programIdText || '미정',
           name: normName(pname), confirmedAt: dates.length ? dates[dates.length - 1] : '', version: versions.length || 1, rev: versions.length || 1,
-          excel: cur ? R([cur.name]) : '', mtime: cur ? cur.mt : 0, olds: oldRevs,
+          excel: cur ? R([cur.name]) : '', mtime: cur ? cur.mt : 0, olds: oldRevs, ...span,
           revisions: [...versions].map((v, k) => ({ no: k + 1, label: v.tag || '최초', path: R([v.name]), name: v.name })).reverse(),
           folder: ctx.root.id + '|' + base + d.name, mockups: mock.map((h) => R(h.parts)),
           parent: isMain ? null : mainKey,
