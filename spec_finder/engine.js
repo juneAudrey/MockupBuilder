@@ -8,7 +8,7 @@
 (function () {
   const SF = (window.SF = window.SF || {});
   SF.SCHEMA = 3;
-  SF.INDEX_REVS = 5; // 2: 판 번호(초판 · 2판) · 옛 판 내용(olds)을 색인에 담음 · 3: 진척 현황판용 프로그램 목록(programs · 초안만 있는 것 포함) · 4: 근거 자료(evidence · _근거 폴더) · 5: 작성 간트(programs 의 draftFirst · confHist) — 이보다 낮은 색인은 열 때 다시 동기화를 권한다
+  SF.INDEX_REVS = 6; // 6: 목업 폴더의 출력물(그림 · PDF)도 mockups 에 담음 · 2: 판 번호(초판 · 2판) · 옛 판 내용(olds)을 색인에 담음 · 3: 진척 현황판용 프로그램 목록(programs · 초안만 있는 것 포함) · 4: 근거 자료(evidence · _근거 폴더) · 5: 작성 간트(programs 의 draftFirst · confHist) — 이보다 낮은 색인은 열 때 다시 동기화를 권한다
 
   /* ---------------- IndexedDB (키-값) ---------------- */
   const DBN = 'spec-finder';
@@ -244,7 +244,7 @@
       confHist.sort();
     }
     const mock = await child(pd.h, '목업', 'dir');
-    const nMock = mock ? (await listDir(mock)).files.filter((f) => /\.html?$/i.test(f.name)).length : 0;
+    const nMock = mock ? (await listDir(mock)).files.filter((f) => VIEW_RE.test(f.name) && !f.name.startsWith('~$')).length : 0;
     const mf = await child(pd.h, '_대화메모.md', 'file');
     if (!dr.f && !cf.f && !nMock && !mf) return; // 프로그램 폴더가 아님
     const dm = dr.f ? (await dr.f.h.getFile()).lastModified : 0, cm = cf.f ? (await cf.f.h.getFile()).lastModified : 0;
@@ -278,6 +278,9 @@
   }
   const stdOrFull = (sh) => { const b = SF.adapters.std(sh); return b.parsed ? b : SF.adapters.full(sh); };
   const isoDate = (d) => (d ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : '');
+  // 목업 폴더에서 미리볼 파일 — 화면 HTML · 출력물 그림 · PDF
+  const VIEW_RE = /\.(html?|png|jpe?g|gif|webp|bmp|svg|pdf)$/i;
+  const viewRank = (n) => (/\.html?$/i.test(n) ? 0 : /\.pdf$/i.test(n) ? 2 : 1);
 
   async function toolProgram(ctx, o) {
     const { project, ws, mod, pd, conf } = o;
@@ -340,7 +343,9 @@
     if (body.parsed && !(body.columns || []).length) ctx.warn(`${tag}: 화면 컬럼 매핑 0건`);
     if (!body.parsed) ctx.warn(`${tag}: 엑셀 본문만 색인(구조 미해석)`);
     const mock = await child(pd.h, '목업', 'dir');
-    const mockups = mock ? (await listDir(mock)).files.filter((f) => /\.html?$/i.test(f.name)).map((f) => ref('목업/' + f.name)) : [];
+    // 목업 = 화면 HTML + 출력물 그림 · PDF (출력물 사양서는 목업 폴더에 미리보기 png · pdf 를 둔다) — HTML · 그림 · PDF 순
+    const mockups = mock ? (await listDir(mock)).files.filter((f) => VIEW_RE.test(f.name) && !f.name.startsWith('~$'))
+      .sort((a, b) => viewRank(a.name) - viewRank(b.name) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)).map((f) => ref('목업/' + f.name)) : [];
     let memo = '';
     const mf = await child(pd.h, '_대화메모.md', 'file');
     // 메모는 날짜 순으로 뒤에 쌓인다 — 길면 처음 4000자 + 끝 16000자 (새 결정 · 미확정이 잘리지 않게)

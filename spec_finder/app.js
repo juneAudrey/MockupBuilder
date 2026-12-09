@@ -921,7 +921,7 @@ function renderHome() {
   const recent = [...SC].filter((s) => s.confirmedAt).sort((a, b) => b.confirmedAt.localeCompare(a.confirmedAt) || (b.rev || 0) - (a.rev || 0)).slice(0, 10);
   const tops = Object.values(TBL).map((t) => ({ id: t.id, name: t.name, n: Object.keys(t.specs).length })).sort((a, b) => b.n - a.n).slice(0, 9);
   const max = tops[0]?.n || 1;
-  const nCols = SC.reduce((a, s) => a + s.columns.length, 0), nSql = SC.reduce((a, s) => a + s.sql.length, 0), nMock = SC.reduce((a, s) => a + s.mockups.length, 0);
+  const nCols = SC.reduce((a, s) => a + s.columns.length, 0), nSql = SC.reduce((a, s) => a + s.sql.length, 0), nMock = SC.reduce((a, s) => a + viewList(s).length, 0), nOut = SC.reduce((a, s) => a + viewList(s).filter((m) => viewKind(m) !== 'html').length, 0);
   const colEx = (() => { for (const t of tops) { const c = Object.keys(TBL[t.id].cols).find((c) => c.length > 6); if (c) return c; } return ''; })();
   const sugg = [tops[0] && ['테이블', tops[0].id], colEx && ['컬럼', colEx], SC[0] && ['화면', SC[0].name.replace(/\(S\)$/, '')], ['로직', '확정']].filter(Boolean);
   const nMod = Object.keys(mods).length, nRec = recent.length;
@@ -939,7 +939,7 @@ function renderHome() {
       ${ST(Object.keys(TBL).length, '테이블')}
       ${ST(nCols.toLocaleString(), '화면 컬럼 매핑')}
       ${ST(nSql, '쿼리 파일')}
-      ${ST(nMock, '목업', '#/gallery', '목업 모음 열기')}
+      ${ST(nMock, nOut ? '목업 · 출력물' : '목업', '#/gallery', '목업 모음 열기')}
     </div>
   </section>
   ${(() => { const nc = evScopeItems().filter((x) => x.st === 'cand').length, ns = new Set(evScopeItems().filter((x) => x.st === 'cand').map((x) => x.spec.key)).size; return nc ? `<a class="evalert" onclick="evGo('cand')"><span class="ti"><svg viewBox="0 0 24 24">${ICO.evidence}</svg></span><span><b>근거 후보 ${nc}건 — 확인 대기</b><small>회의록 · 교육 자료의 줄이 사양서 ${ns}건과 이어질 수 있습니다 · 눌러서 ✓ 맞음 / ✕ 아님</small></span><span class="r">확인하기 →</span></a>` : ''; })()}
@@ -1168,7 +1168,7 @@ function preview(r, toks) {
   </div><div class="pb">
     ${s.columns.length ? `<div class="pvsec">화면 ↔ DB 매핑 <span class="n">컬럼 ${s.columns.length} · 테이블 ${Object.keys(tblColors(s)).length}${r.hits.some((h) => h.kind === 'col') ? ` · <mark>검색어 걸린 줄</mark>` : ''}</span><a onclick="go('${link('s', s.key, 'col')}')">크게 보기 →</a></div><div id="pvmap"></div>` : ''}
     ${body ? `${s.columns.length ? '<div class="pvsec">그 밖에 걸린 곳</div>' : ''}${body}` : s.columns.length ? '' : `<div class="empty small">이름이 걸렸습니다.</div>`}
-    ${s.mockups[0] ? `<div class="pvsec">목업</div><div class="mini-mock" style="margin-top:0" onclick="openMock('${esc(s.mockups[0])}')"><iframe data-ref="${esc(s.mockups[0])}" tabindex="-1"></iframe></div>` : ''}</div>`;
+    ${(() => { const v = viewList(s), v0 = v[0]; return v0 ? `<div class="pvsec">${viewKind(v0) === 'html' ? '목업' : '출력물'}${v.length > 1 ? `<span class="n">${viewLabel(v) === '목업 · 출력물' ? viewCountTxt(v) : v.length + '개'}</span>` : ''}</div><div class="mini-mock vk-${viewKind(v0)}" style="margin-top:0" onclick="openMock('${esc(v0)}')">${viewThumb(v0)}</div>` : ''; })()}</div>`;
 }
 function pvRow(h, toks) {
   const o = h.obj;
@@ -1248,7 +1248,7 @@ function renderSpec(key, tab) {
       <div class="kpi"><div class="v">${s.tables.length}</div><div class="l">테이블</div></div>
       <div class="kpi"><div class="v">${s.columns.length}</div><div class="l">화면 컬럼</div></div>
       ${s.sql.length ? `<div class="kpi"><div class="v">${s.sql.length}</div><div class="l">쿼리</div></div>` : ''}
-      <div class="kpi"><div class="v">${s.mockups.length}</div><div class="l">목업</div></div>
+      <div class="kpi"><div class="v">${viewList(s).length}</div><div class="l">${viewLabel(viewList(s))}</div></div>
       <div class="kpi"><div class="v">${s.tests.length}</div><div class="l">테스트</div></div>
     </div>
   </div>
@@ -1256,8 +1256,8 @@ function renderSpec(key, tab) {
     <div class="card"><div style="padding:14px 14px 0"><div class="tabs">${tabs.map(([k, l, n]) => `<button class="tab ${tab === k ? 'on' : ''}" onclick="go('${link('s', s.key, k)}')">${l}${n ? `<span class="n">${n}</span>` : ''}</button>`).join('')}</div></div>
       <div class="tbody" id="tb" style="padding-top:4px"></div></div>
     <div class="side">
-      <div class="card"><div class="ch">목업 <span class="muted">${s.mockups.length}개</span></div><div class="cb">
-        ${s.mockups.length ? s.mockups.map((m, k) => `<div class="thumb" style="${k ? 'margin-top:8px;height:110px' : ''}" onclick="openMock('${esc(m)}')"><iframe data-ref="${esc(m)}" tabindex="-1"></iframe><span class="cap">${esc(fileName(m))}</span></div>`).join('') : '<div class="muted small">목업 없음</div>'}</div></div>
+      ${(() => { const v = viewList(s), mix = viewLabel(v) === '목업 · 출력물'; return `<div class="card"><div class="ch">${viewLabel(v)} <span class="muted">${mix ? viewCountTxt(v) : v.length + '개'}</span></div><div class="cb">
+        ${v.length ? v.map((m, k) => `<div class="thumb vk-${viewKind(m)}" style="${k ? 'margin-top:8px;height:110px' : ''}" onclick="openMock('${esc(m)}')" title="누르면 크게">${viewThumb(m)}<span class="cap">${mix && viewKind(m) !== 'html' ? `<i class="vkt">${viewKind(m) === 'pdf' ? 'PDF' : '출력물'}</i>` : ''}${esc(fileName(m))}</span></div>`).join('') : '<div class="muted small">목업 없음</div>'}</div></div>`; })()}
       ${copies.length ? `<div class="card"><div class="ch">같은 프로그램의 판 · 사본 <span class="muted">${copies.length + 1}곳</span></div><div class="cb"><ul class="list cp">
         ${[s, ...copies].sort((a, b) => (b.isLatest ? 1 : 0) - (a.isLatest ? 1 : 0) || (b.confirmedAt || '').localeCompare(a.confirmedAt || '')).map((o) => `<li><span class="chip ${o.isLatest ? 'ok' : o.stale === 'old' ? 'stale' : ''}" style="height:20px">${o.isLatest ? '최신' : o.stale === 'old' ? '옛 판' : '사본'}</span>${o === s ? `<b>${esc(wName(o))}</b><span class="muted small">지금 보는 것</span>` : `<a onclick="go('${link('s', o.key)}')">${esc(wName(o))}</a>`}<span class="r">${esc(dateTxt(o))}${o.nid !== s.nid ? `<button class="spx" onclick="spSplit('${esc(o.key)}')" title="같은 프로그램이 아니면 이 폴더의 사양서를 따로 떼어 보입니다 (되돌릴 수 있음)">따로 보기</button>` : ''}</span></li>`).join('')}</ul></div></div>` : ''}
       <div class="card" id="spcard"><div class="ch">같은 프로그램 · 다른 사양서 <span class="muted">${spA.length}</span><a class="r small" onclick="spPick('${esc(s.key)}')" title="이름이 달라 자동으로 못 찾은 같은 프로그램 사양서를 잇습니다">+ 직접 잇기</a></div><div class="cb">
@@ -1835,7 +1835,7 @@ function progRows() {
     if (seen.has(s.key) || (s.source !== '수기' && IDX.programs) || !s.isLatest) return;
     const mo = SF.memoOpen(s.memo);
     rows.push({ key: s.key, project: s.project, workspace: s.workspace, module: s.module, programId: s.programId, name: s.name, folder: s.folder, source: s.source,
-      draft: '', draftAt: '', conf: s.excel ? fileName(s.excel) : s.name /* 수기 사양서는 있는 엑셀이 곧 확정본 */, confAt: s.confirmedAt, newer: false, mockups: s.mockups.length, memo: !!s.memo, memoAt: mo.at, open: mo.open.length, openLines: mo.open.slice(0, 6), spec: s, idNone: !s.programId || s.programId === '미정' });
+      draft: '', draftAt: '', conf: s.excel ? fileName(s.excel) : s.name /* 수기 사양서는 있는 엑셀이 곧 확정본 */, confAt: s.confirmedAt, newer: false, mockups: viewList(s).length, memo: !!s.memo, memoAt: mo.at, open: mo.open.length, openLines: mo.open.slice(0, 6), spec: s, idNone: !s.programId || s.programId === '미정' });
   });
   rows.forEach((r) => {
     r.status = !r.conf ? 'draft' : r.newer ? 'newer' : 'done';
@@ -1869,7 +1869,7 @@ function renderProgress() {
     <div class="filterline"><input id="pgQ" placeholder="목록에서 찾기 — 화면 이름 · 프로그램ID · 작업공간" value="${esc(pgQ)}">
       ${mods.length > 1 ? `<span class="seg"><button class="${pgMod ? '' : 'on'}" data-pm="">모든 모듈</button>${mods.map((m) => `<button class="${pgMod === m ? 'on' : ''}" data-pm="${esc(m)}">${esc(m)}</button>`).join('')}</span>` : ''}
       <span class="seg"><button class="${pgSort === 'mod' ? 'on' : ''}" data-ps="mod">모듈순</button><button class="${pgSort === 'new' ? 'on' : ''}" data-ps="new">최근 작업순</button></span></div>
-    ${rows.length ? `<div class="tscroll"><table class="t prog"><tr><th>프로그램</th><th>상태</th><th>확정</th><th>최근 초안</th><th title="표준(기준 화면) 대비 추가 · 변경한 컬럼">표준 대비</th><th>목업</th><th>확인할 말</th><th>작업공간</th></tr>
+    ${rows.length ? `<div class="tscroll"><table class="t prog"><tr><th>프로그램</th><th>상태</th><th>확정</th><th>최근 초안</th><th title="표준(기준 화면) 대비 추가 · 변경한 컬럼">표준 대비</th><th title="목업 폴더의 화면 HTML · 출력물 그림 · PDF 수">목업</th><th>확인할 말</th><th>작업공간</th></tr>
       ${rows.map((r) => `<tr><td class="nm">${modTag(r.module)}${nameCell(r)}<span class="chip id${r.idNone ? ' warn' : ''}" style="height:20px">${esc(r.idNone ? 'ID 미정' : r.programId)}</span>${r.source === '수기' ? '<span class="chip src-m" style="height:20px">수기</span>' : ''}</td>
         <td><span class="chip ${PST[r.status][1]}" style="height:22px">${PST[r.status][0]}</span></td>
         <td class="nw">${esc(r.confAt || '—')}${r.rev ? ` <span class="muted small">${esc(revName(r.rev))}</span>` : ''}</td>
@@ -2145,24 +2145,28 @@ function ganttInfo(x) {
 }
 
 /* ---------------- 목업 모음 ---------------- */
-let galMod = '', galQ = '';
+let galMod = '', galQ = '', galK = ''; // galK: '' 모두 · 'html' 목업 · 'out' 출력물(그림 · PDF)
 function renderGallery() {
-  const items = SCL().flatMap((s) => s.mockups.map((m) => ({ s, m })));
+  const items = SCL().flatMap((s) => viewList(s).map((m) => ({ s, m, k: viewKind(m) })));
+  const nOut = items.filter((x) => x.k !== 'html').length;
+  if (!nOut) galK = '';
   const mods = [...new Set(items.map((x) => x.s.module))].sort();
   if (galMod && !mods.includes(galMod)) galMod = '';
-  const shown = items.filter((x) => (!galMod || x.s.module === galMod) && (!galQ || has(x.s.name, galQ) || has(fileName(x.m), galQ) || has(x.s.programId, galQ)))
+  const shown = items.filter((x) => (!galK || (galK === 'out' ? x.k !== 'html' : x.k === 'html')) && (!galMod || x.s.module === galMod) && (!galQ || has(x.s.name, galQ) || has(fileName(x.m), galQ) || has(x.s.programId, galQ)))
     .sort((a, b) => a.s.module.localeCompare(b.s.module) || a.s.name.localeCompare(b.s.name));
   $('app').innerHTML = `
   ${toolCrumb('목업 모음')}
   <div class="card dhero" style="--mc:var(--brand2)"><h1>목업 모음</h1>
-    <div class="ov">모든 사양서의 <b>목업 화면</b>을 한곳에 모아 봅니다.<br><span class="muted small">그림을 누르면 크게 엽니다 · 화면 이름을 누르면 사양서로 갑니다 · 보이는 그림만 그때그때 불러옵니다</span></div>
-    <div class="kpis"><div class="kpi"><div class="v">${items.length}</div><div class="l">목업</div></div><div class="kpi"><div class="v">${new Set(items.map((x) => x.s.key)).size}</div><div class="l">사양서</div></div></div></div>
+    <div class="ov">모든 사양서의 <b>목업 화면</b>과 <b>출력물</b>(목업 폴더의 그림 · PDF)을 한곳에 모아 봅니다.<br><span class="muted small">그림을 누르면 크게 엽니다 · 화면 이름을 누르면 사양서로 갑니다 · 보이는 그림만 그때그때 불러옵니다</span></div>
+    <div class="kpis"><div class="kpi"><div class="v">${items.length - nOut}</div><div class="l">목업</div></div>${nOut ? `<div class="kpi"><div class="v">${nOut}</div><div class="l">출력물</div></div>` : ''}<div class="kpi"><div class="v">${new Set(items.map((x) => x.s.key)).size}</div><div class="l">사양서</div></div></div></div>
   <div class="card" style="margin-top:14px"><div class="cb">
     <div class="filterline"><input id="galQ" placeholder="목록에서 찾기 — 화면 이름 · 파일 이름 · 프로그램ID" value="${esc(galQ)}">
+      ${nOut ? `<span class="seg"><button class="${galK ? '' : 'on'}" data-gk="">모두</button><button class="${galK === 'html' ? 'on' : ''}" data-gk="html">목업</button><button class="${galK === 'out' ? 'on' : ''}" data-gk="out">출력물</button></span>` : ''}
       ${mods.length > 1 ? `<span class="seg"><button class="${galMod ? '' : 'on'}" data-gm="">모든 모듈</button>${mods.map((m) => `<button class="${galMod === m ? 'on' : ''}" data-gm="${esc(m)}">${esc(m)}</button>`).join('')}</span>` : ''}</div>
-    ${shown.length ? `<div class="gal">${shown.map((x) => `<div class="galc"><div class="thumb" onclick="openMock('${esc(x.m)}')"><iframe data-lazy="${esc(x.m)}" tabindex="-1" loading="lazy"></iframe><span class="cap">${esc(fileName(x.m))}</span></div>
+    ${shown.length ? `<div class="gal">${shown.map((x) => `<div class="galc"><div class="thumb vk-${x.k}" onclick="openMock('${esc(x.m)}')">${viewThumb(x.m, true)}<span class="cap">${x.k !== 'html' ? `<i class="vkt">${x.k === 'pdf' ? 'PDF' : '출력물'}</i>` : ''}${esc(fileName(x.m))}</span></div>
       <div class="galm">${specLink(x.s)}<span class="muted small">${esc(pidTxt(x.s))}</span></div></div>`).join('')}</div>`
       : '<div class="empty" style="padding:24px">목업이 없습니다.</div>'}</div></div>`;
+  document.querySelectorAll('[data-gk]').forEach((b) => (b.onclick = () => { galK = b.dataset.gk; renderGallery(); }));
   document.querySelectorAll('[data-gm]').forEach((b) => (b.onclick = () => { galMod = b.dataset.gm; renderGallery(); }));
   $('galQ').oninput = (e) => { galQ = e.target.value.trim(); const p = e.target.selectionStart; renderGallery(); const i = $('galQ'); i.focus(); i.setSelectionRange(p, p); };
   hydrateLazy($('app'));
@@ -3201,9 +3205,9 @@ const MAN = [
     tip: '도구 작업공간 사양서만 날짜를 압니다. 처음 한 번은 <b>동기화</b>가 필요합니다.',
     go: [MG('작성 간트 열기', '#/gantt')] },
   { g: '살펴보기 도구', id: 'gallery', t: '목업 모음', img: 'gallery',
-    lead: '모든 사양서의 <b>목업</b>을 한곳에 모아 봅니다.',
-    sum: ['모듈 · 이름으로 좁혀 보기', '그림을 누르면 크게', '보이는 그림만 그때 불러와 가벼움'],
-    steps: ['홈의 <b>목업 모음</b> 타일을 누릅니다.', '그림을 누르면 크게 엽니다.', '화면 이름을 누르면 사양서로 갑니다.'],
+    lead: '모든 사양서의 <b>목업</b>과 <b>출력물</b>(목업 폴더의 그림 · PDF)을 한곳에 모아 봅니다.',
+    sum: ['모듈 · 이름으로 좁혀 보기 · 모두 / 목업 / 출력물 고르기(출력물이 있을 때)', '그림을 누르면 크게 · PDF 는 쪽 넘기기 · 확대 되는 PDF 보기', '보이는 그림만 그때 불러와 가벼움'],
+    steps: ['홈의 <b>목업 모음</b> 타일을 누릅니다.', '그림을 누르면 크게 엽니다.<span class="sub">출력물 사양서는 목업 폴더에 둔 png · jpg · PDF 가 같은 자리에 보입니다. 사양서 화면 오른쪽 「출력물」 카드 · 검색 미리보기도 같습니다.</span>', '화면 이름을 누르면 사양서로 갑니다.'],
     go: [MG('목업 모음 열기', '#/gallery')] },
   { g: '살펴보기 도구', id: 'memos', t: '결정 · 미확정 메모', img: 'memos',
     lead: '대화 메모에서 <b>결정한 것과 확인할 것</b>을 모읍니다.',
@@ -3467,17 +3471,36 @@ async function showBanner() {
   for (const r of SF.roots) if (!(await SF.perm(r.handle, false))) need.push(r);
   $('banner').innerHTML = DEMO ? `<div class="bn" style="background:var(--brand-soft);color:var(--brand-ink)">예시 데이터로 보는 중입니다. 내 사양서를 보려면 폴더를 연결하세요.<button class="btn pri" onclick="document.getElementById('syncBtn').click()">폴더 연결</button></div>`
     : need.length ? `<div class="bn">브라우저를 다시 열어 폴더 읽기 허용이 풀렸습니다. 검색은 되지만 목업 · 엑셀 미리보기와 새 사양서 반영을 하려면 허용해 주세요.<button class="btn" id="regrant">폴더 다시 허용</button></div>`
-    : IDX && !syncing && (IDX.revs || 0) < SF.INDEX_REVS ? `<div class="bn">새 기능을 쓰려면 동기화를 한 번 해 주세요 — ${(IDX.revs || 0) < 2 ? '판 표시 · 옛 판 검색 · ' : ''}${(IDX.revs || 0) < 3 ? '진척 현황판(초안만 있는 프로그램 · 확정 뒤 고친 초안) · ' : ''}${(IDX.revs || 0) < 4 ? '근거 자료(회의록 · 교육 ↔ 사양서) · ' : ''}작성 간트(시작일 · 확정 이력).<button class="btn" id="regrant">지금 동기화</button></div>` : '';
+    : IDX && !syncing && (IDX.revs || 0) < SF.INDEX_REVS ? `<div class="bn">새 기능을 쓰려면 동기화를 한 번 해 주세요 — ${(IDX.revs || 0) < 2 ? '판 표시 · 옛 판 검색 · ' : ''}${(IDX.revs || 0) < 3 ? '진척 현황판(초안만 있는 프로그램 · 확정 뒤 고친 초안) · ' : ''}${(IDX.revs || 0) < 4 ? '근거 자료(회의록 · 교육 ↔ 사양서) · ' : ''}${(IDX.revs || 0) < 5 ? '작성 간트(시작일 · 확정 이력) · ' : ''}출력물 미리보기(목업 폴더의 그림 · PDF).<button class="btn" id="regrant">지금 동기화</button></div>` : '';
   if ($('regrant')) $('regrant').onclick = () => runSync(true);
 }
 
-/* ---------------- 미리보기 (목업 · 그림 · 엑셀) ---------------- */
+/* ---------------- 미리보기 (목업 · 그림 · 엑셀) ----------------
+ * 목업 = 화면 HTML · 출력물 = 목업 폴더(수기는 출력물 자료)의 그림 · PDF — 같은 자리에서 미리보고 눌러서 크게 연다 */
+const VIEW_IMG = /\.(png|jpe?g|gif|webp|bmp|svg)$/i, VIEW_PDF = /\.pdf$/i;
+function viewKind(ref) { const n = fileName(ref); return VIEW_IMG.test(n) ? 'img' : VIEW_PDF.test(n) ? 'pdf' : 'html'; }
+function viewList(s) {
+  const out = [...(s.mockups || [])];
+  for (const f of s.outputs || []) if (f.path && (VIEW_IMG.test(f.name) || VIEW_PDF.test(f.name)) && !out.includes(f.path)) out.push(f.path);
+  const rk = (m) => ({ html: 0, img: 1, pdf: 2 })[viewKind(m)];
+  return out.map((m, i) => [m, i]).sort((a, b) => rk(a[0]) - rk(b[0]) || a[1] - b[1]).map((x) => x[0]);
+}
+function viewLabel(v) { const o = v.filter((m) => viewKind(m) !== 'html').length; return !o ? '목업' : o === v.length ? '출력물' : '목업 · 출력물'; }
+function viewCountTxt(v) { const o = v.filter((m) => viewKind(m) !== 'html').length, h = v.length - o; return [h ? `목업 ${h}` : '', o ? `출력물 ${o}` : ''].filter(Boolean).join(' · '); }
+/* lazy = 목업 모음처럼 화면에 들어올 때 불러오기(data-lazy) */
+function viewThumb(ref, lazy) {
+  const k = viewKind(ref), a = lazy ? 'data-lazy' : 'data-ref';
+  if (k === 'img') return `<img ${a}="${esc(ref)}" alt="">`;
+  if (k === 'pdf') return `<div class="pdfph"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg><b>PDF</b><small>누르면 크게</small></div>`;
+  return `<iframe ${a}="${esc(ref)}" tabindex="-1"${lazy ? ' loading="lazy"' : ''}></iframe>`;
+}
 async function hydrate(root) {
   if (DEMO) {
     root.querySelectorAll('[data-ref]').forEach((el) => {
       // 예시 목업(demo:이름)은 예시 데이터 안의 HTML 로 그린다
-      const html = el.tagName === 'IFRAME' && (SF.demoMocks || {})[el.dataset.ref];
-      if (html) { el.srcdoc = html; el.removeAttribute('data-ref'); return; }
+      const v = (SF.demoMocks || {})[el.dataset.ref];
+      if (v && el.tagName === 'IFRAME') { el.srcdoc = v; el.removeAttribute('data-ref'); return; }
+      if (v && el.tagName === 'IMG') { el.src = v; el.removeAttribute('data-ref'); return; } // 예시 출력물 그림(data: 주소)
       const p = el.closest('.thumb,.mini-mock'); if (p) p.innerHTML = '<div class="ph">예시 — 미리보기 없음</div>';
     });
     return;
@@ -3493,6 +3516,8 @@ async function hydrate(root) {
  * 버전을 올리지 않고 css · js 만 고쳐도 ?v= 는 바꾼다(버전.1 · 버전.2 …) — 같은 주소면 옛 파일이 그대로 쓰인다.
  * 버전 = 날짜(yyyymmdd).번호(3자리) — 날짜가 바뀌면 번호는 001 부터 다시 센다. */
 const PATCH = [
+  { v: '20261209.005', at: '2026-12-09 17:00', sum: '출력물 미리보기 — 목업 폴더의 그림 · PDF 도 목업처럼',
+    items: ['출력물 사양서의 목업 폴더에 둔 png · jpg · gif · webp · svg 그림과 PDF 를 목업과 같은 자리에서 미리보기 — 사양서 오른쪽 카드 · 검색 미리보기 · 목업 모음', '그림은 작게 바로 보이고 누르면 크게 · PDF 는 PDF 카드를 누르면 브라우저 PDF 보기로 열림(쪽 넘기기 · 확대)', '카드 이름: 목업만 = 목업 · 출력물만 = 출력물 · 둘 다 = 목업 · 출력물(개수 따로) · 수기 사양서의 출력물 그림 · PDF 도 같은 카드에', '목업 모음에 모두 · 목업 · 출력물 고르기 · 처음 화면 숫자 · 진척 현황판 목업 수에도 출력물 포함', '새 기능을 쓰려면 한 번 다시 동기화'] },
   { v: '20261209.004', at: '2026-12-09 13:00', sum: '처음 화면 — 「살펴보기 도구」 제목 줄 뺌',
     items: ['검색 카드 바로 아래에 도구 타일 · 제목과 「즐겨찾기 · 최근 본 = 오른쪽 아래」 안내 줄 없앰', '매뉴얼 「상단 · 오른쪽 아래 버튼」 설명에 ★ 즐겨찾기 · 최근 본 단추 넣음'] },
   { v: '20261209.003', at: '2026-12-09 11:30', sum: '파일 이름에서 spec_ 를 뺌 — 시작 페이지는 index.html',
@@ -3615,9 +3640,17 @@ function openModal(title, html, tools) { $('modal').classList.remove('sm'); $('m
 function closeModal() { $('modal').classList.remove('on', 'sm'); $('mBody').innerHTML = ''; updateFab(); }
 window.closeModal = closeModal;
 window.openMock = async (ref) => {
+  const vk = viewKind(ref);
+  if (vk === 'img') return openImg(ref);
+  if (vk === 'pdf') return openPdf(ref);
   if (DEMO) { const h = (SF.demoMocks || {})[ref]; if (h) { openModal(fileName(ref), '<iframe id="demoMock"></iframe>'); $('demoMock').srcdoc = h; } else toast('예시 데이터라 목업 미리보기가 없습니다'); return; }
   try { const u = await SF.blobUrl(ref, 'text/html;charset=utf-8'); openModal(fileName(ref), `<iframe src="${u}"></iframe>`); } catch (e) { toast(e.message); } };
-window.openImg = async (ref) => { try { const u = await SF.blobUrl(ref); openModal(fileName(ref), `<img src="${u}">`); } catch (e) { toast(e.message); } };
+window.openImg = async (ref) => {
+  if (DEMO) { const u = (SF.demoMocks || {})[ref]; if (u) openModal(fileName(ref), `<img src="${u}">`); else toast('예시 데이터라 그림 미리보기가 없습니다'); return; }
+  try { const u = await SF.blobUrl(ref); openModal(fileName(ref), `<img src="${u}">`); } catch (e) { toast(e.message); } };
+window.openPdf = async (ref) => {
+  if (DEMO) { toast('예시 데이터라 PDF 미리보기가 없습니다'); return; }
+  try { const u = await SF.blobUrl(ref, 'application/pdf'); openModal(fileName(ref), `<iframe src="${u}"></iframe>`); } catch (e) { toast(e.message); } };
 window.openFile = async (ref) => {
   const n = fileName(ref).toLowerCase();
   if (/\.(png|jpe?g|gif|webp)$/.test(n)) return openImg(ref);
@@ -3625,7 +3658,7 @@ window.openFile = async (ref) => {
   if (/\.html?$/.test(n)) return openMock(ref);
   try {
     const f = await (await SF.fileHandle(ref)).getFile();
-    if (/\.pdf$/.test(n)) { const u = await SF.blobUrl(ref, 'application/pdf'); return openModal(fileName(ref), `<iframe src="${u}"></iframe>`); }
+    if (/\.pdf$/.test(n)) return openPdf(ref);
     if (f.size < 2e6 && /\.(sql|txt|md|json|xml|cs|js|vb|asp|aspx|config|csv|log)$/.test(n)) return openModal(fileName(ref), `<pre class="code" style="border-radius:0;max-height:none;min-height:100%">${esc(SF.decode(await f.arrayBuffer()))}</pre>`);
     copyPath(ref);
   } catch (e) { toast(e.message); }
