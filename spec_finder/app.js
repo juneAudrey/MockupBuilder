@@ -1892,7 +1892,8 @@ function renderProgress() {
  * 시작 = 가장 이른 초안 파일 이름 날짜(초안/ · 초안/old/) — 없거나 첫 확정보다 늦으면 「시작 모름」 = 첫 확정일 하루
  * 확정 = 확정/_확정기록.json 의 확정 시각(첫 확정 · 재확정) — 기록이 없으면 확정본 파일 이름 날짜 · 수기 사양서는 확정일
  * 초안만 = 첫 초안 ~ 마지막 초안 · 확정 뒤 고침 = 마지막 확정 ~ 마지막 초안(점선)
- * 기간 = 보이는 사양서의 가장 이른 날 ~ 가장 늦은 날 · 토 · 일 = 휴일 색 */
+ * 기간 = 보이는 사양서의 가장 이른 날 ~ 가장 늦은 날 · 토 · 일 = 휴일 색
+ * 보기 — 묶음(사양서별 · 모듈별 · 전체 한 줄) × 단위(일 · 주 · 월) × 너비(좁게 · 보통 · 넓게 · 화면 맞춤) · 기본 = 사양서별 · 일 · 보통 */
 const GDAY = 864e5, GWD = ['일', '월', '화', '수', '목', '금', '토'], GW_OK = [18, 28, 42];
 const gD = (s) => (/^\d{4}-\d{2}-\d{2}/.test(String(s || '')) ? new Date(String(s).slice(0, 10) + 'T00:00:00Z') : null);
 const gIso = (d) => (d ? d.toISOString().slice(0, 10) : '');
@@ -1993,6 +1994,7 @@ function gFullSet(on) {
   document.documentElement.classList.toggle('gfull', gnFull);
   const c = $('gCard'); if (c) c.classList.toggle('full', gnFull);
   const b = $('gFull'); if (b) { b.innerHTML = gFullBtn(); b.title = gnFull ? '전체 화면 닫기 (Esc)' : '간트만 전체 화면으로 보기 (Esc 로 닫기)'; b.classList.toggle('on', gnFull); }
+  if (c && route()[0] === 'gantt' && ls.get('sf.gantt.w') === 'fit') renderGantt(); // 화면 맞춤 — 폭이 바뀌었으니 다시 맞춤
 }
 const gFullBtn = () => (gnFull
   ? '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg><span>닫기</span>'
@@ -2013,6 +2015,52 @@ function ganttRows() {
   });
   return { rows, none };
 }
+/* 보기 — 묶음(사양서별 · 모듈별 · 전체 한 줄) · 단위(일 · 주 · 월) · 너비(좁게 · 보통 · 넓게 · 화면 맞춤)
+ * 기본 = 사양서별 · 일 · 보통(처음부터 있던 보기). 고른 값은 이 브라우저에 저장. 모듈 막대를 누르면 그 모듈의 사양서별로 들어간다(저장 값은 그대로). */
+const GU = {
+  d: { t: '일', w: [18, 28, 42], min: 5, tip: '하루 한 칸 — 자세히' },
+  w: { t: '주', w: [34, 54, 80], min: 14, tip: '한 주(월 ~ 일) 한 칸 — 몇 달을 한눈에' },
+  m: { t: '월', w: [64, 100, 150], min: 30, tip: '한 달 한 칸 — 프로젝트 전체를 한눈에' },
+};
+const GG = { spec: ['사양서별', '사양서마다 한 줄 — 처음부터 있던 보기'], mod: ['모듈별', '모듈마다 긴 막대 한 줄(맨 위 = 전체) — 진할수록 동시에 쓰던 사양서가 많음 · 누르면 그 모듈의 사양서별'], all: ['전체 한 줄', '모든 사양서를 막대 하나로 — 첫 시작 ~ 마지막 확정'] };
+const gUnitOf = () => (GU[ls.get('sf.gantt.unit')] ? ls.get('sf.gantt.unit') : 'd');
+let gnGrp = GG[ls.get('sf.gantt.grp')] ? ls.get('sf.gantt.grp') : 'spec';
+const gKey = (x) => (x.g ? 'g:' + x.g.key : x.r.key);
+const gDayAdd = (d, n) => new Date(+d + n * GDAY);
+const gMonAdd = (d, n) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1));
+const gR4 = (v) => Math.round(v * 1e4) / 1e4;
+/* 칸 — 단위마다 칸 목록과 날짜 → 칸 자리(소수) */
+function gCols(MIN, MAX, u) {
+  const cols = []; let X;
+  if (u === 'm') {
+    const a = gMonAdd(MIN, 0);
+    for (let d = a; d <= MAX; d = gMonAdd(d, 1)) cols.push({ s: d, e: gMonAdd(d, 1) });
+    X = (d) => { const k = (d.getUTCFullYear() - a.getUTCFullYear()) * 12 + d.getUTCMonth() - a.getUTCMonth(), m0 = gMonAdd(d, 0); return k + (d - m0) / (gMonAdd(d, 1) - m0); };
+  } else {
+    const st = u === 'w' ? 7 : 1, a = u === 'w' ? gDayAdd(MIN, -((MIN.getUTCDay() + 6) % 7)) : MIN;
+    for (let d = a; d <= MAX; d = gDayAdd(d, st)) cols.push({ s: d, e: gDayAdd(d, st) });
+    X = (d) => (d - a) / (st * GDAY);
+  }
+  return { cols, X, XE: (d) => X(gDayAdd(d, 1)) };
+}
+/* ISO 주 번호 */
+function gWeekNo(d) { const t = gDayAdd(d, 3 - ((d.getUTCDay() + 6) % 7)), y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 4)); return 1 + Math.round((t - y0) / GDAY / 7 - (3 - ((y0.getUTCDay() + 6) % 7)) / 7); }
+const gEnd = (x) => x.fx || x.l;
+/* 묶음 줄 — 모듈별이면 맨 위에 전체 한 줄(모듈이 둘 이상일 때) */
+function ganttGroups(rows, grp) {
+  const mk = (key, mod, label, items) => {
+    const s = new Date(Math.min(...items.map((x) => +x.s))), end = new Date(Math.max(...items.map((x) => +gEnd(x))));
+    const done = items.filter((x) => !x.draft), known = done.filter((x) => !x.unk);
+    return { g: { key, mod, label, items }, s, end, n: items.length, nDone: done.length, nDraft: items.length - done.length, avg: known.length ? (known.reduce((a, x) => a + x.days, 0) / known.length).toFixed(1) : '', days: Math.round((end - s) / GDAY) + 1 };
+  };
+  if (!rows.length) return [];
+  const all = mk('all', '', gnMod ? `${gnMod} 모듈 전체` : '전체 사양서', rows);
+  if (grp === 'all') return [all];
+  const mods = [...new Set(rows.map((x) => x.r.module))].sort((a, b) => (Object.keys(MODC).indexOf(a) + 99) % 99 - (Object.keys(MODC).indexOf(b) + 99) % 99 || a.localeCompare(b));
+  const out = mods.map((m) => mk('m:' + m, m, `${m} 모듈`, rows.filter((x) => x.r.module === m)));
+  if (out.length > 1) { all.top = 1; out.unshift(all); }
+  return out;
+}
 function renderGantt() {
   const { rows: all, none } = ganttRows();
   const mods = [...new Set(all.map((x) => x.r.module))].sort((a, b) => (Object.keys(MODC).indexOf(a) + 99) % 99 - (Object.keys(MODC).indexOf(b) + 99) % 99 || a.localeCompare(b));
@@ -2023,85 +2071,158 @@ function renderGantt() {
     m: (a, b) => (Object.keys(MODC).indexOf(a.r.module) + 99) % 99 - (Object.keys(MODC).indexOf(b.r.module) + 99) % 99 || a.r.module.localeCompare(b.r.module) || a.s - b.s || a.e - b.e,
   }[gnSort] || ((a, b) => a.s - b.s);
   const rows = all.filter((x) => (!gnMod || x.r.module === gnMod) && (!gnQ || has(x.r.name, gnQ) || has(x.r.programId, gnQ))).sort(by);
-  GN_CUR = rows;
-  const W = GW_OK.includes(+ls.get('sf.gantt.w')) ? +ls.get('sf.gantt.w') : 28;
+  const grp = gnGrp, U = gUnitOf(), isG = grp !== 'spec';
+  const items = isG ? ganttGroups(rows, grp) : rows;
+  GN_CUR = items;
+  if (gnSel && !items.some((x) => gKey(x) === gnSel)) gnSel = '';
+  const wSet = ls.get('sf.gantt.w'), fit = wSet === 'fit';
+  const wk = fit ? 1 : GW_OK.includes(+wSet) ? GW_OK.indexOf(+wSet) : 1;
+  let W = GU[U].w[wk];
   const done = all.filter((x) => !x.draft), known = done.filter((x) => !x.unk);
   const avg = known.length ? (known.reduce((a, x) => a + x.days, 0) / known.length).toFixed(1) : '—';
   const stale = (IDX.revs || 0) < 5;
   const prev = $('gWrap'), keep = prev ? { x: prev.scrollLeft / Math.max(1, prev.scrollWidth), y: prev.scrollTop } : null;
-  const showUnk = gOpt('unk'), geo = [];
+  const showUnk = gOpt('unk'), geo = [], gLabR = isG ? 190 : 120; // 화면 맞춤 — 마지막 막대 뒤 글자 자리
   gFollowStop();
-  let chart = '<div class="empty" style="padding:24px">조건에 맞는 사양서가 없습니다.</div>';
+  let chart = '<div class="empty" style="padding:24px">조건에 맞는 사양서가 없습니다.</div>', N = 0;
   if (rows.length) {
-    const MIN = new Date(Math.min(...rows.map((x) => +x.s))), MAX = new Date(Math.max(...rows.map((x) => +(x.fx || x.l))));
-    const N = Math.round((MAX - MIN) / GDAY) + 1, ix = (d) => Math.round((d - MIN) / GDAY);
+    const MIN = new Date(Math.min(...rows.map((x) => +x.s))), MAX = new Date(Math.max(...rows.map((x) => +gEnd(x))));
+    const { cols, X, XE } = gCols(MIN, MAX, U);
+    N = cols.length;
+    if (fit) { const host = $('gCard') || $('app'), avail = (host ? host.clientWidth : innerWidth) - (innerWidth <= 720 ? 170 : 300) - 60 - gLabR; W = Math.max(GU[U].min, avail / N); }
+    const cx = (d) => gR4((X(d) + XE(d)) / 2); // 그날 한가운데
     const ys = [], ms = []; let ds = '', bg = '';
-    for (let k = 0; k < N; k++) {
-      const d = new Date(+MIN + k * GDAY), y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, wd = d.getUTCDay(), we = wd === 0 || wd === 6;
+    cols.forEach((c, k) => {
+      const d = c.s, y = d.getUTCFullYear(), m = d.getUTCMonth() + 1;
       if (!ys.length || ys[ys.length - 1].y !== y) ys.push({ y, n: 0 }); ys[ys.length - 1].n++;
-      if (!ms.length || ms[ms.length - 1].y !== y || ms[ms.length - 1].m !== m) ms.push({ y, m, n: 0 }); ms[ms.length - 1].n++;
-      const m1 = d.getUTCDate() === 1 && k;
-      ds += `<div class="gc${wd === 6 ? ' sat' : wd === 0 ? ' sun' : ''}${m1 ? ' m1' : ''}" title="${gIso(d)} (${GWD[wd]})${we ? ' · 휴일' : ''}"><b>${d.getUTCDate()}</b>${W >= 22 ? `<i>${GWD[wd]}</i>` : ''}</div>`;
-      if (we) bg += `<div class="gwk ${wd === 6 ? 'sat' : 'sun'}" style="left:calc(var(--gn) + ${k} * var(--gw))"></div>`;
-      if (m1) bg += `<div class="gml" style="left:calc(var(--gn) + ${k} * var(--gw))"></div>`;
-    }
-    const nw = new Date(), today = gD(`${nw.getFullYear()}-${String(nw.getMonth() + 1).padStart(2, '0')}-${String(nw.getDate()).padStart(2, '0')}`), ti = ix(today); // 이 PC 날짜
-    if (ti >= 0 && ti < N) bg += `<div class="gtd" style="left:calc(var(--gn) + ${ti} * var(--gw) + var(--gw) / 2)" title="오늘 ${gIso(today)}"></div>`;
+      if (U === 'd') {
+        if (!ms.length || ms[ms.length - 1].y !== y || ms[ms.length - 1].m !== m) ms.push({ y, m, n: 0 }); ms[ms.length - 1].n++;
+        const wd = d.getUTCDay(), we = wd === 0 || wd === 6, m1 = d.getUTCDate() === 1 && k;
+        ds += `<div class="gc${wd === 6 ? ' sat' : wd === 0 ? ' sun' : ''}${m1 ? ' m1' : ''}" title="${gIso(d)} (${GWD[wd]})${we ? ' · 휴일' : ''}"><b>${d.getUTCDate()}</b>${W >= 22 ? `<i>${GWD[wd]}</i>` : ''}</div>`;
+        if (we) bg += `<div class="gwk ${wd === 6 ? 'sat' : 'sun'}" style="left:calc(var(--gn) + ${k} * var(--gw))"></div>`;
+        if (m1) bg += `<div class="gml" style="left:calc(var(--gn) + ${k} * var(--gw))"></div>`;
+      } else if (U === 'w') {
+        if (!ms.length || ms[ms.length - 1].y !== y || ms[ms.length - 1].m !== m) ms.push({ y, m, n: 0 }); ms[ms.length - 1].n++;
+        const e = gDayAdd(c.e, -1);
+        ds += `<div class="gc" title="${gIso(d)} (월) ~ ${gIso(e)} (일) · ${gWeekNo(d)}주"><b>${W >= 34 ? gMd(d) : d.getUTCDate()}</b>${W >= 44 ? `<i>${gWeekNo(d)}주</i>` : ''}</div>`;
+        const m1 = new Date(Date.UTC(y, d.getUTCMonth() + 1, 1)); // 이 주 안에 다음 달 1일이 있으면 그 자리에 달 줄
+        if (m1 < c.e && k) bg += `<div class="gml" style="left:calc(var(--gn) + ${gR4(X(m1))} * var(--gw))"></div>`;
+      } else {
+        ds += `<div class="gc${m === 1 && k ? ' m1' : ''}" title="${y}년 ${m}월"><b>${W >= 44 ? m + '월' : m}</b></div>`;
+        if (m === 1 && k) bg += `<div class="gml" style="left:calc(var(--gn) + ${k} * var(--gw))"></div>`;
+      }
+    });
+    const nw = new Date(), today = gD(`${nw.getFullYear()}-${String(nw.getMonth() + 1).padStart(2, '0')}-${String(nw.getDate()).padStart(2, '0')}`); // 이 PC 날짜
+    if (today >= cols[0].s && today < cols[N - 1].e) bg += `<div class="gtd" style="left:calc(var(--gn) + ${cx(today)} * var(--gw))" title="오늘 ${gIso(today)}"></div>`;
     const span = (n) => `style="width:calc(${n} * var(--gw))"`;
-    const body = rows.map((x, i) => {
-      const r = x.r, si = ix(x.s), ei = ix(x.e), li = ix(x.l), fi = x.fx ? ix(x.fx) : -1;
+    const box = (a, b, pad) => (U === 'd' ? `left:calc(${gR4(a)} * var(--gw) + ${pad}px);width:calc(${gR4(b - a)} * var(--gw) - ${2 * pad}px)` : `left:calc(${gR4(a)} * var(--gw) + 1px);width:max(6px, calc(${gR4(b - a)} * var(--gw) - 2px))`);
+    const body = isG ? items.map((x, i) => {
+      const g = x.g, a = X(x.s), b = XE(x.end), mc = g.mod ? modColor(g.mod) : 'var(--k-svc)';
+      /* 진하기 — 칸마다 그때 쓰던(시작 ~ 마지막 날 사이) 사양서 수 · 같은 수가 이어지면 한 조각 */
+      const k0 = Math.max(0, Math.floor(a)), k1 = Math.min(N - 1, Math.ceil(b) - 1), pcs = [];
+      for (let k = k0; k <= k1; k++) {
+        const c = cols[k], on = g.items.filter((y) => y.s < c.e && gEnd(y) >= c.s);
+        const l = pcs[pcs.length - 1];
+        if (l && l.n === on.length && l.k1 === k - 1) { l.k1 = k; on.forEach((y) => l.who.add(y.r.name)); } else pcs.push({ k0: k, k1: k, n: on.length, who: new Set(on.map((y) => y.r.name)) });
+      }
+      const mx = Math.max(1, ...pcs.map((v) => v.n));
+      let h = `<div class="gspan" data-gi="${i}" style="${box(a, b, 2)}"></div>`;
+      pcs.forEach((v) => {
+        if (!v.n) return;
+        const l = Math.max(a, v.k0), r = Math.min(b, v.k1 + 1), who = [...v.who];
+        const tip = `${gIso(cols[v.k0].s)} ~ ${gIso(gDayAdd(cols[v.k1].e, -1))} · 쓰던 사양서 ${v.n}건${who.length ? ' — ' + who.slice(0, 12).join(', ') + (who.length > 12 ? ' …' : '') : ''}`;
+        h += `<div class="gheat" data-gi="${i}" title="${esc(tip)}" style="left:calc(${gR4(l)} * var(--gw) + 2px);width:max(3px, calc(${gR4(r - l)} * var(--gw) - 4px));--hp:${Math.round(28 + 62 * v.n / mx)}%">${(r - l) * W >= 22 && v.n > 1 ? `<span>${v.n}</span>` : ''}</div>`;
+      });
+      /* 확정 표시 — 가까운(14px 안) 확정을 하나로 모음 · 숫자 = 모인 확정 수 · 좁은 칸에서도 겹치지 않음 */
+      const cm = new Map();
+      g.items.forEach((y) => [...new Set(y.confs.map((c) => c.slice(0, 10)))].forEach((c) => {
+        const d = gD(c), at = cx(d), k = Math.floor((at * W) / 14);
+        const o = cm.get(k) || { n: 0, sum: 0, a: d, b: d, who: [] }; o.n++; o.sum += at; if (d < o.a) o.a = d; if (d > o.b) o.b = d; o.who.push(y.r.name); cm.set(k, o);
+      }));
+      cm.forEach((o) => {
+        const lab = gIso(o.a) + (o.b > o.a ? ' ~ ' + gIso(o.b) : '');
+        h += `<div class="ggm" style="left:calc(${gR4(o.sum / o.n)} * var(--gw) - 5px)" title="${esc(`${lab} · 확정 ${o.n}건 — ${o.who.slice(0, 12).join(', ')}${o.who.length > 12 ? ' …' : ''}`)}">${o.n > 1 ? `<b>${o.n}</b>` : ''}</div>`;
+      });
+      h += `<div class="glb gglb" style="left:calc(${gR4(b)} * var(--gw) + 8px)"><b>${x.n}건</b> · ${x.days}일${x.nDone ? ` · 확정 ${x.nDone}` : ''}${x.nDraft ? ` · 초안만 ${x.nDraft}` : ''}</div>`;
+      geo.push({ cs: a, ce: b });
+      return `<div class="grow gg${x.top ? ' gtop' : ''}${gnSel === gKey(x) ? ' sel' : ''}" data-gi="${i}" style="--mc:${mc}">
+        <div class="gname">${g.mod ? modTag(g.mod) : '<span class="gall">전체</span>'}<div class="gnt"><a class="gn" data-gi="${i}" title="이 ${g.mod ? '모듈' : '범위'}의 사양서별 보기로">${esc(g.label)}</a><span class="gid">${x.n}건 · ${gMd(x.s)} ~ ${gMd(x.end)}${x.s.getUTCFullYear() !== x.end.getUTCFullYear() ? ` (${x.s.getUTCFullYear()} ~ ${x.end.getUTCFullYear()})` : ''}</span></div></div>
+        <div class="gtrack" ${span(N)}>${h}</div></div>`;
+    }).join('') : rows.map((x, i) => {
+      const r = x.r, si = X(x.s), eE = XE(x.e), lE = XE(x.l), fE = x.fx ? XE(x.fx) : -1;
       const cls = x.draft ? ' draft' : x.unk ? ' unk' : '';
       const tip = `${r.name} · ${x.unk ? '시작 모름' : '시작 ' + gIso(x.s)} · ${x.draft ? '확정 없음(초안만)' : '확정 ' + x.confs.map((c) => c.slice(0, 16)).join(', ')}`;
-      let h = `<div class="gbar${cls}" data-gi="${i}" title="${esc(tip)}" style="left:calc(${si} * var(--gw) + 2px);width:calc(${ei - si + 1} * var(--gw) - 4px)"></div>`;
-      if (li > ei) h += `<div class="gtail" style="left:calc(${ei + 1} * var(--gw) - 2px);width:calc(${li - ei} * var(--gw))"></div>`;
-      if (fi > li) h += `<div class="gfix" style="left:calc(${li + 1} * var(--gw) - 2px);width:calc(${fi - li} * var(--gw))" title="확정 뒤 고친 초안 ${gIso(x.fx)}"></div>`;
-      [...new Set(x.confs.map((c) => c.slice(0, 10)))].forEach((c, k) => { h += `<div class="gdm${k ? '' : ' first'}" style="left:calc(${ix(gD(c))} * var(--gw) + var(--gw) / 2 - 5px)"></div>`; });
+      let h = `<div class="gbar${cls}" data-gi="${i}" title="${esc(tip)}" style="${box(si, eE, 2)}"></div>`;
+      if (lE > eE) h += `<div class="gtail" style="left:calc(${gR4(eE)} * var(--gw) - 2px);width:calc(${gR4(lE - eE)} * var(--gw))"></div>`;
+      if (fE > lE) h += `<div class="gfix" style="left:calc(${gR4(lE)} * var(--gw) - 2px);width:calc(${gR4(fE - lE)} * var(--gw))" title="확정 뒤 고친 초안 ${gIso(x.fx)}"></div>`;
+      [...new Set(x.confs.map((c) => c.slice(0, 10)))].forEach((c, k) => { h += `<div class="gdm${k ? '' : ' first'}" style="left:calc(${cx(gD(c))} * var(--gw) - 5px)"></div>`; });
       const lp = x.draft ? ['<b>초안만</b>'] : [x.unk ? (showUnk ? '<b>시작 모름</b>' : '') : `<b>${x.days}일</b>`, x.confs.length > 1 ? `확정 ${x.confs.length}회` : '', x.fx ? '확정 뒤 고침' : ''].filter(Boolean);
-      if (lp.length) h += `<div class="glb" style="left:calc(${Math.max(li, fi) + 1} * var(--gw) + 6px)">${lp.join(' · ')}</div>`;
-      geo.push({ s: si * W, e: (Math.max(li, fi) + 1) * W });
+      const xe = Math.max(lE, fE);
+      if (lp.length) h += `<div class="glb" style="left:calc(${gR4(xe)} * var(--gw) + 6px)">${lp.join(' · ')}</div>`;
+      geo.push({ cs: si, ce: xe });
       return `<div class="grow${gnSel === r.key ? ' sel' : ''}" data-gi="${i}" style="--mc:${modColor(r.module)}">
         <div class="gname">${modTag(r.module)}<div class="gnt"><a class="gn" data-gi="${i}" title="${r.spec ? '사양서 열기' : '확정본이 없어 사양서 화면이 없습니다 — 누르면 폴더 경로를 복사합니다'}">${esc(r.name)}</a><span class="gid">${esc(r.idNone ? 'ID 미정' : r.programId)} · ${x.unk ? '시작 모름' : gMd(x.s)} ~ ${gMd(x.fx || x.l)}</span></div></div>
         <div class="gtrack" ${span(N)}>${h}</div></div>`;
     }).join('');
-    chart = `<div class="gwrap" id="gWrap" style="--gw:${W}px"><div class="ggrid" style="width:calc(var(--gn) + ${N} * var(--gw))">
-      <div class="ghead"><div class="gcorner"><b>사양서</b><span class="muted small">${rows.length}건 · 이름을 누르면 사양서</span></div>
+    const corner = isG ? `<b>${grp === 'all' ? '전체' : '모듈'}</b><span class="muted small">${rows.length}건 · 막대를 누르면 사양서별</span>` : `<b>사양서</b><span class="muted small">${rows.length}건 · 이름을 누르면 사양서</span>`;
+    chart = `<div class="gwrap${isG ? ' gsum' : ''} gu-${U}" id="gWrap" style="--gw:${gR4(W)}px"><div class="ggrid" style="width:calc(var(--gn) + ${N} * var(--gw))">
+      <div class="ghead"><div class="gcorner">${corner}</div>
         <div class="ghcols"><div class="ghr gy">${ys.map((v) => `<div class="gc" ${span(v.n)}><span class="glab">${v.y}년</span></div>`).join('')}</div>
-          <div class="ghr gm">${ms.map((v) => `<div class="gc" ${span(v.n)}><span class="glab">${v.m}월</span></div>`).join('')}</div>
+          ${U !== 'm' ? `<div class="ghr gm">${ms.map((v) => `<div class="gc" ${span(v.n)}><span class="glab">${v.m}월</span></div>`).join('')}</div>` : ''}
           <div class="ghr gd">${ds}</div></div></div>
       <div class="gbody" style="background-size:var(--gw) 100%">${bg}${body}</div></div></div>`;
   }
+  const seg = (attr, cur, list) => list.map(([v, t, tip]) => `<button type="button" class="${cur === v ? 'on' : ''}" data-${attr}="${v}" aria-pressed="${cur === v}" title="${esc(tip)}">${t}</button>`).join('');
+  const legend = isG
+    ? `<span><i class="gl gspanl"></i>기간(첫 시작 ~ 마지막 날)</span><span><i class="gl heat"></i>진할수록 그때 쓰던 사양서가 많음(숫자 = 건수)</span><span><i class="gl dm"></i>확정(숫자 = 가까이 모인 확정 수)</span>${U === 'd' ? '<span><i class="gl wk"></i>토 · 일 휴일</span>' : ''}<span><i class="gl td"></i>오늘</span>`
+    : `<span><i class="gl"></i>작성(시작 ~ 첫 확정)</span><span><i class="gl tail"></i>재확정까지</span><span><i class="gl dm"></i>확정</span><span><i class="gl fix"></i>확정 뒤 고침</span><span><i class="gl unk"></i>시작 모름(1일)</span><span><i class="gl draft"></i>초안만</span>${U === 'd' ? '<span><i class="gl wk"></i>토 · 일 휴일</span>' : ''}<span><i class="gl td"></i>오늘</span>`;
   $('app').innerHTML = `
   ${toolCrumb('작성 간트')}
   <div class="card dhero" style="--mc:var(--k-svc)"><h1>작성 간트</h1>
-    <div class="ov">사양서마다 <b>작성 시작 ~ 확정</b>을 날짜 위에 봅니다.<br><span class="muted small">시작 = 가장 이른 초안 파일 날짜 · 확정 = 확정 기록 시각 · 시작을 모르면 확정일 하루 · 토 · 일 = 휴일 색 · ${esc(scopeLabel())} 기준</span></div>
+    <div class="ov">사양서마다 <b>작성 시작 ~ 확정</b>을 날짜 위에 봅니다. <b>모듈별 · 전체 한 줄</b>로 묶고 <b>주 · 월</b> 단위로 바꾸면 긴 기간을 한눈에 봅니다.<br><span class="muted small">시작 = 가장 이른 초안 파일 날짜 · 확정 = 확정 기록 시각 · 시작을 모르면 확정일 하루 · 토 · 일 = 휴일 색 · ${esc(scopeLabel())} 기준</span></div>
     <div class="kpis"><div class="kpi"><div class="v">${all.length}</div><div class="l">사양서</div></div><div class="kpi"><div class="v">${done.length}</div><div class="l">확정</div></div><div class="kpi"><div class="v">${all.length - done.length}</div><div class="l">초안만</div></div><div class="kpi"><div class="v">${all.filter((x) => x.unk && !x.draft).length}</div><div class="l">시작 모름</div></div><div class="kpi"><div class="v">${avg}</div><div class="l">평균 작성 일수</div></div></div></div>
   ${stale ? '<div class="bn" style="margin-top:14px">지금 색인에는 시작일 · 확정 이력이 없습니다 — 위쪽 동기화를 한 번 눌러 주세요(그 전까지는 확정일 하루로 보입니다).</div>' : ''}
   <div class="card gcard${gnFull ? ' full' : ''}" id="gCard" style="margin-top:14px"><div class="cb">
-    <div class="gopts" role="group" aria-label="간트 보기 설정">
+    <div class="gopts gview" role="group" aria-label="간트 보기 — 묶음 · 단위 · 너비">
       <b class="gft">작성 간트</b>
+      <span class="goh">묶음</span><span class="seg">${seg('gg', grp, Object.entries(GG).map(([k, v]) => [k, v[0], v[1]]))}</span>
+      <span class="gsep"></span>
+      <span class="goh">단위</span><span class="seg">${seg('gu', U, Object.entries(GU).map(([k, v]) => [k, v.t, v.tip]))}</span>
+      <span class="gsep"></span>
+      <span class="goh">너비</span><span class="seg">${seg('gw', fit ? 'fit' : String(GW_OK[wk]), [...GW_OK.map((w, k) => [String(w), ['좁게', '보통', '넓게'][k], `한 칸(${GU[U].t}) ${GU[U].w[k]}px`]), ['fit', '화면 맞춤', '처음 ~ 마지막 날을 좌우 스크롤 없이 화면 폭에 맞춤(칸이 너무 좁아지면 스크롤)']])}</span>
+      <button type="button" class="btn gfs${gnFull ? ' on' : ''}" id="gFull" title="${gnFull ? '전체 화면 닫기 (Esc)' : '간트만 전체 화면으로 보기 (Esc 로 닫기)'}">${gFullBtn()}</button>
+    </div>
+    <div class="gopts" role="group" aria-label="간트 보기 설정">
       <span class="goh">자동 맞춤</span>
       <button type="button" class="gsw${gOpt('fx') ? ' on' : ''}" data-gopt="fx" aria-pressed="${gOpt('fx')}" title="위아래로 움직이면 — 보이는 사양서의 막대가 보이도록 날짜(좌우)를 저절로 옮깁니다"><i></i>상하 이동 → 날짜 따라감</button>
       <button type="button" class="gsw${gOpt('fy') ? ' on' : ''}" data-gopt="fy" aria-pressed="${gOpt('fy')}" title="좌우로 움직이면 — 보이는 날짜에 막대가 걸린 사양서가 보이도록 줄(상하)을 저절로 옮깁니다"><i></i>좌우 이동 → 사양서 따라감</button>
-      <span class="gsep"></span>
+      ${isG ? '' : `<span class="gsep"></span>
       <span class="goh">표시</span>
-      <button type="button" class="gsw${showUnk ? ' on' : ''}" data-gopt="unk" aria-pressed="${showUnk}" title="시작일을 모르는 막대(확정일 하루) 옆에 「시작 모름」 글자를 씁니다"><i></i>‘시작 모름’ 글자</button>
-      <button type="button" class="btn gfs${gnFull ? ' on' : ''}" id="gFull" title="${gnFull ? '전체 화면 닫기 (Esc)' : '간트만 전체 화면으로 보기 (Esc 로 닫기)'}">${gFullBtn()}</button>
+      <button type="button" class="gsw${showUnk ? ' on' : ''}" data-gopt="unk" aria-pressed="${showUnk}" title="시작일을 모르는 막대(확정일 하루) 옆에 「시작 모름」 글자를 씁니다"><i></i>‘시작 모름’ 글자</button>`}
     </div>
     <div class="filterline gtools"><input id="gnQ" placeholder="목록에서 찾기 — 사양서 이름 · 프로그램ID" value="${esc(gnQ)}">
       ${mods.length > 1 ? `<span class="seg"><button class="${gnMod ? '' : 'on'}" data-gm2="">모든 모듈</button>${mods.map((m) => `<button class="${gnMod === m ? 'on' : ''}" data-gm2="${esc(m)}">${esc(m)}</button>`).join('')}</span>` : ''}
-      <span class="seg" title="정렬"><button class="${gnSort === 'se' ? 'on' : ''}" data-gs="se">시작 · 종료순</button><button class="${gnSort === 'e' ? 'on' : ''}" data-gs="e">확정순</button><button class="${gnSort === 'm' ? 'on' : ''}" data-gs="m">모듈순</button></span>
-      <span class="seg" title="하루 너비">${GW_OK.map((w, k) => `<button class="${W === w ? 'on' : ''}" data-gw="${w}">${['좁게', '보통', '넓게'][k]}</button>`).join('')}</span></div>
-    <div class="glegend"><span><i class="gl"></i>작성(시작 ~ 첫 확정)</span><span><i class="gl tail"></i>재확정까지</span><span><i class="gl dm"></i>확정</span><span><i class="gl fix"></i>확정 뒤 고침</span><span><i class="gl unk"></i>시작 모름(1일)</span><span><i class="gl draft"></i>초안만</span><span><i class="gl wk"></i>토 · 일 휴일</span></div>
-    <div class="ginfo" id="gInfo">${ganttInfo(gnSel ? rows.find((x) => x.r.key === gnSel) : null)}</div>
+      ${isG ? '' : `<span class="seg" title="정렬"><button class="${gnSort === 'se' ? 'on' : ''}" data-gs="se">시작 · 종료순</button><button class="${gnSort === 'e' ? 'on' : ''}" data-gs="e">확정순</button><button class="${gnSort === 'm' ? 'on' : ''}" data-gs="m">모듈순</button></span>`}</div>
+    <div class="glegend">${legend}</div>
+    <div class="ginfo" id="gInfo">${ganttInfo(gnSel ? items.find((x) => gKey(x) === gnSel) : null)}</div>
     ${chart}
     ${none.length ? `<div class="muted small" style="margin-top:8px">날짜를 알 수 없어 빠진 프로그램 ${none.length}건 — ${none.slice(0, 8).map((r) => esc(r.name)).join(', ')}${none.length > 8 ? ' …' : ''}</div>` : ''}
   </div></div>`;
   const wrap = $('gWrap');
+  /* 화면 맞춤 — 그린 뒤 실제 폭으로 다시 잰다(이름 칸 · 스크롤 막대 빼고) */
+  if (wrap && fit) {
+    const gn = (wrap.querySelector('.gcorner') || {}).offsetWidth || 0;
+    W = Math.max(GU[U].min, (wrap.clientWidth - gn - 2 - gLabR) / N);
+    wrap.style.setProperty('--gw', gR4(W) + 'px');
+  }
+  if (wrap) { wrap.classList.toggle('gnarrow', W < 22); wrap.classList.toggle('gtiny', W < 13); }
   if (wrap && keep) { wrap.scrollLeft = keep.x * wrap.scrollWidth; wrap.scrollTop = keep.y; }
   $('gnQ').oninput = (e) => { gnQ = e.target.value.trim(); const p = e.target.selectionStart; renderGantt(); const i = $('gnQ'); i.focus(); i.setSelectionRange(p, p); };
   document.querySelectorAll('[data-gm2]').forEach((b) => (b.onclick = () => { gnMod = b.dataset.gm2; renderGantt(); }));
   document.querySelectorAll('[data-gs]').forEach((b) => (b.onclick = () => { gnSort = b.dataset.gs; renderGantt(); }));
   document.querySelectorAll('[data-gw]').forEach((b) => (b.onclick = () => { ls.set('sf.gantt.w', b.dataset.gw); renderGantt(); }));
+  document.querySelectorAll('[data-gg]').forEach((b) => (b.onclick = () => { gnGrp = b.dataset.gg; ls.set('sf.gantt.grp', gnGrp); gnSel = ''; renderGantt(); }));
+  document.querySelectorAll('[data-gu]').forEach((b) => (b.onclick = () => { ls.set('sf.gantt.unit', b.dataset.gu); renderGantt(); }));
   document.querySelectorAll('[data-gopt]').forEach((b) => (b.onclick = () => {
     const k = b.dataset.gopt, on = !gOpt(k);
     ls.set('sf.gantt.' + k, on ? '1' : '0');
@@ -2113,28 +2234,45 @@ function renderGantt() {
   $('gFull').onclick = () => gFullSet(!gnFull);
   document.documentElement.classList.toggle('gfull', gnFull);
   if (!wrap) return;
+  geo.forEach((g) => { g.s = g.cs * W; g.e = g.ce * W; });
   geo.W = W;
   gFollowInit(wrap, geo);
-  const open = (x) => { if (!x) return; if (x.r.spec) go(link('s', x.r.spec.key)); else if (x.r.folder && !DEMO) copyPath(x.r.folder); else toast('확정본이 없어 사양서 화면이 없습니다'); };
+  const open = (x) => {
+    if (!x) return;
+    if (x.g) { gnGrp = 'spec'; gnMod = x.g.mod; gnSel = ''; if (wrap) wrap.scrollTop = 0; renderGantt(); toast(`${x.g.mod ? x.g.mod + ' 모듈' : '전체'} 사양서별로 봅니다 — 위 「묶음」에서 돌아갑니다`); return; }
+    if (x.r.spec) go(link('s', x.r.spec.key)); else if (x.r.folder && !DEMO) copyPath(x.r.folder); else toast('확정본이 없어 사양서 화면이 없습니다');
+  };
   wrap.onclick = (e) => {
-    const a = e.target.closest('.gn, .gbar'); if (a) { open(GN_CUR[+a.dataset.gi]); return; }
+    const a = e.target.closest('.gn, .gbar, .gspan, .gheat'); if (a) { open(GN_CUR[+a.dataset.gi]); return; }
     const row = e.target.closest('.grow'); if (!row) return;
-    const x = GN_CUR[+row.dataset.gi]; gnSel = gnSel === x.r.key ? '' : x.r.key;
-    wrap.querySelectorAll('.grow').forEach((el) => el.classList.toggle('sel', GN_CUR[+el.dataset.gi].r.key === gnSel));
+    const x = GN_CUR[+row.dataset.gi]; gnSel = gnSel === gKey(x) ? '' : gKey(x);
+    wrap.querySelectorAll('.grow').forEach((el) => el.classList.toggle('sel', gKey(GN_CUR[+el.dataset.gi]) === gnSel));
     $('gInfo').innerHTML = ganttInfo(gnSel ? x : null);
   };
   let hv = -1;
   wrap.onmouseover = (e) => {
     const row = e.target.closest('.grow'); const i = row ? +row.dataset.gi : -1;
     if (i === hv) return; hv = i;
-    const x = i >= 0 ? GN_CUR[i] : gnSel ? GN_CUR.find((y) => y.r.key === gnSel) : null;
+    const x = i >= 0 ? GN_CUR[i] : gnSel ? GN_CUR.find((y) => gKey(y) === gnSel) : null;
     $('gInfo').innerHTML = ganttInfo(x);
   };
-  wrap.onmouseleave = () => { hv = -1; $('gInfo').innerHTML = ganttInfo(gnSel ? GN_CUR.find((y) => y.r.key === gnSel) : null); };
+  wrap.onmouseleave = () => { hv = -1; $('gInfo').innerHTML = ganttInfo(gnSel ? GN_CUR.find((y) => gKey(y) === gnSel) : null); };
 }
-/* 간트 위 안내 줄 — 마우스를 올린(또는 누른) 사양서 자세히 */
+/* 화면 맞춤이면 창 크기가 바뀔 때 다시 맞춘다 */
+let gFitT = 0;
+window.addEventListener('resize', () => { if (route()[0] !== 'gantt' || ls.get('sf.gantt.w') !== 'fit') return; clearTimeout(gFitT); gFitT = setTimeout(() => { if (route()[0] === 'gantt') renderGantt(); }, 200); });
+/* 간트 위 안내 줄 — 마우스를 올린(또는 누른) 사양서 · 묶음 자세히 */
 function ganttInfo(x) {
-  if (!x) return '<span class="muted">이름 · 막대에 마우스를 올리면 자세히 보입니다 · 이름이나 막대를 누르면 그 사양서로 갑니다 · 행을 누르면 이 줄에 고정</span>';
+  if (!x) return gnGrp !== 'spec'
+    ? '<span class="muted">막대에 마우스를 올리면 기간 · 건수가 보입니다 · 진한 조각 · ◆ 에 올리면 그때 쓰던 · 확정한 사양서 이름 · 이름이나 막대를 누르면 그 모듈의 사양서별 보기로 들어갑니다</span>'
+    : '<span class="muted">이름 · 막대에 마우스를 올리면 자세히 보입니다 · 이름이나 막대를 누르면 그 사양서로 갑니다 · 행을 누르면 이 줄에 고정</span>';
+  if (x.g) {
+    const g = x.g;
+    return `${g.mod ? modTag(g.mod) : '<span class="gall">전체</span>'}<b class="gin">${esc(g.label)}</b><span class="chip ok" style="height:20px">사양서 ${x.n}건</span>
+      <span class="gik">기간</span>${esc(gIso(x.s))} ~ ${esc(gIso(x.end))} <b>${x.days}일</b>
+      <span class="gik">확정</span>${x.nDone}건${x.nDraft ? ` <span class="gik">초안만</span>${x.nDraft}건` : ''}
+      ${x.avg ? `<span class="gik">평균 작성</span><b>${x.avg}일</b>` : ''}`;
+  }
   const r = x.r;
   const st = x.draft ? '<span class="chip warn" style="height:20px">초안만</span>' : x.fx ? '<span class="chip chg" style="height:20px">확정 뒤 고침</span>' : '<span class="chip ok" style="height:20px">확정</span>';
   const cf = x.confs.length ? x.confs.map((c, k) => `<span class="gcf${k ? '' : ' first'}">${k ? '재확정' : '첫 확정'} ${esc(c.slice(0, 16))}</span>`).join('') : `<span class="muted">확정 기록 없음 · 마지막 초안 ${esc(gIso(x.l))}</span>`;
@@ -3200,8 +3338,8 @@ const MAN = [
     go: [MG('진척 현황판 열기', '#/progress')] },
   { g: '살펴보기 도구', id: 'gantt', t: '작성 간트', img: 'gantt',
     lead: '사양서마다 <b>작성 시작 ~ 확정</b>을 날짜 위에 봅니다.',
-    sum: ['머리 3줄: 년 · 월 · 일 — 좌우로 움직여도 년 · 월 글자는 보임', '사양서 이름 칸은 고정 · 토 · 일 = 휴일 색', '시작 = 가장 이른 초안 파일 날짜 · 모르면 확정일 하루', '◆ 확정 · 재확정 · 점선 = 확정 뒤 고친 초안', '정렬: 시작 · 종료순 / 확정순 / 모듈순 · 칸 넓이 3단', '자동 맞춤(기본 켬): 상하로 움직이면 날짜가, 좌우로 움직이면 사양서 줄이 저절로 따라감', '‘시작 모름’ 글자는 기본 끔 · 오른쪽 <b>전체 화면</b>(Esc 로 닫기)'],
-    steps: ['홈의 <b>작성 간트</b> 타일을 누릅니다.', '간트 위 설정 줄에서 <b>자동 맞춤</b> 두 개와 <b>‘시작 모름’ 글자</b>를 켜고 끕니다.<span class="sub">이 브라우저에 기억됩니다. 자동으로 움직이는 중에 그 방향을 직접 움직이면 바로 멈춥니다.</span>', '막대에 마우스를 올리면 위 띠에 시작 · 확정 · 작성 일수가 보입니다.', '이름이나 막대를 누르면 그 사양서로 갑니다.<span class="sub">행을 누르면 그 줄만 강조합니다.</span>'],
+    sum: ['<b>묶음</b>: 사양서별(기본) · 모듈별(모듈마다 긴 막대 + 맨 위 전체) · 전체 한 줄', '<b>단위</b>: 일(기본) · 주 · 월 — 긴 기간을 한눈에', '<b>너비</b>: 좁게 · 보통 · 넓게 · <b>화면 맞춤</b>(좌우 스크롤 없이 처음 ~ 마지막 날)', '모듈별 · 전체 막대: 진할수록 그때 쓰던 사양서가 많음 · 아래 ◆ 숫자 = 모인 확정 수', '머리: 년 · 월 · 일(주 · 월 단위면 년 · 월 · 주 / 년 · 월) — 좌우로 움직여도 년 · 월 글자는 보임', '사양서 이름 칸은 고정 · 토 · 일 = 휴일 색', '시작 = 가장 이른 초안 파일 날짜 · 모르면 확정일 하루', '◆ 확정 · 재확정 · 점선 = 확정 뒤 고친 초안', '정렬: 시작 · 종료순 / 확정순 / 모듈순 · 칸 넓이 3단', '자동 맞춤(기본 켬): 상하로 움직이면 날짜가, 좌우로 움직이면 사양서 줄이 저절로 따라감', '‘시작 모름’ 글자는 기본 끔 · 오른쪽 <b>전체 화면</b>(Esc 로 닫기)'],
+    steps: ['홈의 <b>작성 간트</b> 타일을 누릅니다.', '맨 위 보기 줄에서 <b>묶음 · 단위 · 너비</b>를 고릅니다.<span class="sub">예) 프로젝트 전체 일정 = 모듈별 + 월 + 화면 맞춤 · 이 브라우저에 기억됩니다.</span>', '모듈 막대(또는 이름)를 누르면 그 모듈의 <b>사양서별</b> 보기로 들어갑니다.<span class="sub">돌아갈 때는 묶음에서 모듈별을 다시 누릅니다.</span>', '그 아래 설정 줄에서 <b>자동 맞춤</b> 두 개와 <b>‘시작 모름’ 글자</b>를 켜고 끕니다.<span class="sub">이 브라우저에 기억됩니다. 자동으로 움직이는 중에 그 방향을 직접 움직이면 바로 멈춥니다.</span>', '막대에 마우스를 올리면 위 띠에 시작 · 확정 · 작성 일수가 보입니다.', '이름이나 막대를 누르면 그 사양서로 갑니다.<span class="sub">행을 누르면 그 줄만 강조합니다.</span>'],
     tip: '도구 작업공간 사양서만 날짜를 압니다. 처음 한 번은 <b>동기화</b>가 필요합니다.',
     go: [MG('작성 간트 열기', '#/gantt')] },
   { g: '살펴보기 도구', id: 'gallery', t: '목업 모음', img: 'gallery',
@@ -3516,6 +3654,8 @@ async function hydrate(root) {
  * 버전을 올리지 않고 css · js 만 고쳐도 ?v= 는 바꾼다(버전.1 · 버전.2 …) — 같은 주소면 옛 파일이 그대로 쓰인다.
  * 버전 = 날짜(yyyymmdd).번호(3자리) — 날짜가 바뀌면 번호는 001 부터 다시 센다. */
 const PATCH = [
+  { v: '20261209.006', at: '2026-12-09 18:00', sum: '작성 간트 보기 옵션 — 모듈별 · 전체 한 줄 · 주 · 월 · 화면 맞춤',
+    items: ['묶음: 사양서별(기본 · 처음부터 있던 보기) · 모듈별(모듈마다 긴 막대 한 줄 + 맨 위 전체) · 전체 한 줄(첫 시작 ~ 마지막 확정 막대 하나)', '모듈별 · 전체 막대는 진할수록 그때 쓰던 사양서가 많음(숫자 = 건수) · 아래 ◆ = 그 칸에서 확정한 수 · 마우스를 올리면 사양서 이름', '모듈 막대(또는 이름)를 누르면 그 모듈의 사양서별 보기로 들어감', '단위: 일(기본) · 주(월 ~ 일 한 칸 · 주 번호) · 월 — 세 보기 모두에 씀', '너비: 좁게 · 보통 · 넓게에 「화면 맞춤」 추가 — 처음 ~ 마지막 날을 좌우 스크롤 없이 화면 폭에 맞춤(창 크기 · 전체 화면에 따라 다시 맞춤)', '고른 묶음 · 단위 · 너비는 이 브라우저에 저장 · 범례에 오늘 줄 추가'] },
   { v: '20261209.005', at: '2026-12-09 17:00', sum: '출력물 미리보기 — 목업 폴더의 그림 · PDF 도 목업처럼',
     items: ['출력물 사양서의 목업 폴더에 둔 png · jpg · gif · webp · svg 그림과 PDF 를 목업과 같은 자리에서 미리보기 — 사양서 오른쪽 카드 · 검색 미리보기 · 목업 모음', '그림은 작게 바로 보이고 누르면 크게 · PDF 는 PDF 카드를 누르면 브라우저 PDF 보기로 열림(쪽 넘기기 · 확대)', '카드 이름: 목업만 = 목업 · 출력물만 = 출력물 · 둘 다 = 목업 · 출력물(개수 따로) · 수기 사양서의 출력물 그림 · PDF 도 같은 카드에', '목업 모음에 모두 · 목업 · 출력물 고르기 · 처음 화면 숫자 · 진척 현황판 목업 수에도 출력물 포함', '새 기능을 쓰려면 한 번 다시 동기화'] },
   { v: '20261209.004', at: '2026-12-09 13:00', sum: '처음 화면 — 「살펴보기 도구」 제목 줄 뺌',

@@ -920,7 +920,28 @@ button.evb.no:hover{border-color:var(--warn);color:var(--warn)}
 .gfs{margin-left:auto;height:30px;font-size:calc(12.5px*var(--fz))}
 .gfs.on{border-color:var(--brand);color:var(--brand)}
 .gfs svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-/* 전체 화면 — 간트 카드만 화면 가득 · 위 머리줄(30)보다 위 · 창(50)보다 아래 */
+/* 보기(묶음 · 단위 · 너비) — 모듈별 · 전체 한 줄 · 주 · 월 · 화면 맞춤 (20261209.006) */
+.gview .seg button{height:28px}
+.gwrap.gsum{min-height:0}
+.gnarrow .gd .gc b{font-size:calc(10.5px*var(--fz))}
+.gtiny .gd .gc b{display:none}
+.gu-w .gd .gc i,.gu-m .gd .gc i{font-size:calc(10px*var(--fz))}
+.grow.gg .gtrack{height:48px}
+.grow.gg .gname{padding:7px 10px}
+.grow.gtop{border-bottom:2px solid var(--line2)}
+.grow.gtop .gname{background:var(--surface2)}
+.gall{flex:none;display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:5px;background:var(--k-svc);color:#fff;font-size:calc(11px*var(--fz));font-weight:700}
+.gspan{position:absolute;top:8px;height:22px;border-radius:6px;background:color-mix(in srgb,var(--mc) 14%,var(--surface));border:1px solid color-mix(in srgb,var(--mc) 45%,transparent);cursor:pointer}
+.gheat{position:absolute;top:10px;height:18px;border-radius:4px;background:color-mix(in srgb,var(--mc) var(--hp),var(--surface));cursor:pointer;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.gheat span{font-size:calc(10.5px*var(--fz));font-weight:700;color:var(--ink);text-shadow:0 0 3px var(--surface),0 0 2px var(--surface)}
+.gspan:hover,.gheat:hover{filter:brightness(1.08);box-shadow:0 0 0 2px color-mix(in srgb,var(--mc) 30%,transparent)}
+.ggm{position:absolute;top:32px;width:10px;height:10px;z-index:1}
+.ggm::before{content:"";position:absolute;inset:1px;background:var(--mc);border:1.5px solid var(--surface);transform:rotate(45deg);box-shadow:0 0 0 1px var(--mc)}
+.ggm b{position:absolute;left:12px;top:-3px;font-size:calc(10.5px*var(--fz));font-weight:700;color:var(--ink2);white-space:nowrap}
+.gglb{top:11px}
+.gl.gspanl{background:color-mix(in srgb,var(--k-svc) 14%,var(--surface));border:1px solid color-mix(in srgb,var(--k-svc) 45%,transparent)}
+.gl.heat{background:linear-gradient(90deg,color-mix(in srgb,var(--k-svc) 28%,var(--surface)),var(--k-svc))}
+.gl.td{width:0;height:14px;border-left:2px solid var(--bad);border-radius:0;background:none;opacity:.7}/* 전체 화면 — 간트 카드만 화면 가득 · 위 머리줄(30)보다 위 · 창(50)보다 아래 */
 .gcard.full{position:fixed;inset:0;z-index:45;margin:0!important;border-radius:0;border:0;display:flex;flex-direction:column;background:var(--bg)}
 .gcard.full>.cb{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 16px}
 .gcard.full .gopts{background:var(--surface)}
