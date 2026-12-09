@@ -457,7 +457,7 @@
   .ax-popup{width:100%;height:100%;display:flex;align-items:center;gap:4px;}
   .ax-popup>.ax-input,.ax-popup>.ax-input-x{flex:1 1 0;width:auto;min-width:0;}
   .ax-popup-ic{flex:none;width:17px;height:17px;box-sizing:border-box;border:1px solid #5b7fae;background:#fff;position:relative;}
-  /* 팝업 아이콘(UNIERP 2.7): 위쪽 굵은 파란 막대 + 아래 가는 선 1개 - 조회조건 패널 팝업(.fpop-ic)과 같은 그림 */
+  /* 팝업 아이콘(ERP 2.7): 위쪽 굵은 파란 막대 + 아래 가는 선 1개 - 조회조건 패널 팝업(.fpop-ic)과 같은 그림 */
   .ax-popup-ic::before{content:'';position:absolute;left:2px;right:2px;top:2px;height:4px;background:#2f6fb0;}
   .ax-popup-ic::after{content:'';position:absolute;left:2px;right:2px;bottom:3px;height:1.5px;background:#2f6fb0;}
   .ax-popup-name{flex:1.6 1 0;height:100%;min-width:0;box-sizing:border-box;border:1px solid var(--ax-border);border-radius:2px;background:var(--ax-readonly-bg);}
@@ -588,14 +588,14 @@
   .ax-grid.tb-open>.gbody{border:1px solid var(--ax-border);border-radius:4px;background:#fff;}
   .ax-grid.tb-open>.gbody:not(:last-child){border-bottom:0;border-radius:4px 4px 0 0;}
   .ax-grid.tb-open>.gpagination{border:1px solid var(--ax-border);border-radius:0 0 4px 4px;}
-  /* 씬모드 그리드 제목 - 실제 AX처럼 크고 진한 제목, 오른쪽에 위쪽 겹화살표 + 전체화면 아이콘 */
+  /* 씬모드 그리드 제목 - 실제 ERP처럼 크고 진한 제목, 오른쪽에 위쪽 겹화살표 + 전체화면 아이콘 */
   .ax-grid.tb-open .gtoolbar .gtitle{font-size:15px;color:#1f2328;}
   .ax-grid.tb-open .gtoolbar .gtitle::before{content:none;}
   .ax-grid .gtoolbar .gt-up{display:inline-flex;align-items:center;flex:none;margin-left:8px;color:#1f2328;}
   .ax-grid .gtoolbar .gt-full{display:inline-flex;align-items:center;justify-content:center;flex:none;margin-left:4px;width:14px;height:14px;color:#393b42;border-radius:2px;}
   .ax-grid .gtoolbar .gt-full[onclick]{cursor:pointer;}
   .ax-grid .gtoolbar .gt-full[onclick]:hover{color:var(--ax-green);background:var(--ax-green-light);}
-  .ax-grid .gtoolbar .gt-full + .gcount{margin-left:2px;} /* 전체화면 아이콘과 (N)건 사이 - 실제 AX 간격 */
+  .ax-grid .gtoolbar .gt-full + .gcount{margin-left:2px;} /* 전체화면 아이콘과 (N)건 사이 - 실제 ERP 간격 */
   /* 결과물/미리보기 - 그리드 전체화면 */
   .mockup-item.mb-grid-full{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;
     z-index:2000000!important;background:#fff;padding:12px 16px 16px;box-sizing:border-box;clip-path:none!important;}
@@ -610,7 +610,7 @@
   .ax-grid .gtoolbar .gcount-n{color:var(--ax-green);font-weight:700;}
   .ax-grid .gtoolbar .gspacer{flex:1;min-width:8px;}
   .ax-grid .gtoolbar .gbtn-row{display:flex;align-items:center;gap:8px;flex:none;max-width:100%;overflow-x:auto;scrollbar-width:thin;}
-  /* 그리드 툴바 버튼 - 실제 AX 화면과 동일한 색감: 연한 민트 배경(#e7f7f3) + 진녹색 글자·아이콘(#068965), 테두리 없음 */
+  /* 그리드 툴바 버튼 - 실제 ERP 화면과 동일한 색감: 연한 민트 배경(#e7f7f3) + 진녹색 글자·아이콘(#068965), 테두리 없음 */
   .gbtn{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:500;color:#068965;background:#e7f7f3;border:1px solid #e7f7f3;border-radius:7px;padding:5.5px 13px 5.5px 12px;white-space:nowrap;}
   .gbtn .gic{width:12px;height:12px;display:block;flex:none;color:#068965;}
   .gbtn.disabled{color:#a9b1b8;background:#f1f3f5;border-color:#f1f3f5;}
@@ -2475,7 +2475,7 @@ input.sp-prole.add:focus::placeholder{color:#b3bcc5;}
 .sp-free-pri button.on{background:var(--sp);color:#fff;font-weight:700;}
 .sp-opt.sp-opt-pri{display:flex;flex-direction:column;align-items:flex-start;gap:7px;cursor:default;}
 
-/* ===== 팻모드 조회조건 패널 (UNIERP 2.7 화면 기준) =====
+/* ===== 팻모드 조회조건 패널 (ERP 2.7 화면 기준) =====
  * 구조는 씬모드 조회조건 패널과 같고 모양만 다르다. 조회 버튼은 팻모드에서 마크업 자체를 만들지 않는다(app.js).
  * - 라벨: 왼쪽 · 굵게 · 아래 얇은 밑줄 · 기본 폭 96px(라벨 폭 지정 시 .sb-lw 규칙이 우선)
  * - 칸: 높이 21 · 줄 간격 3 · 폭 고정(칸이 좁으면 줄어듦) → 패널 높이는 app.js searchbarHeight()와 맞춰야 한다
@@ -2515,7 +2515,7 @@ body.skin-classic .ax-search .sfield > .sctl.ro{background:#e4e7f9;border-color:
 body.skin-classic .ax-search .sfield > .sctl.fpop.ro{background:transparent;}
 body.skin-classic .ax-search .sfield > .sctl.fpop.ro .fpop-code{background:#e4e7f9;border-color:#8a94b8;}
 
-/* ===== 팻모드 탭 (UNIERP 2.7 화면 기준) =====
+/* ===== 팻모드 탭 (ERP 2.7 화면 기준) =====
  * 왼쪽이 비스듬하고 오른쪽 위가 둥근 탭 버튼. 선택된 탭 = 파란 바탕·흰 글자, 나머지 = 연한 하늘색. 탭 줄 아래 진한 파란 선. */
 body.skin-classic .ax-tabs-wrap .ax-tabs-head{gap:0;padding:0 0 0 4px;border-bottom:2px solid #215ea3;}
 body.skin-classic .ax-tabs-wrap .axtab-item{position:relative;height:24px;line-height:23px;padding:0 20px 0 24px;margin-right:-8px;font-size:12.5px;color:#1c3f66;
@@ -2530,7 +2530,7 @@ body.skin-classic .ax-grid .gfat-sel-ic{width:100%;height:100%;display:flex;alig
 body.skin-classic .ax-grid .gfat-sel-ic svg{width:15px;height:15px;display:block;}
 body.skin-classic .ax-grid .gr span.gfat-sel{background:#eef3fa;justify-content:flex-end;padding:0 6px 0 2px;color:var(--ax-label-fg);}
 
-/* ===== 팻모드 UNIERP 2.7 컴포넌트 모양 보정 (2026-10-10) =====
+/* ===== 팻모드 ERP 2.7 컴포넌트 모양 보정 (2026-10-10) =====
  * 모두 body.skin-classic(팻모드) 안에서만 적용된다 - 씬·모바일모드는 영향 없음.
  * C1 입력 색·테두리 / D1 콤보 화살표 / E1 날짜 스핀 버튼 / E3 기간 한 줄 / G1 팝업 명칭 텍스트
  * I1 탭 내용 테두리 / J1·J2 버튼 / K1·K2 조회조건 / L4~L7 그리드 */
@@ -2552,7 +2552,7 @@ body.skin-classic .ax-date,body.skin-classic .ax-daterange .ax-date-part{padding
 body.skin-classic .ax-date::after,body.skin-classic .ax-daterange .ax-date-part::after,
 body.skin-classic .ax-search .sctl.date::after,body.skin-classic .ax-search .sctl.daterange::after{
   content:"";flex:none;width:13px;height:17px;max-height:calc(100% - 2px);
-  /* 위·아래 두 칸으로 나뉜 스핀 버튼, 칸마다 검정 ▲/▼ (UNIERP 2.7 날짜칸과 같은 모양) */
+  /* 위·아래 두 칸으로 나뉜 스핀 버튼, 칸마다 검정 ▲/▼ (ERP 2.7 날짜칸과 같은 모양) */
   background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='13' height='17' viewBox='0 0 13 17'><rect x='.5' y='.5' width='12' height='7.5' rx='2' fill='%23cfe0f6' stroke='%234a6890'/><rect x='.5' y='9' width='12' height='7.5' rx='2' fill='%23cfe0f6' stroke='%234a6890'/><path d='M4.5 5.6h4l-2-2.6z' fill='%23000'/><path d='M4.5 11.4h4l-2 2.6z' fill='%23000'/></svg>") center/100% 100% no-repeat;}
 body.skin-classic .ax-search .sctl.date,body.skin-classic .ax-search .sctl.daterange{padding-right:2px;}
 body.skin-classic .ax-date.readonly::after,body.skin-classic .ax-date-part.ro::after{opacity:.55;}
