@@ -944,11 +944,7 @@ html.gfull #fab{display:none}
 .hst b small{font-size:calc(13px*var(--fz));color:var(--ink3);font-weight:600;margin-left:3px}
 .hst>span{font-size:calc(12.5px*var(--fz));color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hst>span em{display:block;font-style:normal;font-size:calc(11.5px*var(--fz));overflow:hidden;text-overflow:ellipsis}
-.hsh{display:flex;align-items:baseline;gap:10px;margin:20px 2px 10px;font-size:calc(15px*var(--fz));font-weight:800;letter-spacing:-.01em}
-.hsh .muted{font-size:calc(12.5px*var(--fz));font-weight:500}
-.hfab{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:calc(12px*var(--fz));font-weight:500;color:var(--ink3);white-space:nowrap}
-.hfab svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-2px}
-.hero.home2+.evalert{margin-top:14px}
+.hero.home2+.evalert,.hero.home2+.tools{margin-top:14px}
 .hgrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start;margin-top:4px}
 .hside{display:flex;flex-direction:column;gap:14px;min-width:0}
 .hgrid .card .ch .r{margin-left:auto;font-weight:600}
@@ -959,7 +955,7 @@ html.gfull #fab{display:none}
 .hmods .modt .mod{height:30px;min-width:38px}
 .hmods .modt:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 @media (max-width:1100px){.hstats{grid-template-columns:repeat(4,minmax(0,1fr))}.hst:first-child{grid-column:1/-1}.hgrid{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:720px){.hero.home2{padding:24px 18px 0}.hstats{margin:20px -18px 0;grid-template-columns:repeat(2,minmax(0,1fr))}.hst{padding:12px 14px}.hfab{display:none}.hlist li .r .muted{display:none}}
+@media (max-width:720px){.hero.home2{padding:24px 18px 0}.hstats{margin:20px -18px 0;grid-template-columns:repeat(2,minmax(0,1fr))}.hst{padding:12px 14px}.hlist li .r .muted{display:none}}
 
 /* 오른쪽 아래 단추 — 즐겨찾기 · 최근 본(개수 배지) | 화면 이동 */
 .fab .fsep{display:block;height:1px;margin:2px 6px;background:var(--line)}

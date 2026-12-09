@@ -943,7 +943,6 @@ function renderHome() {
     </div>
   </section>
   ${(() => { const nc = evScopeItems().filter((x) => x.st === 'cand').length, ns = new Set(evScopeItems().filter((x) => x.st === 'cand').map((x) => x.spec.key)).size; return nc ? `<a class="evalert" onclick="evGo('cand')"><span class="ti"><svg viewBox="0 0 24 24">${ICO.evidence}</svg></span><span><b>근거 후보 ${nc}건 — 확인 대기</b><small>회의록 · 교육 자료의 줄이 사양서 ${ns}건과 이어질 수 있습니다 · 눌러서 ✓ 맞음 / ✕ 아님</small></span><span class="r">확인하기 →</span></a>` : ''; })()}
-  <h3 class="hsh">살펴보기 도구<span class="muted">지금 범위 · 최신 판 기준</span><span class="hfab" title="오른쪽 아래 단추로 엽니다"><svg viewBox="0 0 24 24">${FAB_ICON.fav}</svg>즐겨찾기 · <svg viewBox="0 0 24 24">${FAB_ICON.rec}</svg>최근 본 = 오른쪽 아래</span></h3>
   <div class="tools">${TOOLS.map((t) => `<a class="toolt" style="--tc:${t.c}" onclick="go('${t.to}')"><span class="ti"><svg viewBox="0 0 24 24">${t.i}</svg></span><span><b>${t.t}</b><small>${t.d}</small></span></a>`).join('')}</div>
   <div class="hgrid">
     <div class="card hrec"><div class="ch">최근 확정 · 개정 <span class="muted">최신 판 기준 · ${nRec}건</span><a class="r small" onclick="go('#/progress')">진척 현황판 →</a></div><div class="cb"><ul class="list hlist">
@@ -3248,7 +3247,7 @@ const MAN = [
     go: [MG('테이블 · 컬럼 탭에서 해 보기', 'spec:any:col')] },
   { g: '화면 도구', id: 'tools', t: '상단 · 오른쪽 아래 버튼', img: 'legend',
     lead: '화면을 보기 좋게 바꾸는 버튼들입니다.',
-    sum: ['📖 매뉴얼 · ? 배지 범례 · 📁 폴더 · 설정', '가 = 글자 크기 · 화면 배율', '🌙 밝게 · 어둡게', '오른쪽 아래: 처음 · 뒤로 · 앞으로 · 맨 위 · 맨 아래'],
+    sum: ['📖 매뉴얼 · ? 배지 범례 · 📁 폴더 · 설정', '가 = 글자 크기 · 화면 배율', '🌙 밝게 · 어둡게', '오른쪽 아래: ★ 즐겨찾기 · 최근 본 · 처음 · 뒤로 · 앞으로 · 맨 위 · 맨 아래'],
     table: [['매뉴얼', '이 화면'], ['?', '배지 · 표시가 뜻하는 것'], ['폴더', '폴더 연결 · 이름 · 묶기 · 리포트'], ['가', '글자 크기 · 배율 (<span class="mkbd">Ctrl</span> + 휠)'], ['달', '밝게 · 어둡게'], ['ver.', '버전 글자를 누르면 패치 노트']],
     go: [MG('배지 범례 열기', 'legend'), MG('글자 크기 · 배율', 'view'), MG('패치 노트', 'notes')] },
   { g: '설정', id: 'settings', t: '폴더 · 설정', img: 'settings',
@@ -3494,6 +3493,8 @@ async function hydrate(root) {
  * 버전을 올리지 않고 css · js 만 고쳐도 ?v= 는 바꾼다(버전.1 · 버전.2 …) — 같은 주소면 옛 파일이 그대로 쓰인다.
  * 버전 = 날짜(yyyymmdd).번호(3자리) — 날짜가 바뀌면 번호는 001 부터 다시 센다. */
 const PATCH = [
+  { v: '20261209.004', at: '2026-12-09 13:00', sum: '처음 화면 — 「살펴보기 도구」 제목 줄 뺌',
+    items: ['검색 카드 바로 아래에 도구 타일 · 제목과 「즐겨찾기 · 최근 본 = 오른쪽 아래」 안내 줄 없앰', '매뉴얼 「상단 · 오른쪽 아래 버튼」 설명에 ★ 즐겨찾기 · 최근 본 단추 넣음'] },
   { v: '20261209.003', at: '2026-12-09 11:30', sum: '파일 이름에서 spec_ 를 뺌 — 시작 페이지는 index.html',
     items: ['spec_index.html → index.html · spec_app.js → app.js 등 모든 파일 이름 앞의 spec_ 를 뺌 · 파일 안 주소 · README 도 같이', '저장소 주소만으로 바로 열림(…/index.html 을 붙이지 않아도 됨) · 색인 · 즐겨찾기 · 설정은 그대로'] },
   { v: '20261209.002', at: '2026-12-09 11:00', sum: '목록 입력칸 안내 글 「거르기」 → 「목록에서 찾기」',
