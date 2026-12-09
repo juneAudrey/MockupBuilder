@@ -2471,5 +2471,111 @@
     return out;
   }
 
-  return { computeComponentInfoMap, gridColumnInfo, gridColumnInfoKey, extractEntityFieldMap, extractServiceRefs, extractTables, extractScriptPopupTriggers, extractStructuralButtonTriggers, resolveScriptPopupTargets, resolveScriptWfTargets, indexScriptFunctions, extractQueries, extractTriggers, extractGridButtonTriggers, extractGridToolbarButtonTriggers, computeGridToolbarLinks, computeGridToolbarButtonList, extractCodes, extractReportRefs, looksLikeReportId, buildDesignHtml, buildReportPreviewHtml, collectAllWfSteps, extractLangMap, computeLinkMap, computeInlineReportMap, computeInitValueMap, computeGridServiceMap, collectGridIds, collectGridOptionsMap, computeGridColumnDefs, computeGridColumnPopups, mapLiveGridColumns, renderGridColumnsTableFromDefs, buildGridColumnsTableHtml, parseUi, parseRp, parseWf, textOf };
+  // ---- 위젯(widgetContainer) 미리보기 ----
+  // 위젯은 RESOURCE_HTML 에 빈 자리(<div data-template-container-id>)만 있고, 실제 내용은 런타임에
+  // 위젯 WF 결과를 propertyValue.bodyTemplate(jQuery tmpl 문법)으로 그려 넣는다. 디자인 미리보기에선
+  // 데이터가 없으니 그 자리가 텅 비어 "화면 일부가 사라진" 것처럼 보였다(예: BCPRICM001 제품별 현황 카드,
+  // BCALLICM006 라이선스 제품 목록). 위젯 목록과 템플릿을 모아 예시 모양으로 그려 준다.
+  function collectWidgets(resourceJson) {
+    const out = [];
+    let obj;
+    try { obj = typeof resourceJson === 'string' ? JSON.parse(resourceJson) : resourceJson; } catch (e) { return out; }
+    (function scan(o) {
+      if (!o || typeof o !== 'object') return;
+      if (Array.isArray(o)) { o.forEach(scan); return; }
+      if (o.type === 'widgetContainer') {
+        const pv = o.propertyValue || {};
+        if (pv.id) {
+          out.push({
+            id: String(pv.id), title: pv.title || '', widgetType: (o.viewerAttr && o.viewerAttr.widgetType) || '',
+            serviceId: pv.serviceId || null, serviceUid: pv.serviceUid != null ? String(pv.serviceUid) : null,
+            serviceName: pv.serviceName || '', bodyTemplate: typeof pv.bodyTemplate === 'string' ? pv.bodyTemplate : '',
+            headerTemplate: typeof pv.headerTemplate === 'string' ? pv.headerTemplate : ''
+          });
+        }
+      }
+      Object.keys(o).forEach(k => scan(o[k]));
+    })(obj);
+    return out;
+  }
+
+  // jQuery tmpl 템플릿을 "데이터 없이" 예시 모양으로 그린다.
+  // - ${expr} / {{= expr}} / {{html expr}} → 글자 자리는 {이름}, 태그 속성 안에서는 이름 그대로(폭은 60)
+  // - {{each x}}…{{/each}} → 한 번만 그린다
+  // - 맨 바깥 {{if}}…{{else}}…{{/if}} 묶음 → 갈래마다 따로 한 벌씩(조건을 작은 글씨로 함께) 그린다
+  // - 안쪽 {{if}} → 첫 갈래만 그린다(값이 있는 경우의 모양)
+  // 반환: { cases: [{ cond, html }] }  — 템플릿이 없으면 cases 는 빈 배열
+  function buildWidgetPreviewHtml(template) {
+    const src = String(template || '');
+    if (!src.trim()) return { cases: [] };
+    const re = /\{\{(\/?)(if|else|each|html|=|tmpl|wrap)?\s*([\s\S]*?)\}\}|\$\{([\s\S]*?)\}/g;
+    const root = { kind: 'root', children: [] };
+    const stack = [root];
+    const top = () => stack[stack.length - 1];
+    const curList = () => { const t = top(); return t.kind === 'if' ? t.branches[t.branches.length - 1].children : t.children; };
+    let last = 0, m;
+    while ((m = re.exec(src))) {
+      if (m.index > last) curList().push({ kind: 'text', text: src.slice(last, m.index) });
+      last = re.lastIndex;
+      if (m[4] != null) { curList().push({ kind: 'var', expr: m[4].trim() }); continue; }
+      const close = m[1] === '/', tag = m[2] || '', arg = (m[3] || '').trim();
+      if (close) {
+        if ((tag === 'if' || tag === 'each') && stack.length > 1 && top().kind === tag) stack.pop();
+        continue;
+      }
+      if (tag === 'if') { const n = { kind: 'if', branches: [{ cond: arg, children: [] }] }; curList().push(n); stack.push(n); }
+      else if (tag === 'else') { if (top().kind === 'if') top().branches.push({ cond: arg || '', children: [], isElse: true }); }
+      else if (tag === 'each') { const n = { kind: 'each', expr: arg, children: [] }; curList().push(n); stack.push(n); }
+      else if (tag === 'html' || tag === '=') curList().push({ kind: 'var', expr: arg });
+      // tmpl/wrap 등 중첩 템플릿 호출은 미리보기에서 생략
+    }
+    if (last < src.length) curList().push({ kind: 'text', text: src.slice(last) });
+
+    const varName = (expr) => String(expr || '').replace(/^\$value\./, '').replace(/^\$data\./, '').replace(/\(.*$/, '').trim();
+    function render(list, acc) {
+      list.forEach(n => {
+        if (n.kind === 'text') { acc.s += n.text; return; }
+        if (n.kind === 'var') {
+          const nm = varName(n.expr);
+          const lt = acc.s.lastIndexOf('<'), gt = acc.s.lastIndexOf('>');
+          if (lt > gt) { // 태그(속성) 안
+            acc.s += /width\s*:\s*$/i.test(acc.s) ? '60' : nm.replace(/[^\w-]/g, '');
+          } else {
+            acc.s += '<span class="dz-tpl-var">{' + esc(nm) + '}</span>';
+          }
+          return;
+        }
+        if (n.kind === 'each') { render(n.children, acc); return; }
+        if (n.kind === 'if') {
+          // "비어 있을 때"만 보이는 갈래({{if list.length == 0}}-{{/if}}, {{if !x}})는 예시 값이 있는 모양과
+          // 함께 그리면 헷갈리므로, else 없이 그 조건 하나뿐이면 건너뛴다.
+          const c0 = String(n.branches[0].cond || '');
+          if (n.branches.length === 1 && (/\.length\s*(==|===|<=|<)\s*[01]\b/.test(c0) || /^!/.test(c0))) return;
+          render(n.branches[0].children, acc);
+          return;
+        }
+      });
+    }
+    // 맨 바깥에 "의미 있는 내용"이 하나의 if 묶음뿐이면 갈래별로 나눠 보여 준다.
+    const meaningful = root.children.filter(n => !(n.kind === 'text' && !n.text.trim()));
+    const cases = [];
+    if (meaningful.length === 1 && meaningful[0].kind === 'if' && meaningful[0].branches.length > 1) {
+      meaningful[0].branches.forEach((b) => {
+        const acc = { s: '' };
+        render(b.children, acc);
+        cases.push({ cond: b.isElse ? (b.cond ? 'else if ' + b.cond : '그 외') : b.cond, html: acc.s });
+      });
+    } else {
+      const acc = { s: '' };
+      render(root.children, acc);
+      cases.push({ cond: '', html: acc.s });
+    }
+    // 미리보기 iframe 은 스크립트가 막혀 있지만, 혹시 모를 스크립트·이벤트 속성은 걷어 낸다.
+    cases.forEach(c => {
+      c.html = c.html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, '');
+    });
+    return { cases };
+  }
+
+  return { collectWidgets, buildWidgetPreviewHtml, computeComponentInfoMap, gridColumnInfo, gridColumnInfoKey, extractEntityFieldMap, extractServiceRefs, extractTables, extractScriptPopupTriggers, extractStructuralButtonTriggers, resolveScriptPopupTargets, resolveScriptWfTargets, indexScriptFunctions, extractQueries, extractTriggers, extractGridButtonTriggers, extractGridToolbarButtonTriggers, computeGridToolbarLinks, computeGridToolbarButtonList, extractCodes, extractReportRefs, looksLikeReportId, buildDesignHtml, buildReportPreviewHtml, collectAllWfSteps, extractLangMap, computeLinkMap, computeInlineReportMap, computeInitValueMap, computeGridServiceMap, collectGridIds, collectGridOptionsMap, computeGridColumnDefs, computeGridColumnPopups, mapLiveGridColumns, renderGridColumnsTableFromDefs, buildGridColumnsTableHtml, parseUi, parseRp, parseWf, textOf };
 });

@@ -3418,10 +3418,12 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
         // 먼저 적용) 위에 실제 DaaF 런타임 테마 CSS(Bootstrap4 + sirius 테마 + uni 공통 + builder 보정)를
         // 이어서 로드해 실제 색상/폰트/버튼/그리드/탭 등의 룩앤필을 그대로 재현한다.
         // (theme/ 폴더는 앱과 함께 배포되는 실제 css/images/fonts 사본 — index.html 기준 상대경로로 로드됨)
+        const isHtmlMode = mode === 'html';
         const doc = '<!doctype html><html><head><meta charset="utf-8"><style>' + daafPreviewCss() + '</style>'
           + realThemeLinksHtml()
+          + (isHtmlMode ? programCssHtml(raw) : '')
           + '</head><body class="sirius">'
-          + '<div class="builder-base ' + wrapCls + '">' + bodyHtml + '</div></body></html>';
+          + '<div class="' + (isHtmlMode ? '__base ' : '') + 'builder-base ' + wrapCls + '"' + (isHtmlMode ? programWrapAttrs(raw) : '') + '>' + bodyHtml + '</div></body></html>';
         iframe.srcdoc = doc;
         // srcdoc 로드 후: (html 모드) WF 연결 오버레이 적용 → 연결(link) 객체에 클릭 핸들러 부착,
         // 필수입력/유효성 검증 오류 메시지 요소 태깅(기본 숨김, 토글로 표시)
@@ -3430,6 +3432,8 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
           try { fdoc = iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document); } catch (e) { /* 무시 */ }
           if (mode === 'html') {
             try { insertValidationMessages(fdoc, _viewerDict); } catch (e) { /* 무시 */ }
+            try { fillDisplayPlaceholders(fdoc); } catch (e) { /* 무시 */ }
+            try { renderWidgetsInto(fdoc, rj); } catch (e) { /* 무시 */ }
           }
           try { applyHtmlLinkOverlay(iframe, _viewerLinkMap, _viewerGridIds, _viewerGridButtonMap, _viewerGridColsMap, _viewerGridColumnPopupMap, _viewerDict.single); } catch (e) { /* 무시 */ }
           // 초기값(IV) 배지: html 모드는 DOM 오버레이로 붙여야 하고, json 모드는 buildDesignHtml 이 이미
@@ -3756,9 +3760,108 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
   //    컨트롤이 아예 없다는 뜻(예: 팝업 호출 시 넘어오는 숨은 range 파라미터 hidden input). 이런
   //    경우 예전엔 숨은 input 자체에 배지를 붙여서, 화면 아무 데나(그 input이 실제로 앉은 자리) 뜬금없이
   //    떠다니는 배지가 생겼다 — 매칭되는 눈에 보이는 컨트롤이 없으면 아예 배지를 달지 않는다(null 반환).
+  // 화면 자체 CSS(RESOURCE_CSS) — 실제 런타임은 화면을 .__base[data-program-id="<ID>"] 로 감싸고 그 범위의
+  // 중첩 CSS 를 넣는다(위젯 카드·목록 모양 등이 여기 있다). 미리보기도 같은 감싸개 속성과 CSS 를 넣어
+  // 화면 전용 모양을 살린다. (2026-12-09 BCPRICM001·BCALLICM006 — 위젯 모양이 통째로 빠져 보이던 문제)
+  function programCssHtml(raw) {
+    const css = raw && raw.RESOURCE_CSS;
+    if (!css || !String(css).trim()) return '';
+    return '<style data-dz-program-css="1">' + String(css).replace(/<\/style/gi, '<\\/style') + '</style>';
+  }
+  function programWrapAttrs(raw) {
+    const id = raw && raw.PROGRAM_ID;
+    return id ? (' data-program-id="' + String(id).replace(/[^\w.\-]/g, '') + '"') : '';
+  }
+
+  // 표시 전용 칸(div.text-control — 조회 값이 들어가는 글자 칸)과 값 배지(.badge-wrapper > div.badge)는
+  // 정적 마크업에선 비어 있어, 미리보기에서 자리가 사라지고 그 칸의 IV/I 배지만 덩그러니 떠 보였다.
+  // 비어 있으면 {칸 id}(배지는 고를 수 있는 값 목록)를 흐린 글자로 채워 자리를 보이게 한다.
+  function fillDisplayPlaceholders(doc) {
+    if (!doc || !doc.body || doc.body.getAttribute('data-dz-ph') === '1') return;
+    doc.body.setAttribute('data-dz-ph', '1');
+    doc.querySelectorAll('div.text-control').forEach(el => {
+      if (el.textContent.trim() || el.children.length) return;
+      const id = el.getAttribute('data-id') || el.id;
+      if (!id) return;
+      const ph = doc.createElement('span');
+      ph.className = 'dz-ph';
+      ph.textContent = '{' + id + '}';
+      ph.title = '표시 전용 칸 — 조회한 값이 들어갑니다';
+      el.appendChild(ph);
+    });
+    doc.querySelectorAll('.badge-wrapper > div.badge').forEach(el => {
+      if (el.textContent.trim()) return;
+      const langs = Array.prototype.map.call(el.parentElement.querySelectorAll('.badge-lang'), x => x.textContent.trim()).filter(Boolean);
+      const ph = doc.createElement('span');
+      ph.className = 'dz-ph';
+      ph.textContent = langs.length ? langs.join(' / ') : ('{' + (el.getAttribute('data-id') || el.id || 'badge') + '}');
+      el.appendChild(ph);
+      el.classList.add('dz-badge-sample');
+      el.title = '값에 따라 바뀌는 배지' + (langs.length ? ': ' + langs.join(', ') : '');
+    });
+  }
+
+  // 위젯(widgetContainer) — 빈 자리에 머리줄(위젯 id·제목 + 위젯 WF 배지)과 bodyTemplate 예시 모양을 그린다.
+  function renderWidgetsInto(doc, rj) {
+    if (!doc || !rj || !P.collectWidgets) return;
+    let widgets = [];
+    try { widgets = P.collectWidgets(rj); } catch (e) { return; }
+    widgets.forEach(w => {
+      let box = null;
+      try { box = doc.querySelector('[widget-id="' + CSS.escape(w.id) + '"]'); } catch (e) { /* 무시 */ }
+      if (!box || box.getAttribute('data-dz-widget') === '1') return;
+      box.setAttribute('data-dz-widget', '1');
+      box.classList.add('dz-widget-box');
+      const head = doc.createElement('div');
+      head.className = 'dz-widget-head';
+      const ttl = doc.createElement('span');
+      ttl.textContent = '🧩 위젯 (' + w.id + ')' + (w.title ? ' · ' + w.title : '');
+      head.appendChild(ttl);
+      const navKey = w.serviceUid ? ('WF:u' + w.serviceUid) : (w.serviceId ? ('WF:s' + w.serviceId) : null);
+      if (navKey) {
+        const link = { navKey, label: w.serviceId || ('uid=' + w.serviceUid), kind: 'wf' };
+        const badge = doc.createElement('span');
+        badge.className = 'dz-link-tag lk-wf';
+        badge.textContent = 'WF';
+        badge.title = buildLinkTitle(link);
+        badge.setAttribute('data-navkey', navKey);
+        badge.setAttribute('data-comp-id', w.id);
+        head.appendChild(badge);
+      }
+      box.insertBefore(head, box.firstChild);
+      const target = box.querySelector('[data-template-container-id]') || box.querySelector('.widget-body') || box;
+      let pv = { cases: [] };
+      try { pv = P.buildWidgetPreviewHtml(w.bodyTemplate); } catch (e) { /* 무시 */ }
+      if (!pv.cases.length) {
+        target.innerHTML = '<div class="dz-widget-note">템플릿 없음 — 화면 스크립트가 내용을 그립니다</div>';
+        return;
+      }
+      let html = '';
+      pv.cases.forEach(c => {
+        if (pv.cases.length > 1 || c.cond) html += '<div class="dz-widget-case">조건: ' + escHtmlLite(c.cond) + '</div>';
+        html += c.html;
+      });
+      target.innerHTML = html + '<div class="dz-widget-note">예시 모양 — 실제 행은 위젯 WF 결과로 그려집니다</div>';
+    });
+  }
+
   function resolveOverlayTarget(doc, id) {
     let elm = null;
     try { elm = doc.getElementById(id); } catch (e) { /* 무시 */ }
+    if (elm && elm.tagName === 'BUTTON' && /(^|\s)(hide|d-none)(\s|$)/.test(elm.className || '')) {
+      // 숨겨 둔 버튼(런타임 조건에 따라 나타남)은 바깥 칸(.col)으로 넘기면 배지가 엉뚱한 칸 맨 앞에 붙었다
+      // (예: BCALLICM006 시리얼키 복사·보내기 버튼의 WF* 가 "만료일자" 위에). json 모드와 같이 버튼을
+      // 흐리게 드러내고 "숨김" 표시를 붙여, 배지가 제 버튼에 붙게 한다.
+      elm.classList.remove('hide', 'd-none');
+      elm.classList.add('dz-was-hidden');
+      if (!elm.querySelector('.dz-hidden-tag')) {
+        const tag = doc.createElement('span');
+        tag.className = 'dz-hidden-tag';
+        tag.textContent = '숨김';
+        elm.appendChild(tag);
+      }
+      return elm;
+    }
     if (elm && (elm.type === 'hidden' || /(^|\s)(hide|d-none)(\s|$)/.test(elm.className || ''))) {
       elm = doc.getElementById(id + 'Combo') || elm.closest('.search-group') || elm.closest('.col') || null;
     }
@@ -3845,6 +3948,22 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
       inline.className = 'dz-badge-inline';
       elm.appendChild(inline);
       return inline;
+    }
+    // 표시 전용 글자 칸(div.text-control)·값 배지(div.badge)는 입력창처럼 높이가 정해진 상자가 아니라
+    // 글자 길이만큼의 자리라, 절대배치 오버레이를 씌우면 글자 위에 겹쳐 보였다(예: BCPRICM001 "제품별 현황"
+    // 제목 위의 IV 배지). 이런 칸은 배지를 글자 바로 뒤에 이어 붙인다(글자 칸 안 / 배지는 바로 다음 자리).
+    if (elm.tagName === 'DIV' && elm.classList && (elm.classList.contains('text-control') || elm.classList.contains('badge'))) {
+      const isBadge = elm.classList.contains('badge');
+      const scope = isBadge ? (elm.parentElement || elm) : elm;
+      for (let i = 0; i < scope.children.length; i++) {
+        const child = scope.children[i];
+        if (child.classList && child.classList.contains('dz-badge-flow')) return child;
+      }
+      const flow = doc.createElement('span');
+      flow.className = 'dz-badge-overlay dz-badge-flow';
+      if (isBadge && elm.parentElement) elm.parentElement.insertBefore(flow, elm.nextSibling);
+      else elm.appendChild(flow);
+      return flow;
     }
     // 그 외(input/select/textarea, 콤보 wrapper div 등)는 대상 요소 자체의 DOM 을 절대 건드리지
     // 않는다 — 예를 들어 "수주번호"처럼 입력창+버튼+읽기전용 입력창 3개가 한 flex 행에 나란히
@@ -4839,15 +4958,21 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
     if (bodyHtml) {
       // 검증 메시지는 탭에는 토글 UI가 없으므로 항상 숨김 상태로 고정한다(모달의 기본값과 동일).
       const wrapCls = (mode === 'json' ? 'daaf-preview dz-root' : 'daaf-preview') + ' dz-hide-valmsg';
+      const isHtmlMode = mode === 'html';
       const doc = '<!doctype html><html><head><meta charset="utf-8"><style>' + daafPreviewCss() + '</style>'
         + realThemeLinksHtml()
+        + (isHtmlMode ? programCssHtml(raw) : '')
         + '</head><body class="sirius">'
-        + '<div class="builder-base ' + wrapCls + '">' + bodyHtml + '</div></body></html>';
+        + '<div class="' + (isHtmlMode ? '__base ' : '') + 'builder-base ' + wrapCls + '"' + (isHtmlMode ? programWrapAttrs(raw) : '') + '>' + bodyHtml + '</div></body></html>';
       iframe.srcdoc = doc;
       const afterLoad = () => {
         let fdoc = null;
         try { fdoc = iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document); } catch (e) { /* 무시 */ }
-        if (mode === 'html') { try { insertValidationMessages(fdoc, _uiTabDict); } catch (e) { /* 무시 */ } }
+        if (mode === 'html') {
+          try { insertValidationMessages(fdoc, _uiTabDict); } catch (e) { /* 무시 */ }
+          try { fillDisplayPlaceholders(fdoc); } catch (e) { /* 무시 */ }
+          try { renderWidgetsInto(fdoc, rj); } catch (e) { /* 무시 */ }
+        }
         try { applyHtmlLinkOverlay(iframe, _uiTabLinkMap, _uiTabGridIds, _uiTabGridButtonMap, _uiTabGridColsMap, _uiTabGridColumnPopupMap, _uiTabDict.single); } catch (e) { /* 무시 */ }
         if (mode === 'html') { try { applyInitValueOverlay(iframe, _uiTabInitMap); } catch (e) { /* 무시 */ } }
         if (mode === 'html') { try { applyInfoOverlay(iframe, _uiTabInfoMap); } catch (e) { /* 무시 */ } }
@@ -5132,6 +5257,33 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
       '.dz-ctrl{width:100%}',
       '.dz-badge-overlay{position:absolute;top:50%;left:6px;transform:translateY(-50%);display:flex;align-items:center;gap:3px;z-index:3;pointer-events:auto;max-width:calc(100% - 12px);overflow:hidden}',
       '.dz-badge-overlay .dz-link-tag,.dz-badge-overlay .dz-hidden-tag{margin-left:0;flex:0 0 auto}',
+      // 표시 전용 글자 칸·값 배지에 붙는 배지 — 글자 뒤에 이어 붙는 흐름 배치(겹침 방지)
+      '.dz-badge-overlay.dz-badge-flow{position:static;transform:none;display:inline-flex;margin-left:6px;vertical-align:middle;max-width:none;overflow:visible}',
+      // ===== 실제 화면의 "한 줄 표시" 묶음(block-inline) — 런타임 CSS 를 근사 =====
+      // 실화면(STG 8083 BCALLICM006) 계산값: display:flex; row; align-items:center; gap 6px 20px; margin-bottom 12px.
+      // 미리보기는 search-group 을 라벨 위·값 아래(column)로 그려, 만료일자·포함 제품 같은 한 줄 정보가 세로로 쌓였다.
+      '.block-inline{display:flex!important;flex-direction:row!important;flex-wrap:wrap;align-items:center;column-gap:20px;row-gap:6px;margin:0 0 12px}',
+      '.block-inline.block-inline-dot{column-gap:0}',
+      '.block-inline.block-inline-dot>*+*:before{content:"·";color:#94a3b8;margin:0 8px}',
+      '.block-inline .search-group{flex-direction:row!important;align-items:center!important;gap:6px;flex-grow:0!important;width:auto!important}',
+      '.block-inline .search-tit,.block-inline label{margin:0!important;white-space:nowrap}',
+      '.block-inline .form-group{margin:0!important;padding:0!important;flex:0 1 auto!important;width:auto!important}',
+      '.block-inline .form-group>div,.block-inline .text-control{flex:0 1 auto!important;width:auto!important}',
+      '.block-inline .col,.block-inline [class*="col-"]{flex:0 1 auto!important;max-width:none!important;width:auto!important;padding:0!important}',
+      '.text-style-title{font-size:22px!important;font-weight:700!important;line-height:1.3;color:#111827}',
+      'div.text-control{min-height:20px}',
+      // 값 배지(실화면 계산값: inline-flex · 12px · 600 · 초록 #50a73f / #dcedd9 · 2px 8px · 둥근 20px)
+      '.badge-wrapper{display:inline-flex;align-items:center;gap:4px}',
+      'div.badge{display:inline-flex;align-items:center;justify-content:center;height:24px;padding:2px 8px;border-radius:20px;font-size:12px;font-weight:600;line-height:20px;color:#50a73f;background:#dcedd9;min-width:60px}',
+      '.badge-lang{display:none!important}',
+      '.dz-ph{color:#94a3b8;font-weight:400;font-style:italic}',
+      'div.badge .dz-ph{color:inherit;font-style:normal;font-weight:600}',
+      // ===== 위젯 예시 =====
+      '.dz-widget-box{border:1px dashed #cbd5e1;border-radius:8px;padding:8px;margin:6px 0;min-height:40px}',
+      '.dz-widget-head{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#475569;margin-bottom:6px}',
+      '.dz-widget-case{font-size:11px;color:#64748b;background:#f1f5f9;border-radius:4px;padding:1px 6px;margin:8px 0 4px;display:inline-block}',
+      '.dz-widget-note{font-size:11px;color:#94a3b8;margin-top:6px}',
+      '.dz-tpl-var{color:#64748b;font-style:italic;overflow-wrap:anywhere}',
       // 버튼 안에 자연스러운 내용으로 이어붙는 뱃지(그리드 툴바 버튼과 동일한 방식) — 절대배치가
       // 아니라 버튼 자체가 내용에 맞춰 커지므로, 아이콘만 있는 작은 팝업 버튼에서도 밖으로 삐져
       // 나오지 않는다.
@@ -5187,6 +5339,7 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
       '.dz-tnb{background:#0f172a;color:#fff;font-size:12px;font-weight:600;padding:8px 14px;border-radius:6px;width:100%;margin-bottom:8px}',
       // ===== 숨김 컨트롤 강제표시 =====
       '.dz-hidden{opacity:.55}',
+      '.dz-was-hidden{opacity:.6;border-style:dashed!important}',
       '.dz-hidden-tag{display:inline-block;font-size:9px;font-weight:700;color:#fff;background:#94a3b8;border-radius:4px;padding:0 5px;margin-left:5px;vertical-align:middle}',
       // ===== 연결(link) 컨트롤: WF/UI/리포트와 엮인 객체 =====
       '.dz-linked{cursor:pointer;outline:1.5px solid transparent;border-radius:6px;transition:.1s}',
