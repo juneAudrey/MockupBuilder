@@ -1108,3 +1108,9 @@ html.gfull #fab{display:none}
 .cc.miss{border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
 .cc.miss>code{color:var(--bad)}
 .cc.miss>code::after{content:" ⚠"}
+/* 작성 간트 화면 맞춤 — 좌우 스크롤 없음 · 끝에서 옮긴 글자 */
+.gwrap.gfit{overflow-x:hidden}
+.glb.gin{background:color-mix(in srgb,var(--surface) 88%,transparent);padding:0 5px;border-radius:5px;z-index:2}
+.gmicro .gwk{display:none}
+.gmicro .gbody{background-image:none}
+.gmicro .gd .gc,.gmicro .gd .gc.sat,.gmicro .gd .gc.sun{border-left-color:transparent;background:var(--surface)}
