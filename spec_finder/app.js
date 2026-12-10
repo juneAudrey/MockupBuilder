@@ -27,7 +27,7 @@ let IDX = null, S = [], L = [], BYKEY = {}, TBL = {}, OLDT = {}, PROJ = {}, DEMO
 // 보일 이름: { '프로젝트': '보일 이름', '프로젝트/작업공간': '보일 이름' } — 이 브라우저에만
 let PNAME = {}; try { PNAME = JSON.parse(ls.get('sf.pname') || '{}') || {}; } catch (e) { PNAME = {}; }
 const pName = (p) => (!DEMO && PNAME[p]) || p;
-// 프로젝트 묶음: { '원래 프로젝트': '묶음 이름' } — 여러 폴더(예: 목업빌더 시절 · AX사양서도구)를 한 프로젝트로 보고 찾는다 · 이 브라우저에만
+// 프로젝트 묶음: { '원래 프로젝트': '묶음 이름' } — 여러 폴더(예: 목업빌더 시절 · 컨설턴트 사양서 도구)를 한 프로젝트로 보고 찾는다 · 이 브라우저에만
 let PMERGE = {}; try { PMERGE = JSON.parse(ls.get('sf.pmerge') || '{}') || {}; } catch (e) { PMERGE = {}; }
 // 묶은 프로젝트의 작업공간 → [원래 프로젝트, 원래 작업공간] (이름 바꾸기 · 겹친 작업공간 이름 풀이용)
 let WRAW = {};
@@ -59,7 +59,7 @@ function modColor(m) { if (MODC[m]) return MODC[m]; let h = 0; for (const c of m
 const modTag = (m) => `<span class="mod" style="--mc:${modColor(m)}" title="${esc(MODN[m] || m)}">${esc(m || '?')}</span>`;
 const crudHtml = (c) => `<span class="crud">${'CRUD'.split('').map((x) => `<i class="${x} ${c && c.includes(x) ? 'on' : ''}">${x}</i>`).join('')}</span>`;
 const tblHtml = (t) => `<span class="tbl" title="누르면 자세히 보기 · 복사 메뉴 (Ctrl + 클릭 = 바로 테이블 보기)" onclick="event.stopPropagation();go('${link('t', t)}')">${esc(t)}</span>`;
-const srcChip = (s) => s.source === '수기' ? '<span class="chip src-m" title="도구 밖에서 만든 사양서">수기</span>' : '<span class="chip src-t" title="AX사양서도구로 만든 사양서">도구</span>';
+const srcChip = (s) => s.source === '수기' ? '<span class="chip src-m" title="도구 밖에서 만든 사양서">수기</span>' : '<span class="chip src-t" title="컨설턴트 사양서 도구로 만든 사양서">도구</span>';
 const pidTxt = (s) => (s.programId === '미정' || !s.programId ? 'ID 미정' : s.programId);
 /* 판 이름: 1 → 초판 · 2 → 2판 … (0 = 아직 모름 — 새 판 규칙으로 동기화하기 전 색인) */
 const revName = (n) => (!n ? '' : +n === 1 ? '초판' : n + '판');
@@ -141,11 +141,12 @@ function prepare(index) {
   buildRelations();
   rebuild();
   try { buildEvidence(); } catch (e) { console.warn('근거 계산 실패', e); EV = { items: [], bySpec: {}, homes: [], srcs: [] }; }
+  try { buildTdict(); } catch (e) { console.warn('테이블 사전 계산 실패', e); TD = { byP: {}, all: {}, last: '' }; }
 }
 
 /* ---------------- 같은 프로그램 · 다른 사양서 ----------------
  * 프로그램ID 는 개발 단계에서야 나오므로 같은 프로그램인지는 이름으로 가린다.
- * 프로젝트가 같고 이름(빈칸 · 끝의 (S) · - _ · . 뺌)이 같으면 같은 프로그램 — 모듈 · 폴더 · 도구/수기(목업빌더 · AX사양서도구)가 달라도.
+ * 프로젝트가 같고 이름(빈칸 · 끝의 (S) · - _ · . 뺌)이 같으면 같은 프로그램 — 모듈 · 폴더 · 도구/수기(목업빌더 · 컨설턴트 사양서 도구)가 달라도.
  * (모듈까지 같은 것은 위에서 이미 한 프로그램으로 묶였다 — 여기는 그래도 따로 남은 것)
  * 잘못 이은 것은 「연결 해제」(cut) · 이름이 달라 못 찾은 것은 「직접 잇기」(add) — 이 브라우저에만 저장 */
 function buildSameProg() {
@@ -447,7 +448,7 @@ function openMerge() {
   const wsOf = (r) => [...new Set(S.filter((s) => s.projectRaw === r).map((s) => s.workspaceRaw))].sort();
   const prow = (r) => `<div class="pmrow"><label class="pmh"><input type="checkbox" data-raw="${esc(r)}"><b>${esc(pName(r))}</b>${pName(r) !== r ? `<span class="muted small">원래 이름 ${esc(r)}</span>` : ''}<span class="muted small">사양서 ${cnt[r]}</span>${PMERGE[r] ? `<span class="chip pmg" title="이 묶음으로 보입니다">묶음 ${esc(PMERGE[r])}</span>` : ''}</label>
     <ul class="pmws">${wsOf(r).map((w) => `<li><span class="w">${esc(PNAME[r + '/' + w] || w)}</span>${wsFolders(r, w).map((f) => fpathHtml(f)).join('')}</li>`).join('')}</ul></div>`;
-  const h = `<div class="pm"><div class="muted small">같은 고객 프로젝트인데 폴더(예: 목업빌더 시절 폴더 · AX사양서도구 폴더)가 나뉘어 따로 나오면, 고른 프로젝트를 한 프로젝트로 묶습니다. 묶으면 콤보에 하나로 나오고 그 안에서 찾으며, 이름이 같은 사양서는 같은 프로그램으로 이어집니다. 폴더 · 파일은 그대로이고 이 브라우저에만 저장됩니다.</div>
+  const h = `<div class="pm"><div class="muted small">같은 고객 프로젝트인데 폴더(예: 목업빌더 시절 폴더 · 컨설턴트 사양서 도구 폴더)가 나뉘어 따로 나오면, 고른 프로젝트를 한 프로젝트로 묶습니다. 묶으면 콤보에 하나로 나오고 그 안에서 찾으며, 이름이 같은 사양서는 같은 프로그램으로 이어집니다. 폴더 · 파일은 그대로이고 이 브라우저에만 저장됩니다.</div>
     ${Object.keys(groups).length ? `<div class="sec">지금 묶음</div>${Object.entries(groups).map(([g, rs]) => `<div class="pmgrp"><b>${esc(g)}</b><span class="muted small">← ${rs.map((r) => esc(pName(r))).join(' + ')}</span><button class="btn ghost sm" data-unmerge="${esc(g)}">풀기</button></div>`).join('')}` : ''}
     <div class="sec">프로젝트 · 실제 폴더 위치</div>${raws.map(prow).join('')}
     <div class="pmact"><input id="pmName" placeholder="묶음 이름 (예: 동아일렉콤)" maxlength="60"><button class="btn pri" id="pmGo">고른 프로젝트 묶기</button><button class="btn ghost" onclick="closeModal()">닫기</button></div></div>`;
@@ -569,8 +570,8 @@ function termsHtml(qx, o = {}) {
 function specText(s) {
   if (s._xt) return s._xt;
   const p = [s.name, s.programId, s.reqId, s.base.join(' '), s.overview, s.memo];
-  s.columns.forEach((c) => p.push(c.label, c.column, c.tbl, c.desc, c.source));
-  s.tables.forEach((t) => p.push(t.id, t.name, t.note));
+  s.columns.forEach((c) => p.push(c.label, c.column, c.tbl, c.desc, c.source, tdColName(c.tbl, colOf(c), s.project)));
+  s.tables.forEach((t) => p.push(t.id, t.name, t.note, tdName(t.id, s.project)));
   [...s.sql, ...s.prompts, ...s.reviews].forEach((f) => p.push(f.name, f.text));
   s.services.forEach((v) => p.push(v.id, v.name, v.note));
   s.combos.forEach((v) => p.push(v.id, v.usedBy, v.name));
@@ -595,8 +596,8 @@ function searchAll(qx, sc) {
       hits.push({ kind, obj, m: m.map((t) => t.toLowerCase()), score: score * m.length * m.length });
     };
     add('name', null, [s.name, s.programId, s.reqId || '', s.base.join(' ')].join(' '), 10);
-    s.columns.forEach((c) => add('col', c, [c.label, c.column, c.tbl, c.desc, c.source].join(' '), toks.some((t) => has(c.column, t) || has(c.tbl, t) || has(c.label, t)) ? 6 : 2));
-    s.tables.forEach((t) => add('tbl', t, [t.id, t.name, t.note].join(' '), 5));
+    s.columns.forEach((c) => add('col', c, [c.label, c.column, c.tbl, c.desc, c.source, tdColName(c.tbl, colOf(c), s.project)].join(' '), toks.some((t) => has(c.column, t) || has(c.tbl, t) || has(c.label, t)) ? 6 : 2));
+    s.tables.forEach((t) => add('tbl', t, [t.id, t.name, t.note, tdName(t.id, s.project)].join(' '), 5));
     const addFile = (kind, f, k) => {
       const m = toks.filter((t) => has(f.text, t) || has(f.name, t)); if (!m.length) return;
       m.forEach((t) => covered.add(t.toLowerCase()));
@@ -829,6 +830,7 @@ function render() {
   window.scrollTo(0, 0);
   if (r === 'settings') return renderSettings(a);
   if (!hasData) return renderOnboard();
+  if (r === 'ai') return renderAi(a);
   if (r === 'evidence') return renderEvidence();
   if (r === 's') return renderSpec(a, b || 'sum');
   if (r === 't') return renderTable(a);
@@ -924,7 +926,7 @@ function renderHome() {
   const nCols = SC.reduce((a, s) => a + s.columns.length, 0), nSql = SC.reduce((a, s) => a + s.sql.length, 0), nMock = SC.reduce((a, s) => a + viewList(s).length, 0), nOut = SC.reduce((a, s) => a + viewList(s).filter((m) => viewKind(m) !== 'html').length, 0);
   const colEx = (() => { for (const t of tops) { const c = Object.keys(TBL[t.id].cols).find((c) => c.length > 6); if (c) return c; } return ''; })();
   const sugg = [tops[0] && ['테이블', tops[0].id], colEx && ['컬럼', colEx], SC[0] && ['화면', SC[0].name.replace(/\(S\)$/, '')], ['로직', '확정']].filter(Boolean);
-  const nMod = Object.keys(mods).length, nRec = recent.length;
+  const nMod = Object.keys(mods).length, nRec = recent.length, nTd = Object.keys(tdBook()).length;
   const ST = (v, l, to, tip) => `<a class="hst"${to === '' ? ' id="hstAll"' : to ? ` onclick="go('${to}')"` : ''}${tip ? ` title="${esc(tip)}"` : ''}><b>${v}</b><span>${l}</span></a>`;
   $('app').innerHTML = `
   <section class="hero home2">
@@ -934,12 +936,13 @@ function renderHome() {
       <input id="q1" placeholder="예) S_SO_HDR S_SO_DTL  ·  S_SO_HDR | S_SO_DTL  ·  S_SO_HDR -S_SO_DTL" autocomplete="off" spellcheck="false" autofocus></div>${scopeSelect('scHome')}</div>
     <div class="qrow"><div class="sugg" id="sugg"><span class="lab">이렇게 찾아 보세요</span>${sugg.map(([k, v]) => `<button data-q="${esc(v)}"><b>${k}</b>${esc(v)}</button>`).join('')}</div>
       <div class="qhelp" id="qhelp"></div></div>
-    <div class="hstats">
-      ${ST(`${SC.length}<small>건</small>`, `사양서 · ${esc(scopeLabel())}<em>도구 ${nTool} · 수기 ${SC.length - nTool}${hidden ? ` · 옛 판 · 사본 ${hidden} 묶음` : ''}</em>`, '', '모든 사양서 목록 보기 — 도구 = AX사양서도구로 확정 · 수기 = 도구 밖에서 만든 사양서' + (hidden ? ' · 같은 프로그램의 옛 판 · 다른 폴더 사본은 최신 판 하나로 묶어 셉니다' : ''))}
+    <div class="hstats${nTd ? ' n6' : ''}">
+      ${ST(`${SC.length}<small>건</small>`, `사양서 · ${esc(scopeLabel())}<em>도구 ${nTool} · 수기 ${SC.length - nTool}${hidden ? ` · 옛 판 · 사본 ${hidden} 묶음` : ''}</em>`, '', '모든 사양서 목록 보기 — 도구 = 컨설턴트 사양서 도구로 확정 · 수기 = 도구 밖에서 만든 사양서' + (hidden ? ' · 같은 프로그램의 옛 판 · 다른 폴더 사본은 최신 판 하나로 묶어 셉니다' : ''))}
       ${ST(Object.keys(TBL).length, '테이블')}
       ${ST(nCols.toLocaleString(), '화면 컬럼 매핑')}
       ${ST(nSql, '쿼리 파일')}
       ${ST(nMock, nOut ? '목업 · 출력물' : '목업', '#/gallery', '목업 모음 열기')}
+      ${nTd ? ST(nTd, '테이블 사전', '#/ai/tbl', 'AI 정리로 넣은 테이블 정보 — 누르면 AI 정리') : ''}
     </div>
   </section>
   ${(() => { const nc = evScopeItems().filter((x) => x.st === 'cand').length, ns = new Set(evScopeItems().filter((x) => x.st === 'cand').map((x) => x.spec.key)).size; return nc ? `<a class="evalert" onclick="evGo('cand')"><span class="ti"><svg viewBox="0 0 24 24">${ICO.evidence}</svg></span><span><b>근거 후보 ${nc}건 — 확인 대기</b><small>회의록 · 교육 자료의 줄이 사양서 ${ns}건과 이어질 수 있습니다 · 눌러서 ✓ 맞음 / ✕ 아님</small></span><span class="r">확인하기 →</span></a>` : ''; })()}
@@ -1175,8 +1178,8 @@ function pvRow(h, toks) {
   if (h.kind === 'old') return `<div><span class="chip stale" style="height:20px">${esc(revName(o.rev.no))}</span> <span class="muted small">${esc(KIND[o.sub] || '')}${o.rev.label ? ' · ' + esc(o.rev.label) : ''}</span></div><div class="d">${hl(trim(snippet(o.line, toks), 260), toks)}</div>`;
   if (h.kind === 'col') return `<div><span class="map"><span class="lb">${hl(o.label || '-', toks)}</span><span class="ar">←</span>${o.tbl ? tblHtml(o.tbl) : ''}${colOf(o) ? `<code>${hl(colOf(o), toks)}</code>` : ` <span class="muted">${esc(trim(noColTxt(o), 40))}</span>`}</span>
     ${o.display ? `<span class="chip" style="height:20px;margin-left:6px">${esc(o.display)}</span>` : ''}${o.change === '추가' ? '<span class="chip add" style="height:20px;margin-left:4px">추가</span>' : o.change === '변경' ? '<span class="chip chg" style="height:20px;margin-left:4px">변경</span>' : ''}
-    <span class="muted small" style="margin-left:6px">${esc(o.area || '')}</span></div>${o.desc ? `<div class="d">${sent(hl(trim(o.desc, 220), toks))}</div>` : ''}`;
-  if (h.kind === 'tbl') return `<div>${tblHtml(o.id)} ${esc(o.name)} ${crudHtml(o.crud)}</div>${o.note ? `<div class="d">${sent(hl(trim(o.note, 200), toks))}</div>` : ''}`;
+    <span class="muted small" style="margin-left:6px">${esc(o.area || '')}</span>${(() => { const dn = tdColName(o.tbl, colOf(o)); return dn && tdNz(dn) !== tdNz(o.label) ? `<span class="muted small" style="margin-left:6px">사전: ${hl(dn, toks)}</span>` : ''; })()}</div>${o.desc ? `<div class="d">${sent(hl(trim(o.desc, 220), toks))}</div>` : ''}`;
+  if (h.kind === 'tbl') return `<div>${tblHtml(o.id)} ${esc(o.name)} ${crudHtml(o.crud)}${(() => { const dn = tdName(o.id); return dn && tdNz(dn) !== tdNz(o.name) ? `<span class="muted small" style="margin-left:6px">사전: ${hl(dn, toks)}</span>` : ''; })()}</div>${o.note ? `<div class="d">${sent(hl(trim(o.note, 200), toks))}</div>` : ''}`;
   if (h.kind === 'sql' && o.key) return `<div><a class="sqlopen" onclick="openSql(${esc(JSON.stringify(o.key))}, ${+o.k}, ${esc(JSON.stringify(o.t || ''))})" title="이 쿼리 바로 보기"><code>${hl(o.name, toks)}</code> 쿼리 보기 →</a></div><pre>${hl(trim(o.line, 220), toks)}</pre>`;
   if (h.kind === 'sql' || h.kind === 'req' || h.kind === 'rev') return `<div><code>${hl(o.name, toks)}</code></div><pre>${hl(trim(o.line, 220), toks)}</pre>`;
   if (h.kind === 'svc') return `<div><code>${hl(o.id, toks)}</code> ${hl(o.name, toks)}</div>${o.note ? `<div class="d">${sent(hl(trim(o.note, 200), toks))}</div>` : ''}`;
@@ -1296,11 +1299,13 @@ function tableCards(s) {
     const cols = [...grp.values()].map((g) => ({ ...g, label: labelsTxt(g.ls), desc: g.ls.length > 1 ? g.descs.slice(0, 4).join('\n') : g.desc }));
     const nSpec = TBL[t.id] ? Object.keys(TBL[t.id].specs).length : 0;
     const MAX = 24;
+    const dt = tdT(t.id, s.project), useD = !!(dt && dt.name && (!t.name || t.nameFrom));
+    const ccOf = (c) => { const ks = tdIds(colOf(c)), dcs = dt ? ks.map((k) => dt.cols[k]).filter(Boolean) : []; return { dc: dcs.length === 1 && ks.length === 1 ? dcs[0] : null, dcs, miss: !!(ks.length && tdHasCols(dt) && dcs.length < ks.length) }; };
     return `<div class="tcard" style="--tc:${tc[t.id] || 'var(--line2)'}">
-      <div class="tch"><span class="mt" onclick="go('${link('t', t.id)}')" title="누르면 자세히 보기 · 복사 메뉴">${esc(t.id)}</span><b>${esc(t.name || (TBL[t.id] && TBL[t.id].name) || '')}</b>${t.nameFrom ? `<span class="muted small" title="이 사양서에는 테이블 이름이 없어 「${esc(t.nameFrom)}」 사양서에 적힌 이름을 보여 줍니다">· 다른 사양서 이름</span>` : ''}${crudHtml(t.crud)}
+      <div class="tch"><span class="mt" onclick="go('${link('t', t.id)}')" title="누르면 자세히 보기 · 복사 메뉴${dt && dt.name ? `\n테이블 사전: ${esc(dt.name)}${dt.desc ? ' — ' + esc(trim(dt.desc, 120)) : ''}` : ''}">${esc(t.id)}</span><b>${esc(useD ? dt.name : t.name || (TBL[t.id] && TBL[t.id].name) || '')}</b>${useD ? '<span class="muted small" title="이 사양서에는 테이블 이름이 없어 테이블 사전(AI 정리)의 이름을 보여 줍니다">· 사전 이름</span>' : t.nameFrom ? `<span class="muted small" title="이 사양서에는 테이블 이름이 없어 「${esc(t.nameFrom)}」 사양서에 적힌 이름을 보여 줍니다">· 다른 사양서 이름</span>` : ''}${crudHtml(t.crud)}
         ${nSpec > 1 ? `<a class="r" onclick="go('${link('t', t.id)}')">사양서 ${nSpec}곳에서 씀 →</a>` : ''}</div>
       ${t.note ? `<div class="tcn">${sent(esc(t.note))}</div>` : ''}
-      ${cols.length ? `<div class="tcc">${cols.slice(0, MAX).map((c) => `<span class="cc" title="${esc(c.area || '')}${c.desc ? ' — ' + esc(sentTxt(trim(c.desc, 160))) : ''}"><span>${esc(c.label || '-')}</span>${colOf(c) ? `<code>${esc(colOf(c))}</code>` : `<code class="none">${esc(noColTxt(c))}</code>`}</span>`).join('')}
+      ${cols.length ? `<div class="tcc">${cols.slice(0, MAX).map((c) => { const q = ccOf(c); return `<span class="cc${q.miss ? ' miss' : ''}" title="${esc(c.area || '')}${c.desc ? ' — ' + esc(sentTxt(trim(c.desc, 160))) : ''}${q.dcs.length ? '\n\n사전: ' + esc(q.dcs.map(tdColTip).join('\n사전: ')) : ''}${q.miss ? '\n\n⚠ 테이블 사전에 없는 컬럼이 있습니다' : ''}"><span>${esc(c.label || '-')}</span>${colOf(c) ? `<code>${esc(colOf(c))}</code>` : `<code class="none">${esc(noColTxt(c))}</code>`}</span>`; }).join('')}
         ${cols.length > MAX ? `<a class="more" onclick="colKey='${esc(s.key)}';colTf='${esc(t.id)}';colBy='table';go('${link('s', s.key, 'col')}')">+${cols.length - MAX} 더 보기</a>` : ''}</div>` : ''}
     </div>`;
   }).join('')}</div>`;
@@ -1525,7 +1530,7 @@ function tabMat(s) {
   const img = (f) => /\.(png|jpe?g|gif|webp)$/i.test(f.name);
   const fileLi = (f) => `<li><a onclick="openFile('${esc(f.path)}')">${esc(f.name)}</a><span class="r">${esc(f.dir || '')} · ${Math.max(1, Math.round(f.size / 1024))}KB</span></li>`;
   const txt = (t, arr) => (arr.length ? `<div class="sec">${t} ${arr.length}</div>${arr.map((f) => `<details class="txt"><summary><b>${esc(f.name)}</b> <span class="muted small">${esc(f.dir)}</span></summary><div class="lines">${esc(f.text || '')}</div></details>`).join('')}` : '');
-  const GN = { oldspec: '구사양서 · 옛 판', legacy: '기존 소스', axsrc: 'AX 소스', etc: '기타' };
+  const GN = { oldspec: '구사양서 · 옛 판', legacy: '기존 소스', axsrc: '소스', etc: '기타' };
   const fg = {}; s.files.forEach((f) => (fg[f.group] = fg[f.group] || []).push(f));
   $('tb').innerHTML = `
     ${s.revisions.length ? `<div class="sec">사양서 판 ${s.revisions.length} · 위가 최신</div><ul class="list">${s.revisions.map((r, k) => `<li><span class="chip ${k ? '' : 'ok'}" style="height:20px">${k ? esc(revName(r.no)) : '현재 · ' + esc(revName(r.no))}</span>${DEMO || !r.path ? esc(r.name) : `<a onclick="openExcelRef('${esc(r.path)}')">${esc(r.name)}</a>`}<span class="r">${esc(r.label || '')}</span></li>`).join('')}</ul>
@@ -1561,32 +1566,77 @@ function labelsTxt(labels) {
   }).join(', ');
 }
 /* ---------------- 테이블 ---------------- */
+let tdF = 'all', tdQs = '';
 function renderTable(id) {
-  const t = TBL[id];
+  const t = TBL[id], d = tdT(id);
   // 옛 판 · 다른 폴더 사본에만 나오는 테이블
   // (그 프로그램의 최신 판이 이 테이블을 쓰면 빼고, 빠진 것만 보인다)
   const olds = (OLDT[id] || []).filter((x, k, a) => a.findIndex((y) => y.i === x.i && y.no === x.no) === k)
     .filter((x) => { const L1 = BYKEY[S[x.i].latest]; return !(t && L1 && t.specs[L1.i] !== undefined); });
   const oldCard = olds.length ? `<div class="card" style="margin-top:14px"><div class="ch">옛 판 · 사본에만 나옴 <span class="muted">최신 판에는 이 테이블이 없음</span></div><div class="cb"><ul class="list">${olds.map((x) => { const o = S[x.i], L1 = BYKEY[o.latest]; return `<li>${modTag(o.module)}<a onclick="go('${link('s', o.key)}')">${esc(o.name)}</a><span class="chip stale" style="height:20px">${x.no ? esc(revName(x.no)) + '에만' : o.stale === 'old' ? '최신 판 아님' : '다른 폴더 사본'}</span><span class="muted small">${esc(wName(o))}</span>${L1 && L1 !== o ? `<span class="r"><a onclick="go('${link('s', L1.key)}')">최신 판으로 →</a></span>` : ''}</li>`; }).join('')}</ul></div></div>` : '';
-  if (!t) { $('app').innerHTML = `<div class="card empty">${esc(id)} 를 쓰는 최신 판 사양서가 ${esc(scopeLabel())} 안에 없습니다.</div>${oldCard}`; return; }
-  const sp = Object.entries(t.specs).map(([i, c]) => ({ s: S[i], c })).sort((a, b) => a.s.module.localeCompare(b.s.module) || a.s.name.localeCompare(b.s.name));
-  const cols = Object.keys(t.cols).sort();
+  if (!t && !d) { $('app').innerHTML = `<div class="card empty">${esc(id)} 를 쓰는 최신 판 사양서가 ${esc(scopeLabel())} 안에 없습니다.</div>${oldCard}`; return; }
+  const sp = t ? Object.entries(t.specs).map(([i, c]) => ({ s: S[i], c })).sort((a, b) => a.s.module.localeCompare(b.s.module) || a.s.name.localeCompare(b.s.name)) : [];
+  const cols = t ? Object.keys(t.cols).sort() : [];
   const writers = sp.filter((x) => /[CUD]/.test(x.c)), readers = sp.filter((x) => !/[CUD]/.test(x.c));
   const li = (x) => `<li>${modTag(x.s.module)}<a onclick="go('${link('s', x.s.key, 'col')}')">${esc(x.s.name)}</a>${x.s.source === '수기' ? '<span class="chip src-m">수기</span>' : ''}<span class="r">${crudHtml(x.c)}</span></li>`;
+  const nm = (t && t.name) || (d && d.name) || '';
+  const fromD = !!(d && d.name && !(t && t.name));
+  // 사양서 컬럼 글 → 컬럼 ID 별 쓰는 사양서 · 라벨
+  const idUse = new Map();
+  cols.forEach((c) => tdIds(c).forEach((k) => { if (!idUse.has(k)) idUse.set(k, { specs: new Set(), labels: [] }); const u = idUse.get(k); t.cols[c].forEach((z) => { u.specs.add(z.s); u.labels.push(z.label); }); }));
+  const hasC = tdHasCols(d), used = new Set(idUse.keys());
+  const miss = hasC ? [...used].filter((k) => !d.cols[k]).sort() : [];
+  const nUsed = hasC ? d.order.filter((c) => used.has(c)).length : 0;
+  const tip = (c) => { const ks = tdIds(c), xs = d ? ks.map((k) => d.cols[k]).filter(Boolean) : []; return (xs.length ? '\n\n사전: ' + xs.map(tdColTip).join('\n사전: ') : '') + (ks.some((k) => miss.includes(k)) ? '\n\n⚠ 테이블 사전에 없는 컬럼입니다' : ''); };
   $('app').innerHTML = `
   <div class="crumb"><a onclick="go('#/')">홈</a>›<span>테이블</span>›<span>${esc(scopeLabel())}</span></div>
-  <div class="card dhero" style="--mc:var(--k-tbl)"><h1><span class="mono">${esc(t.id)}</span> <span class="muted" style="font-size:16px;font-weight:500">${esc(t.name)}</span></h1>
-    <div class="kpis"><div class="kpi"><div class="v">${sp.length}</div><div class="l">사양서</div></div><div class="kpi"><div class="v">${writers.length}</div><div class="l">저장하는 화면</div></div><div class="kpi"><div class="v">${readers.length}</div><div class="l">읽기만</div></div><div class="kpi"><div class="v">${cols.length}</div><div class="l">화면에 나온 컬럼</div></div></div></div>
-  <div class="grid2"><div class="card"><div class="ch">값을 저장하는 화면 <span class="muted">C · U · D</span></div><div class="cb"><ul class="list">${writers.map(li).join('') || '<li class="muted">사양서 중에는 없음 — 표준 화면이 저장</li>'}</ul></div></div>
-    <div class="card"><div class="ch">값을 보여 주는 화면 <span class="muted">R</span></div><div class="cb"><ul class="list">${readers.map(li).join('') || '<li class="muted">없음</li>'}</ul></div></div></div>
-  <div class="card" style="margin-top:14px"><div class="ch">컬럼 × 화면 <span class="muted">칸 = 그 화면의 라벨 · 컬럼을 누르면 그 컬럼의 영향도(화면 · 쿼리 · 로직)</span></div><div class="cb">
+  <div class="card dhero" style="--mc:var(--k-tbl)"><h1><span class="mono">${esc(id)}</span> <span class="muted" style="font-size:16px;font-weight:500">${esc(nm)}</span>${fromD ? ' <span class="muted small" title="사양서에 테이블 이름이 없어 테이블 사전의 이름을 보여 줍니다">· 사전 이름</span>' : ''}</h1>
+    ${d ? `<div class="chips">${d.module ? `<span class="chip">${esc(d.module)}</span>` : ''}${d.kind ? `<span class="chip">${esc(d.kind)}</span>` : ''}${(d.keys || []).length ? `<span class="chip id" title="기본 키">키 ${esc(d.keys.join(', '))}</span>` : ''}<span class="chip ok" title="AI 정리로 넣은 테이블 정보가 있습니다">사전 있음</span></div>
+      ${d.desc ? `<div class="ov">${sent(esc(d.desc))}</div>` : ''}<div class="td-src">${[d.src ? `출처: ${esc(d.src)}` : '', d.at ? `넣은 날 ${esc(d.at)}` : ''].filter(Boolean).join(' · ')}</div>`
+      : '<div class="ov ai-lines"><span class="muted small">이 테이블은 테이블 사전에 없습니다.</span><span class="muted small">AI 정리로 넣으면 컬럼 이름 · 타입 · 관계가 보입니다.</span></div>'}
+    <div class="acts"><button class="btn" onclick="go('#/ai/tbl')">AI 로 정보 넣기</button><button class="btn" onclick="impGoT('${esc(id)}.')">영향도</button></div>
+    <div class="kpis"><div class="kpi"><div class="v">${sp.length}</div><div class="l">사양서</div></div><div class="kpi"><div class="v">${writers.length}</div><div class="l">저장하는 화면</div></div><div class="kpi"><div class="v">${readers.length}</div><div class="l">읽기만</div></div><div class="kpi"><div class="v">${cols.length}</div><div class="l">화면에 나온 컬럼</div></div>${hasC ? `<div class="kpi click" data-tdk="all"><div class="v">${d.order.length}</div><div class="l">사전 컬럼</div></div><div class="kpi click" data-tdk="used"><div class="v">${nUsed}</div><div class="l">사양서에서 쓰는 컬럼</div></div><div class="kpi click" data-tdk="miss"><div class="v" style="${miss.length ? 'color:var(--bad)' : ''}">${miss.length}</div><div class="l">사전에 없는 컬럼</div></div>` : ''}</div></div>
+  ${t ? `<div class="grid2"><div class="card"><div class="ch">값을 저장하는 화면 <span class="muted">C · U · D</span></div><div class="cb"><ul class="list">${writers.map(li).join('') || '<li class="muted">사양서 중에는 없음 — 표준 화면이 저장</li>'}</ul></div></div>
+    <div class="card"><div class="ch">값을 보여 주는 화면 <span class="muted">R</span></div><div class="cb"><ul class="list">${readers.map(li).join('') || '<li class="muted">없음</li>'}</ul></div></div></div>` : `<div class="card" style="margin-top:14px"><div class="cb muted small">${esc(scopeLabel())} 의 최신 판 사양서는 이 테이블을 쓰지 않습니다.</div></div>`}
+  ${hasC ? `<div class="card" style="margin-top:14px" id="tdCard"><div class="ch">컬럼 사전 <span class="muted">${d.order.length}개 · AI 정리로 넣은 정보 · 컬럼을 누르면 영향도</span></div><div class="cb">
+    <div class="td-flt">${[['all', '전체'], ['used', '사양서에서 씀'], ['unused', '안 씀'], ['miss', '사전에 없음'], ['key', '키 · 코드 · 참조']].map(([k, l]) => `<button type="button" data-tdf="${k}" class="${tdF === k ? 'on' : ''}">${l}</button>`).join('')}<input id="tdQ" placeholder="컬럼 · 이름 · 설명에서 찾기" value="${esc(tdQs)}" autocomplete="off" spellcheck="false"></div>
+    <div id="tdRows"></div></div></div>` : ''}
+  ${d && (d.rels || []).length || (d && Object.values(tdBook()).some((o) => o.id !== id && (o.rels || []).some((r) => r.to === id))) ? `<div class="card" style="margin-top:14px"><div class="ch">관계 <span class="muted">테이블 사전</span></div><div class="cb"><div class="td-rel">${tdRelHtml(id, d)}</div></div></div>` : ''}
+  ${t ? `<div class="card" style="margin-top:14px"><div class="ch">컬럼 × 화면 <span class="muted">칸 = 그 화면의 라벨 · 컬럼을 누르면 그 컬럼의 영향도(화면 · 쿼리 · 로직)</span></div><div class="cb">
     ${cols.length ? `<div class="mx"><table><thead><tr><th class="c0">컬럼</th>${sp.map((x) => `<th><a onclick="go('${link('s', x.s.key, 'col')}')">${esc(x.s.name)}</a><div class="muted small" style="font-weight:400">${esc(x.s.module)} ${crudHtml(x.c)}</div></th>`).join('')}</tr></thead>
-    <tbody>${cols.map((c) => `<tr><td class="c0"><a onclick="go('${link('c', t.id, c)}')" title="컬럼 영향도">${esc(c)}</a></td>${sp.map((x) => { const us = t.cols[c].filter((z) => z.s === x.s.i); return us.length ? `<td class="on" title="${esc(us.map((u) => u.area + ' · ' + u.label).join('\n'))}">${esc(labelsTxt(us.map((u) => u.label)))}${us.length > 1 ? ` <span class="muted small">(${us.length}칸)</span>` : ''}</td>` : '<td></td>'; }).join('')}</tr>`).join('')}</tbody></table></div>`
+    <tbody>${cols.map((c) => `<tr><td class="c0"><a onclick="go('${link('c', t.id, c)}')" title="컬럼 영향도${esc(tip(c))}">${esc(c)}</a>${tdIds(c).some((k) => miss.includes(k)) ? ' <span class="chip del" style="height:18px" title="테이블 사전에 없는 컬럼">⚠</span>' : ''}</td>${sp.map((x) => { const us = t.cols[c].filter((z) => z.s === x.s.i); return us.length ? `<td class="on" title="${esc(us.map((u) => u.area + ' · ' + u.label).join('\n'))}">${esc(labelsTxt(us.map((u) => u.label)))}${us.length > 1 ? ` <span class="muted small">(${us.length}칸)</span>` : ''}</td>` : '<td></td>'; }).join('')}</tr>`).join('')}</tbody></table></div>`
     : '<div class="muted">화면 컬럼에 직접 매핑된 컬럼이 없습니다 (조인 · 조건 · 쿼리에만 쓰임).</div>'}
-    <div class="impin sm"><span class="muted small">다른 컬럼 영향도</span><input id="tcQ" placeholder="컬럼 이름 — 쿼리에만 쓰는 컬럼도 됩니다" autocomplete="off" spellcheck="false"><button class="btn sm" id="tcGo">보기</button></div></div></div>${oldCard}`;
-  const tcGo = () => { const v = $('tcQ').value.trim().toUpperCase().replace(/\s/g, ''); if (v) go(link('c', t.id, v.split('.').pop())); };
-  $('tcGo').onclick = tcGo;
-  $('tcQ').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) tcGo(); };
+    <div class="impin sm"><span class="muted small">다른 컬럼 영향도</span><input id="tcQ" placeholder="컬럼 이름 — 쿼리에만 쓰는 컬럼도 됩니다" autocomplete="off" spellcheck="false"><button class="btn sm" id="tcGo">보기</button></div></div></div>` : ''}${oldCard}`;
+  if ($('tcQ')) {
+    const tcGo = () => { const v = $('tcQ').value.trim().toUpperCase().replace(/\s/g, ''); if (v) go(link('c', id, v.split('.').pop())); };
+    $('tcGo').onclick = tcGo;
+    $('tcQ').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) tcGo(); };
+  }
+  if (!hasC) return;
+  const rows = () => {
+    const nSpec = (k) => (idUse.has(k) ? idUse.get(k).specs.size : 0);
+    const all = [...d.order.map((c) => ({ c, x: d.cols[c], n: nSpec(c) })), ...miss.map((c) => ({ c, x: null, n: nSpec(c), miss: true }))];
+    const q = tdNz(tdQs);
+    const list = all.filter((r) => (tdF === 'all' || (tdF === 'used' && r.n) || (tdF === 'unused' && !r.n && !r.miss) || (tdF === 'miss' && r.miss) || (tdF === 'key' && r.x && ((d.keys || []).includes(r.c) || r.x.ref)))
+      && (!q || tdNz([r.c, r.x && r.x.name, r.x && r.x.desc, r.x && r.x.ref].join(' ')).includes(q)));
+    $('tdRows').innerHTML = list.length ? `<div class="tscroll"><table class="t td-dict"><tr><th>컬럼</th><th>이름</th><th>타입</th><th style="width:44px">필수</th><th>코드 · 참조</th><th>설명</th><th style="width:70px">사양서</th></tr>
+      ${list.slice(0, 600).map((r) => r.miss ? `<tr class="miss"><td><a class="mono" onclick="go('${link('c', id, r.c)}')">${esc(r.c)}</a></td><td colspan="5"><span class="chip del">사전에 없음</span>${(() => { const sg = tdSimilar(d, r.c, idUse.has(r.c) ? idUse.get(r.c).labels : []); return sg ? ` <span class="small">비슷한 컬럼 <a class="mono" onclick="go('${link('c', id, sg)}')">${esc(sg)}</a> ${esc((d.cols[sg] || {}).name || '')}</span>` : ''; })()}</td><td>${r.n}곳</td></tr>`
+        : `<tr class="${r.n ? '' : 'unused'}"><td><a onclick="go('${link('c', id, r.c)}')" title="컬럼 영향도"><code>${esc(r.c)}</code></a>${(d.keys || []).includes(r.c) ? '<span class="td-kb">키</span>' : ''}</td><td>${esc(r.x.name || '')}</td><td class="mono small">${esc(r.x.type || '')}</td><td>${r.x.req === 'Y' ? 'Y' : ''}</td><td class="small">${esc(r.x.ref || '')}</td><td class="small">${esc(r.x.desc || '')}</td><td>${r.n ? r.n + '곳' : '<span class="muted">—</span>'}</td></tr>`).join('')}</table></div>${list.length > 600 ? `<div class="muted small" style="margin-top:6px">앞 600개만 보입니다.</div>` : ''}`
+      : '<div class="muted small">고른 조건에 맞는 컬럼이 없습니다.</div>';
+  };
+  rows();
+  const setF = (k) => { tdF = k; document.querySelectorAll('[data-tdf]').forEach((b) => b.classList.toggle('on', b.dataset.tdf === k)); rows(); };
+  document.querySelectorAll('[data-tdf]').forEach((b) => (b.onclick = () => setF(b.dataset.tdf)));
+  document.querySelectorAll('[data-tdk]').forEach((b) => (b.onclick = () => { setF(b.dataset.tdk); $('tdCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); }));
+  $('tdQ').oninput = (e) => { tdQs = e.target.value.trim(); rows(); };
+}
+/* 관계 — 이 테이블이 적은 관계 + 다른 테이블이 이 테이블을 가리킨 관계 */
+function tdRelHtml(id, d) {
+  const out = [], seen = new Set();
+  const one = (dir, to, on, card) => { const k = dir + to + on; if (seen.has(k)) return; seen.add(k); out.push(`<span><b>${dir === 'in' ? '←' : '→'}</b>${tblHtml(to)}<em>${esc(tdName(to) || (TBL[to] && TBL[to].name) || '')}</em>${on ? `<em>${esc(on)}</em>` : ''}${card ? `<em>${esc(card)}</em>` : ''}</span>`); };
+  ((d && d.rels) || []).forEach((r) => one(r.dir === 'in' ? 'in' : 'out', r.to, r.on || '', r.card || ''));
+  Object.values(tdBook()).forEach((o) => { if (o.id !== id) (o.rels || []).forEach((r) => { if (r.to === id) one(r.dir === 'in' ? 'out' : 'in', o.id, r.on || '', r.card ? r.card.split(':').reverse().join(':') : ''); }); });
+  return out.join('');
 }
 
 /* ======================================================================
@@ -1602,6 +1652,8 @@ const ICO = {
   memos: '<path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6M9 18h3"/>',
   evidence: '<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>',
   gantt: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M6 12.5h6M9 16h7"/>',
+  ai: '<path d="M11 3l1.9 4.6L17.5 9.5l-4.6 1.9L11 16l-1.9-4.6L4.5 9.5l4.6-1.9z"/><path d="M18.5 14l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
+  table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 15h18M9.5 9.5V20"/>',
 };
 const TOOLS = [
   { k: 'impact', t: '영향도', d: '바꾸면 볼 사양서', c: 'var(--k-col)', to: '#/impact' },
@@ -1611,6 +1663,7 @@ const TOOLS = [
   { k: 'memos', t: '결정 메모', d: '결정 · 미확정 모아 보기', c: 'var(--k-logic)', to: '#/memos' },
   { k: 'evidence', t: '근거 확인', d: '회의 · 교육 ↔ 사양서', c: 'var(--k-tbl)', to: '#/evidence' },
   { k: 'gantt', t: '작성 간트', d: '시작 ~ 확정 일정', c: 'var(--k-svc)', to: '#/gantt' },
+  { k: 'ai', t: 'AI 정리', d: '프롬프트 복사 · 결과 넣기', c: 'var(--brand)', to: '#/ai' },
 ].map((t) => ({ ...t, i: ICO[t.k] }));
 const toolCrumb = (t) => `<div class="crumb"><a onclick="go('#/')">홈</a>›<span>${t}</span>›<span>${esc(scopeLabel())}</span></div>`;
 const wordRe = (w) => new RegExp('(^|[^A-Za-z0-9_])' + reEsc(w) + '(?![A-Za-z0-9_])', 'i');
@@ -1729,7 +1782,8 @@ function renderColumn(tid, col) {
   const writers = x.specs.filter((e) => /[CUD]/.test(crud(e.s))).length;
   $('app').innerHTML = `
   ${toolCrumb('컬럼 영향도')}
-  <div class="card dhero" style="--mc:var(--k-col)"><h1><span class="mono">${esc(tid)}.${esc(col)}</span>${T && T.name ? ` <span class="muted" style="font-size:16px;font-weight:500">${esc(T.name)}</span>` : ''}</h1>
+  <div class="card dhero" style="--mc:var(--k-col)"><h1><span class="mono">${esc(tid)}.${esc(col)}</span>${(T && T.name) || tdName(tid) ? ` <span class="muted" style="font-size:16px;font-weight:500">${esc((T && T.name) || tdName(tid))}</span>` : ''}</h1>
+    ${tdColHero(tid, col)}
     <div class="ov">이 컬럼을 바꾸거나 지우면 <b>아래 사양서를 함께 확인</b>하세요.<br><span class="muted small">화면 칸 = 사양서 컬럼 매핑 · 쿼리 = 쿼리 파일에 테이블과 컬럼이 함께 나옴 · 로직 = 기능 · 기술 · 컬럼 설명 글</span></div>
     <div class="acts"><button class="btn" onclick="go('${link('t', tid)}')">테이블 보기</button><button class="btn" onclick="go('${link('q', col)}')">이 컬럼으로 검색</button></div>
     <div class="kpis"><div class="kpi"><div class="v">${x.specs.length}</div><div class="l">영향받는 사양서</div></div><div class="kpi"><div class="v">${writers}</div><div class="l">이 테이블에 저장</div></div><div class="kpi"><div class="v">${x.screen.length}</div><div class="l">화면 칸</div></div><div class="kpi"><div class="v">${x.sql.length}</div><div class="l">쿼리 파일</div></div><div class="kpi"><div class="v">${x.logic.length}</div><div class="l">로직 · 설명 줄</div></div></div></div>
@@ -1743,19 +1797,20 @@ function renderColumn(tid, col) {
   ${x.logic.length ? `<div class="card" style="margin-top:14px"><div class="ch">로직 · 컬럼 설명에 나온 곳 <span class="muted">${x.logic.length}줄</span></div><div class="cb">
     ${x.logic.slice(0, 300).map((h) => `<div class="imrow"><div class="imh">${specLink(h.s, 'logic')}<span class="chip" style="height:20px">${h.w}</span></div><div class="imln static">${hl(trim(h.l, 300), [col])}</div></div>`).join('')}</div></div>` : ''}
   ${x.other.length ? `<div class="card" style="margin-top:14px"><div class="ch">같은 컬럼 이름 · 다른 테이블 <span class="muted">참고 — 같은 뜻인지 확인</span></div><div class="cb"><ul class="list">
-    ${x.other.slice(0, 200).map((o) => `<li>${specLink(o.s, 'col')}<span class="r">${esc(o.c.label)} ← <span class="tbl" onclick="go('${link('c', o.c.tbl, col)}')">${esc(o.c.tbl)}</span></span></li>`).join('')}</ul></div></div>` : ''}`;
+    ${x.other.slice(0, 200).map((o) => `<li>${specLink(o.s, 'col')}<span class="r">${esc(o.c.label)} ← <span class="tbl" onclick="go('${link('c', o.c.tbl, col)}')">${esc(o.c.tbl)}</span></span></li>`).join('')}</ul></div></div>` : ''}
+  ${tdRefCard(tid, col)}`;
 }
 /* 영향도 첫 화면: 테이블 · 컬럼을 넣거나 많이 쓰는 컬럼에서 고른다 */
 function renderImpact() {
   const cols = [];
   Object.values(TBL).forEach((t) => Object.entries(t.cols).forEach(([c, us]) => cols.push({ t: t.id, c, n: new Set(us.map((u) => u.s)).size })));
   cols.sort((a, b) => b.n - a.n || a.t.localeCompare(b.t) || a.c.localeCompare(b.c));
-  const tbls = Object.values(TBL).map((t) => ({ id: t.id, name: t.name, n: Object.keys(t.specs).length, w: Object.values(t.specs).filter((c) => /[CUD]/.test(c)).length })).sort((a, b) => b.n - a.n).slice(0, 30);
+  const tbls = Object.values(TBL).map((t) => ({ id: t.id, name: t.name || tdName(t.id), n: Object.keys(t.specs).length, w: Object.values(t.specs).filter((c) => /[CUD]/.test(c)).length })).sort((a, b) => b.n - a.n).slice(0, 30);
   $('app').innerHTML = `
   ${toolCrumb('영향도')}
   <div class="card dhero" style="--mc:var(--k-col)"><h1>영향도 — 바꾸면 어디를 봐야 하나</h1>
     <div class="ov">테이블이나 컬럼을 바꾸기 전에 <b>함께 확인할 사양서</b>를 모읍니다.<br><span class="muted small">예) <code>S_SO_DTL</code> → 테이블 · <code>S_SO_DTL.DLVY_DT</code> → 컬럼 하나</span></div>
-    <div class="impin"><input id="impQ" placeholder="테이블 또는 테이블.컬럼 — 예) S_SO_DTL.DLVY_DT" autocomplete="off" spellcheck="false" list="impList"><datalist id="impList">${Object.keys(TBL).sort().map((t) => `<option value="${esc(t)}">`).join('')}</datalist><button class="btn pri" id="impGo">보기</button></div></div>
+    <div class="impin"><input id="impQ" placeholder="테이블 또는 테이블.컬럼 — 예) S_SO_DTL.DLVY_DT" autocomplete="off" spellcheck="false" list="impList" value="${esc(impPre)}"><datalist id="impList">${[...new Set([...Object.keys(TBL), ...Object.keys(tdBook())])].sort().map((t) => { const nm = (TBL[t] && TBL[t].name) || tdName(t); return `<option value="${esc(t)}"${nm ? ` label="${esc(nm)}"` : ''}>`; }).join('')}</datalist><button class="btn pri" id="impGo">보기</button></div></div>
   <div class="grid2">
     <div class="card"><div class="ch">많이 쓰는 컬럼 <span class="muted">화면에 매핑한 사양서 수 · 누르면 영향도</span></div><div class="cb"><ul class="list">
       ${cols.slice(0, 30).map((c) => `<li><a class="mono" onclick="go('${link('c', c.t, c.c)}')">${esc(c.t)}.${esc(c.c)}</a><span class="r">${c.n}건</span></li>`).join('') || '<li class="muted">없음</li>'}</ul></div></div>
@@ -1763,10 +1818,14 @@ function renderImpact() {
       ${tbls.map((t) => `<li>${tblHtml(t.id)}<span class="muted small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.name)}</span><span class="r">${t.n}건${t.w ? ` · 저장 ${t.w}` : ''}</span></li>`).join('') || '<li class="muted">없음</li>'}</ul></div></div>
   </div>`;
   const goImp = () => {
-    const v = $('impQ').value.trim().toUpperCase().replace(/\s/g, ''); if (!v) return;
+    const raw = $('impQ').value.trim(), v = raw.toUpperCase().replace(/\s/g, ''); if (!v) return;
+    // 한글 테이블 이름으로 넣어도 찾는다(사양서 이름 · 테이블 사전 이름)
+    const byName = /[가-힣]/.test(raw) && (Object.values(TBL).find((o) => o.name && tdNz(o.name) === tdNz(raw)) || Object.values(tdBook()).find((o) => o.name && tdNz(o.name) === tdNz(raw)));
+    if (byName) return go(link('t', byName.id));
     const [t, c] = v.split('.');
-    if (c) go(link('c', t, c)); else if (TBL[t]) go(link('t', t)); else toast(`${t} 를 쓰는 사양서가 ${scopeLabel()} 안에 없습니다`);
+    if (c) go(link('c', t, c)); else if (TBL[t] || tdT(t)) go(link('t', t)); else toast(`${t} 를 쓰는 사양서가 ${scopeLabel()} 안에 없습니다`);
   };
+  if (impPre) { impPre = ''; const q = $('impQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
   $('impGo').onclick = goImp;
   $('impQ').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) goImp(); };
 }
@@ -1790,35 +1849,65 @@ function checkData() {
   const flag = (m) => [...m.entries()].map(([k, g]) => ({ k, items: [...g.entries()].map(([v, o]) => ({ v, name: o.name, specs: [...o.specs].map((i) => S[i]) })).sort((a, b) => b.specs.length - a.specs.length) }))
     .filter((x) => x.items.length > 1 && new Set(x.items.flatMap((i) => i.specs)).size > 1 && x.items.some((a) => x.items.some((b) => a !== b && a.specs.map((s) => s.i).sort().join() !== b.specs.map((s) => s.i).sort().join())))
     .sort((a, b) => b.items.length - a.items.length || new Set(b.items.flatMap((i) => i.specs)).size - new Set(a.items.flatMap((i) => i.specs)).size || a.k.localeCompare(b.k));
-  return { A: flag(A), B: flag(B), C: flag(C) };
+  // ④ 사전에 없는 컬럼 ⑤ 테이블 이름 다름 — 테이블 사전(AI 정리)에 넣은 테이블만 견준다
+  const Dm = new Map(), Em = new Map();
+  SCs.forEach((s) => {
+    s.columns.forEach((c) => {
+      if (!c.tbl) return;
+      const dt = tdT(c.tbl, s.project); if (!tdHasCols(dt)) return;
+      tdIds(colOf(c)).forEach((col) => {
+        if (dt.cols[col]) return;
+        const k = tdUp(c.tbl) + '.' + col;
+        if (!Dm.has(k)) Dm.set(k, { k, dt, labels: new Set(), specs: new Set() });
+        const g = Dm.get(k); if (c.label) g.labels.add(c.label); g.specs.add(s.i);
+      });
+    });
+    s.tables.forEach((t) => {
+      if (!t.id || !t.name || t.nameFrom) return;
+      const dn = tdName(t.id, s.project); if (!dn || tdNz(dn) === tdNz(t.name)) return;
+      const k = tdUp(t.id);
+      if (!Em.has(k)) Em.set(k, { dn, names: new Map() });
+      const g = Em.get(k); if (!g.names.has(t.name)) g.names.set(t.name, new Set()); g.names.get(t.name).add(s.i);
+    });
+  });
+  const Dl = [...Dm.values()].map((g) => { const col = g.k.split('.')[1]; return { k: g.k, sug: tdSimilar(g.dt, col, [...g.labels]), items: [{ v: col, name: labelsTxt([...g.labels]) || '-', specs: [...g.specs].map((i) => S[i]) }] }; })
+    .sort((a, b) => b.items[0].specs.length - a.items[0].specs.length || a.k.localeCompare(b.k));
+  const El = [...Em.entries()].map(([k, g]) => ({ k, items: [{ v: g.dn, name: g.dn, dict: true, specs: [] }, ...[...g.names.entries()].map(([n, ss]) => ({ v: n, name: n, specs: [...ss].map((i) => S[i]) })).sort((a, b) => b.specs.length - a.specs.length)] }))
+    .sort((a, b) => a.k.localeCompare(b.k));
+  return { A: flag(A), B: flag(B), C: flag(C), D: Dl, E: El };
 }
 let chkTab = 'A', chkQ = '';
 const CHK = {
   A: { t: '같은 컬럼 · 다른 이름', d: '같은 테이블.컬럼을 화면마다 다른 이름으로 부릅니다. 가장 많이 쓴 이름(맨 위)으로 맞출지 보세요.', k: '테이블.컬럼', v: '화면 이름' },
   B: { t: '같은 이름 · 다른 컬럼', d: '같은 화면 이름이 서로 다른 컬럼을 가리킵니다. 뜻이 다르면 이름을 나누고, 같으면 컬럼을 맞추세요.', k: '화면 이름', v: '컬럼' },
   C: { t: '같은 칸 · 다른 콤보', d: '같은 이름의 칸이 서로 다른 콤보 · 공통코드 서비스를 씁니다. 같은 코드를 써야 하는지 보세요.', k: '칸 이름', v: '콤보 서비스' },
+  D: { t: '사전에 없는 컬럼', d: '사양서가 쓰는 컬럼이 테이블 사전에 없습니다. 오타인지, 사전에서 빠졌는지 보세요. 비슷한 컬럼이 있으면 함께 보입니다.', k: '테이블.컬럼', v: '화면 이름', td: 1 },
+  E: { t: '테이블 이름 다름', d: '사양서에 적은 테이블 이름이 테이블 사전과 다릅니다. 맨 위가 사전 이름입니다.', k: '테이블', v: '테이블 이름', td: 1 },
 };
 function renderCheck() {
   const D = checkData();
   if (!CHK[chkTab]) chkTab = 'A';
   const list = D[chkTab].filter((x) => !chkQ || has(x.k, chkQ) || x.items.some((i) => has(i.name, chkQ) || has(i.v, chkQ) || i.specs.some((s) => has(s.name, chkQ))));
-  const shown = (i) => (chkTab === 'A' ? i.name : i.v);
+  const shown = (i) => (chkTab === 'A' || chkTab === 'D' ? i.name : i.v);
+  const noTd = CHK[chkTab].td && !Object.keys(TD.all).length;
+  const kTxt = (x) => (chkTab === 'A' || chkTab === 'D' || chkTab === 'E' ? x.k : x.items[0].name);
   $('app').innerHTML = `
   ${toolCrumb('일관성 검사')}
   <div class="card dhero" style="--mc:var(--k-cmb)"><h1>일관성 검사</h1>
     <div class="ov">사양서끼리 <b>이름 · 컬럼 · 콤보가 어긋난 곳</b>을 찾습니다.<br><span class="muted small">틀렸다는 뜻은 아닙니다 — 맞출지 사람이 판단합니다. 최신 판 · ${esc(scopeLabel())} 기준.</span></div>
     <div class="kpis">${Object.entries(CHK).map(([k, o]) => `<div class="kpi click${chkTab === k ? ' on' : ''}" data-ck="${k}"><div class="v">${D[k].length}</div><div class="l">${o.t}</div></div>`).join('')}</div></div>
   <div class="card" style="margin-top:14px"><div class="ch">${CHK[chkTab].t} <span class="muted">${list.length}건</span><span class="r"><button class="btn sm" id="chkX">엑셀로 받기</button></span></div><div class="cb">
-    <div class="muted small" style="margin-bottom:10px">${CHK[chkTab].d}</div>
+    <div class="muted small" style="margin-bottom:10px">${sent(CHK[chkTab].d)}</div>
     <div class="filterline"><input id="chkQ" placeholder="목록에서 찾기 — 컬럼 · 이름 · 화면" value="${esc(chkQ)}"></div>
-    ${list.length ? `<div class="chk">${list.slice(0, 400).map((x) => `<div class="chkrow"><div class="chkk">${chkTab === 'A' ? `<a class="mono" onclick="go('${link('c', ...x.k.split('.'))}')" title="컬럼 영향도">${esc(x.k)}</a>` : `<b>${esc(x.items[0].name)}</b>`}<span class="muted small">${x.items.length}가지</span></div>
-      <div class="chkv">${x.items.map((i, n) => `<div class="chki"><span class="chkn${n ? '' : ' top'}" title="${n ? '' : '가장 많이 쓴 것'}">${chkTab === 'C' || chkTab === 'B' ? `<code>${esc(shown(i))}</code>` : esc(shown(i))}</span><span class="muted small">${i.specs.length}건</span><span class="chks">${i.specs.slice(0, 8).map((s) => `<a onclick="go('${link('s', s.key, chkTab === 'C' ? 'logic' : 'col')}')">${esc(s.name)}</a>`).join('')}${i.specs.length > 8 ? `<span class="muted small">외 ${i.specs.length - 8}</span>` : ''}</span></div>`).join('')}</div></div>`).join('')}
+    ${noTd ? `<div class="empty" style="padding:24px">테이블 사전이 아직 없습니다.<br><span class="small">AI 정리로 테이블 정보를 넣으면</span><br><span class="small">사양서와 사전이 다른 곳을 찾습니다.</span><br><button class="btn pri" style="margin-top:10px" onclick="go('#/ai/tbl')">AI 정리 — 테이블 정보</button></div>`
+      : list.length ? `<div class="chk">${list.slice(0, 400).map((x) => `<div class="chkrow"><div class="chkk">${chkTab === 'A' || chkTab === 'D' ? `<a class="mono" onclick="go('${link('c', ...x.k.split('.'))}')" title="컬럼 영향도">${esc(x.k)}</a>` : chkTab === 'E' ? `<a class="mono" onclick="go('${link('t', x.k)}')" title="테이블 보기">${esc(x.k)}</a>` : `<b>${esc(x.items[0].name)}</b>`}<span class="muted small">${chkTab === 'D' ? '사전에 없음' : x.items.length + '가지'}</span>${x.sug ? `<span class="chip warn" title="테이블 사전에서 찾은 비슷한 컬럼">비슷한 컬럼&nbsp;<a class="mono" onclick="go('${link('c', x.k.split('.')[0], x.sug)}')">${esc(x.sug)}</a></span>` : ''}</div>
+      <div class="chkv">${x.items.map((i, n) => `<div class="chki"><span class="chkn${n ? '' : ' top'}" title="${n ? '' : chkTab === 'E' ? '테이블 사전 이름' : chkTab === 'D' ? '이 컬럼을 쓰는 화면 칸' : '가장 많이 쓴 것'}">${chkTab === 'C' || chkTab === 'B' ? `<code>${esc(shown(i))}</code>` : esc(shown(i))}</span>${i.dict ? '<span class="chip ok">테이블 사전</span>' : `<span class="muted small">${i.specs.length}건</span>`}<span class="chks">${i.specs.slice(0, 8).map((s) => `<a onclick="go('${link('s', s.key, chkTab === 'C' ? 'logic' : 'col')}')">${esc(s.name)}</a>`).join('')}${i.specs.length > 8 ? `<span class="muted small">외 ${i.specs.length - 8}</span>` : ''}</span></div>`).join('')}</div></div>`).join('')}
       ${list.length > 400 ? `<div class="muted small" style="margin-top:8px">앞 400건만 보입니다 — 목록에서 찾기 칸으로 좁히거나 엑셀로 받으세요.</div>` : ''}</div>`
       : '<div class="empty" style="padding:24px">어긋난 곳이 없습니다.</div>'}</div></div>`;
   document.querySelectorAll('[data-ck]').forEach((b) => (b.onclick = () => { chkTab = b.dataset.ck; renderCheck(); }));
   $('chkQ').oninput = (e) => { chkQ = e.target.value.trim(); const p = e.target.selectionStart; renderCheck(); const i = $('chkQ'); i.focus(); i.setSelectionRange(p, p); };
   $('chkX').onclick = () => xlsxDownload(`일관성검사_${CHK[chkTab].t.replace(/[ ·]+/g, '_')}_${todayTxt()}.xlsx`, [CHK[chkTab].k, CHK[chkTab].v, '사양서 수', '사양서'],
-    list.flatMap((x) => x.items.map((i) => [chkTab === 'A' ? x.k : x.items[0].name, shown(i), i.specs.length, i.specs.map((s) => s.name).join(', ')])));
+    list.flatMap((x) => x.items.map((i) => [kTxt(x), i.dict ? `${shown(i)} (테이블 사전)` : shown(i), i.specs.length, i.specs.map((s) => s.name).join(', ')])));
 }
 
 /* ---------------- 진척 현황판 ---------------- */
@@ -2526,7 +2615,7 @@ function tabEv(s) {
   const nSrc = EV.srcs.length, noIdx = !evData();
   $('tb').innerHTML = `
     <div class="evbar"><span class="muted small">회의록 · 교육 보고서에서 이 사양서를 만든 까닭을 잇습니다.<br>맞음 · 아님 · 메모 · 직접 추가는 프로젝트 폴더 <code>_근거</code> 에 바로 저장됩니다${DEMO ? ' (예시 데이터는 화면에만)' : ''}.</span>
-      <span class="r"><button class="btn sm pri" onclick="evAdd(${esc(JSON.stringify(s.key))})">+ 직접 추가</button><button class="btn sm" onclick="go('#/settings/ev')">근거 자료 넣기</button><button class="btn sm" onclick="go('#/evidence')">근거 확인 전체</button></span></div>
+      <span class="r"><button class="btn sm pri" onclick="evAdd(${esc(JSON.stringify(s.key))})">+ 직접 추가</button><button class="btn sm" onclick="go('#/ai/ev')">AI 로 정리</button><button class="btn sm" onclick="go('#/settings/ev')">근거 자료 넣기</button><button class="btn sm" onclick="go('#/evidence')">근거 확인 전체</button></span></div>
     ${noIdx ? '<div class="empty" style="padding:22px">근거 기능을 쓰려면 동기화를 한 번 해 주세요.</div>' : ''}
     ${ok.length ? `<div class="sec">확인된 근거 ${ok.length}</div>${evGroups(ok, {})}` : ''}
     ${cand.length ? `<div class="sec">후보 ${cand.length} <span class="muted small" style="font-weight:500">— 맞으면 ✓ 맞음 · 아니면 ✕ 아님 (아님은 다시 잇지 않음)</span></div>${evGroups(cand, {})}` : ''}
@@ -2548,7 +2637,7 @@ function renderEvidence() {
   ${toolCrumb('근거 확인')}
   <div class="card dhero" style="--mc:var(--k-tbl)"><h1>근거 확인</h1>
     <div class="ov">회의록 · 교육 보고서의 줄과 사양서를 잇습니다.<br>후보를 보고 <b>✓ 맞음</b> · <b>✕ 아님</b>을 누르면 바로 저장됩니다.<br><span class="muted small">후보 = 자료 줄에 화면 이름 · 프로그램ID · 요구ID · 드문 컬럼 라벨이 나온 사양서(같은 프로젝트 · 최신 판) · 아님은 다시 잇지 않음 · 저장 = 프로젝트 폴더 _근거/_연결.json${DEMO ? ' · 예시 데이터는 화면에만' : ''}</span></div>
-    <div class="acts"><button class="btn pri" onclick="go('#/settings/ev')">근거 자료 넣기</button></div>
+    <div class="acts"><button class="btn pri" onclick="go('#/ai/ev')">AI 로 정리</button><button class="btn" onclick="go('#/settings/ev')">근거 자료 넣기</button></div>
     <div class="kpis">${kp('cand', n.cand, '확인 대기 후보')}${kp('ok', n.ok, '확인됨')}${kp('no', n.no, '아님')}${kp('', all.length, '모두')}<div class="kpi"><div class="v">${srcs.length}</div><div class="l">넣은 자료</div></div></div></div>
   <div class="card" style="margin-top:14px"><div class="ch">${lab} <span class="muted">${list.length}줄</span><span class="r"><button class="btn sm" id="evX"${list.length ? '' : ' disabled'}>엑셀로 받기</button></span></div><div class="cb">
     <div class="filterline"><input id="evQ" placeholder="목록에서 찾기 — 자료 글 · 화면 이름 · 회의 제목 · 메모" value="${esc(evQ)}"></div>
@@ -2729,6 +2818,585 @@ window.evDelManual = async (n) => {
   try { await evStore(x.home, (j) => { j.manual = j.manual.filter((o) => o.id !== x.mid); }); evRedraw('지웠습니다'); }
   catch (e) { toast(e.message || String(e)); }
 };
+/* ======================================================================
+ * 테이블 사전 — AI 정리로 넣은 테이블 · 컬럼 정보
+ * 파일 = 프로젝트 자리의 _테이블/테이블사전.json (+ 붙여 넣은 원문 _테이블/원문/) · 동기화 때 IDX.tdict.stores[자리] 로 읽는다.
+ * 보일 때는 고객 프로젝트(묶음이면 묶음)마다 합친다. 사양서 파일은 고치지 않는다.
+ * 같은 테이블을 다시 넣으면 빈 칸이 아닌 값만 바꾼다(결과에 없는 컬럼은 지우지 않음).
+ * ====================================================================== */
+let TD = { byP: {}, all: {}, last: '' }, TD_RAW = {};
+const tdData = () => (IDX && IDX.tdict) || null;
+const TD_TF = ['name', 'module', 'kind', 'desc', 'src']; // 테이블 머리 칸
+const TD_CF = ['name', 'type', 'req', 'ref', 'desc']; // 컬럼 칸
+const TD_FW = { name: '이름', module: '모듈', kind: '구분', desc: '설명', src: '출처', keys: '키', type: '타입', req: '필수', ref: '코드·참조', rel: '관계' };
+const tdUp = (x) => String(x || '').trim().toUpperCase();
+const tdNz = (x) => String(x || '').replace(/\s/g, '').toLowerCase();
+const tdRelK = (r) => `${r.dir === 'in' ? 'in' : 'out'}|${tdUp(r.to)}|${tdUp(r.on)}`;
+/* 사전 하나(book)에 테이블 하나를 합친다 — 빈 칸이 아닌 값만 덮는다 */
+function tdMerge(book, t) {
+  const o = book[t.id] || (book[t.id] = { id: t.id, cols: {}, order: [], rels: [], keys: [] });
+  TD_TF.concat('at').forEach((f) => { if (t[f]) o[f] = t[f]; });
+  if (t.keys && t.keys.length) o.keys = [...t.keys];
+  (t.order && t.order.length ? t.order : Object.keys(t.cols || {})).forEach((cid) => {
+    const c = (t.cols || {})[cid]; if (!c) return;
+    const x = o.cols[cid] || (o.cols[cid] = { id: cid });
+    TD_CF.forEach((f) => { if (c[f]) x[f] = c[f]; });
+    if (!o.order.includes(cid)) o.order.push(cid);
+  });
+  (t.rels || []).forEach((r) => { if (r && r.to && !o.rels.some((y) => tdRelK(y) === tdRelK(r))) o.rels.push({ ...r }); });
+  return o;
+}
+const tdStoreAt = (j) => String(((j && j.history) || [])[0] ? j.history[0].at || '' : '');
+function buildTdict() {
+  TD = { byP: {}, all: {}, last: '' };
+  const D = tdData(), homes = (evData() && evData().homes) || [];
+  if (D) {
+    D.stores = D.stores || {};
+    // 오래된 자리부터 합친다 — 같은 칸은 나중에 넣은 값이 이긴다
+    Object.entries(D.stores).map(([ref, j]) => ({ ref, j, at: tdStoreAt(j) })).sort((a, b) => a.at.localeCompare(b.at)).forEach(({ ref, j, at }) => {
+      const h = homes.find((x) => x.ref === ref), p = h ? evP(h.project) : '';
+      const bp = TD.byP[p] || (TD.byP[p] = {});
+      Object.values((j && j.tables) || {}).forEach((t) => { tdMerge(bp, t); tdMerge(TD.all, t); });
+      if (at > TD.last) TD.last = at;
+    });
+  }
+  S.forEach((s) => delete s._xt); // 검색 글에 사전 이름이 들어가므로 다시 만든다
+}
+/* 사전 고르기 — p 를 주면 그 프로젝트(묶음) · 안 주면 지금 범위(전체 프로젝트면 모두 합친 것) */
+function tdBook(p) { if (p === undefined) p = scope && scope[0] === 'p' ? scope.slice(2) : null; return p == null ? TD.all : TD.byP[p] || {}; }
+const tdT = (id, p) => tdBook(p)[tdUp(id)] || null;
+const tdHasCols = (t) => !!(t && t.order && t.order.length);
+const tdName = (id, p) => { const t = tdT(id, p); return (t && t.name) || ''; };
+/* 사양서 한 칸의 컬럼 글 → 컬럼 ID 들 (예: 「ITEM_ACCT · MAJOR_SL_CD」 → 두 개) · ID 꼴이 아닌 글(식 · 설명)은 뺀다 */
+const tdIds = (txt) => [...new Set(String(txt || '').split(/\s*[·,\/]\s*|\s+/).map((x) => x.trim().toUpperCase().replace(/^[A-Z0-9_]+\./, '')).filter((x) => /^[A-Z_][A-Z0-9_$#]*$/.test(x)))];
+const tdColName = (id, col, p) => { const t = tdT(id, p); if (!t || !col) return ''; const c = t.cols[tdUp(col)]; if (c) return c.name || ''; return tdIds(col).map((k) => (t.cols[k] && t.cols[k].name) || '').filter(Boolean).join(' · '); };
+const tdColTip = (c) => (c ? [c.name, c.type, c.req === 'Y' ? '필수' : '', c.ref].filter(Boolean).join(' · ') + (c.desc ? '\n' + c.desc : '') : '');
+function tdLev(a, b) {
+  a = a.slice(0, 40); b = b.slice(0, 40);
+  let p = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) { const q = [i]; for (let j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = q; }
+  return p[b.length];
+}
+/* 사전에 없는 컬럼의 비슷한 컬럼 — ① 사전 컬럼 이름 = 화면 라벨 ② ID 가 한두 글자만 다름 ③ 앞이 같음 */
+function tdSimilar(t, col, labels) {
+  if (!tdHasCols(t)) return '';
+  const C = tdUp(col), lz = (labels || []).map(tdNz).filter(Boolean);
+  const byName = t.order.find((c) => c !== C && t.cols[c] && t.cols[c].name && lz.includes(tdNz(t.cols[c].name)));
+  if (byName) return byName;
+  let best = '', bd = 99;
+  t.order.forEach((c) => { if (c === C) return; const d = tdLev(C, c); if (d < bd) { bd = d; best = c; } });
+  if (best && bd <= (C.length >= 8 ? 2 : 1)) return best;
+  // 앞 · 뒤가 같음 — 예) CHG_DLVY_DT ↔ DLVY_DT (뒤는 _ 경계에서만)
+  const near = (a, b) => a.length >= 5 && b.length >= 5 && (a.startsWith(b) || b.startsWith(a) || a.endsWith('_' + b) || b.endsWith('_' + a));
+  return t.order.find((c) => c !== C && near(c, C)) || '';
+}
+let tdSaveT = 0;
+function tdPersist() { if (DEMO || !IDX) return; clearTimeout(tdSaveT); const ix = IDX; tdSaveT = setTimeout(() => SF.set('tdpatch', { builtAt: ix.builtAt, tdict: ix.tdict }), 400); }
+
+/* ---- 「@@테이블 v1」 결과 읽기 → { tables, errs:[{ n: 줄 번호, t: 글 }] } ---- */
+const TD_HK = { 이름: 'name', 테이블명: 'name', 한글명: 'name', 모듈: 'module', 업무: 'module', 구분: 'kind', 종류: 'kind', 유형: 'kind', 설명: 'desc', 키: 'keys', pk: 'keys', 기본키: 'keys', 출처: 'src', 자료: 'src', 파일: 'src' };
+function tdParse(text) {
+  const tables = [], errs = [];
+  let t = null, sec = '';
+  const v = (x) => { const s = String(x == null ? '' : x).replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim(); return /^(-|—|없음|\(없음\)|null|n\/a)$/i.test(s) ? '' : s; };
+  const req = (x) => { const s = v(x).toUpperCase(); return /^(Y|YES|O|●|필수|NOT\s*NULL|NN|TRUE|1)$/.test(s) ? 'Y' : /^(N|NO|X|선택|NULL|FALSE|0)$/.test(s) ? 'N' : ''; };
+  String(text || '').replace(/\r\n?/g, '\n').split('\n').forEach((l0, i) => {
+    const l = l0.replace(/^\s*(?:>\s*)+/, '').replace(/\*\*|__/g, '').trim();
+    if (!l || /^```/.test(l) || /^@@/.test(l)) return;
+    const tm = l.match(/^={3,}\s*테이블\s*[:：]?\s*\[?`?([A-Za-z][A-Za-z0-9_$#.]*)`?\]?/);
+    if (tm) { const id = tdUp(tm[1].split('.').pop()); t = { id, cols: {}, order: [], rels: [], keys: [] }; tables.push(t); sec = ''; return; }
+    if (/^={3,}/.test(l)) { t = null; errs.push({ n: i + 1, t: l }); return; }
+    if (!t) return;
+    const sm = l.match(/^-{3,}\s*(컬럼|관계)?/);
+    if (sm) { sec = sm[1] === '컬럼' ? 'col' : sm[1] === '관계' ? 'rel' : ''; return; }
+    const rm = l.match(/^[-*•]?\s*(→|->|=>|⇒|←|<-)\s*(.+)$/);
+    if (rm || sec === 'rel') {
+      if (!rm) { errs.push({ n: i + 1, t: l }); return; }
+      const ps = rm[2].split(/\s*[|｜]\s*/), to = tdUp(String(ps[0] || '').replace(/[[\]`]/g, '').trim().split(/\s/)[0].split('.').pop());
+      if (!/^[A-Z][A-Z0-9_$#]*$/.test(to)) { errs.push({ n: i + 1, t: l }); return; }
+      const r = { to, dir: /←|<-/.test(rm[1]) ? 'in' : 'out', on: v(ps[1]), card: v(ps[2]) };
+      if (v(ps.slice(3).join(' | '))) r.desc = v(ps.slice(3).join(' | '));
+      if (!t.rels.some((y) => tdRelK(y) === tdRelK(r))) t.rels.push(r);
+      return;
+    }
+    if (sec === 'col') {
+      const ps = l.replace(/^[-*•]\s+/, '').replace(/^\|/, '').replace(/\|$/, '').split(/\s*[|｜]\s*/);
+      const id = tdUp(String(ps[0] || '').replace(/[`[\]]/g, ''));
+      if (/^:?-{2,}:?$/.test(id) || (/^(ID|컬럼|컬럼ID|COLUMN)$/i.test(id) && /이름|명|NAME/i.test(ps[1] || ''))) return; // 머리 줄 · 표 구분 줄
+      if (!/^[A-Z_][A-Z0-9_$#]*$/.test(id) || ps.length < 2) { errs.push({ n: i + 1, t: l }); return; }
+      const c = { id, name: v(ps[1]), type: v(ps[2]).toUpperCase().replace(/\s+/g, ''), req: req(ps[3]), ref: v(ps[4]), desc: v(ps.slice(5).join(' | ')) };
+      Object.keys(c).forEach((k) => { if (!c[k]) delete c[k]; }); c.id = id;
+      t.cols[id] = { ...(t.cols[id] || {}), ...c };
+      if (!t.order.includes(id)) t.order.push(id);
+      return;
+    }
+    const hm = l.match(/^[-*•]?\s*([가-힣A-Za-z]{1,5})\s*[:：]\s*(.*)$/);
+    const f = hm && TD_HK[hm[1].toLowerCase()];
+    if (f) {
+      const val = v(hm[2]); if (!val) return;
+      if (f === 'keys') t.keys = [...new Set(val.split(/\s*[,，·+/]\s*|\s+/).map((x) => tdUp(x.replace(/[`[\]()]/g, ''))).filter((x) => /^[A-Z_][A-Z0-9_$#]*$/.test(x)))];
+      else t[f] = val.slice(0, f === 'desc' ? 400 : 120);
+      return;
+    }
+    errs.push({ n: i + 1, t: l });
+  });
+  return { tables, errs };
+}
+/* 넣을 자리의 지금 값과 견줌 → { st: new | chg | same, add, chg, ch:[{ k: a | c, c?, f?, o?, n }] } */
+function tdDiff(cur, t) {
+  const ch = [];
+  if (!cur) return { st: 'new', add: t.order.length, chg: 0, ch };
+  ['name', 'module', 'kind', 'desc'].forEach((f) => { if (t[f] && t[f] !== (cur[f] || '')) ch.push({ k: 'c', f, o: cur[f] || '', n: t[f] }); });
+  if (t.keys.length && t.keys.join(',') !== (cur.keys || []).join(',')) ch.push({ k: 'c', f: 'keys', o: (cur.keys || []).join(', '), n: t.keys.join(', ') });
+  let add = 0, chg = 0;
+  t.order.forEach((cid) => {
+    const c = t.cols[cid], x = (cur.cols || {})[cid];
+    if (!x) { add++; ch.push({ k: 'a', c: cid, n: [c.name, c.type].filter(Boolean).join(' · ') }); return; }
+    let any = false;
+    TD_CF.forEach((f) => { if (c[f] && c[f] !== (x[f] || '')) { any = true; ch.push({ k: 'c', c: cid, f, o: x[f] || '', n: c[f] }); } });
+    if (any) chg++;
+  });
+  t.rels.forEach((r) => { if (!(cur.rels || []).some((y) => tdRelK(y) === tdRelK(r))) ch.push({ k: 'a', f: 'rel', n: `${r.dir === 'in' ? '←' : '→'} ${r.to}${r.on ? ' · ' + r.on : ''}` }); });
+  return { st: ch.length ? 'chg' : 'same', add, chg, ch };
+}
+/* 고친 것을 사전 파일(j)에 넣는다 — 되돌리기용으로 바꾸기 전 값을 기록에 남긴다 */
+function tdApply(j, pick, meta) {
+  const ch = []; let nNew = 0, nChg = 0;
+  pick.forEach(({ t }) => {
+    let o = j.tables[t.id]; const isNew = !o; let any = isNew;
+    if (isNew) { o = j.tables[t.id] = { id: t.id, cols: {}, order: [], rels: [], keys: [] }; ch.push({ t: t.id, f: '*', o: null }); }
+    TD_TF.forEach((f) => { if (t[f] && t[f] !== o[f]) { if (!isNew) ch.push({ t: t.id, f, o: o[f] ?? null }); o[f] = t[f]; any = true; } });
+    if (t.keys.length && t.keys.join(',') !== (o.keys || []).join(',')) { if (!isNew) ch.push({ t: t.id, f: 'keys', o: [...(o.keys || [])] }); o.keys = [...t.keys]; any = true; }
+    t.order.forEach((cid) => {
+      const c = t.cols[cid]; let x = o.cols[cid]; const nc = !x;
+      if (nc) { x = o.cols[cid] = { id: cid }; o.order.push(cid); if (!isNew) ch.push({ t: t.id, c: cid, f: '*', o: null }); any = true; }
+      TD_CF.forEach((f) => { if (c[f] && c[f] !== x[f]) { if (!isNew && !nc) ch.push({ t: t.id, c: cid, f, o: x[f] ?? null }); x[f] = c[f]; any = true; } });
+    });
+    t.rels.forEach((r) => { if (!o.rels.some((y) => tdRelK(y) === tdRelK(r))) { o.rels.push({ ...r }); if (!isNew) ch.push({ t: t.id, f: 'rel', r: tdRelK(r) }); any = true; } });
+    if (!any) return;
+    if (!isNew) ch.push({ t: t.id, f: 'at', o: o.at ?? null }, { t: t.id, f: 'by', o: o.by ?? null });
+    o.at = meta.day; o.by = 'ai';
+    if (isNew) nNew++; else nChg++;
+  });
+  j.history.unshift({ id: meta.id, at: meta.at, file: meta.file, src: meta.src || '', n: { add: nNew, chg: nChg }, tables: pick.map((x) => x.t.id), changes: ch });
+  j.history = j.history.slice(0, 50);
+  return { nNew, nChg };
+}
+function tdRevert(j, chs) {
+  [...chs].reverse().forEach((x) => {
+    const t = j.tables[x.t]; if (!t) return;
+    if (x.f === '*' && !x.c) { delete j.tables[x.t]; return; }
+    if (x.c) {
+      if (x.f === '*') { delete t.cols[x.c]; t.order = (t.order || []).filter((c) => c !== x.c); return; }
+      const c = t.cols[x.c]; if (!c) return;
+      if (x.o == null) delete c[x.f]; else c[x.f] = x.o;
+      return;
+    }
+    if (x.f === 'rel') { t.rels = (t.rels || []).filter((r) => tdRelK(r) !== x.r); return; }
+    if (x.f === 'keys') { t.keys = Array.isArray(x.o) ? x.o : []; return; }
+    if (x.o == null) delete t[x.f]; else t[x.f] = x.o;
+  });
+}
+
+/* ======================================================================
+ * AI 정리 — ① 종류 · 저장할 곳 ② 프롬프트 복사 ③ AI 에 보내기 ④ 결과 붙여 넣기 ⑤ 확인 후 저장
+ * 화면 · 단계 · 기록은 같이 쓰고, 종류(AIK)마다 프롬프트 · 결과 읽기 · 미리 보기 · 저장만 따로 둔다.
+ * 붙여 넣는 칸은 하나 — 결과 첫 줄(@@테이블 v1 · @@근거 v1)로 종류를 알아본다.
+ * ====================================================================== */
+const AIK = {
+  ev: { t: '근거 자료', c: 'var(--k-tbl)', i: ICO.evidence, d: ['회의록 · 교육 자료에서', '사양서의 근거를 뽑아 잇습니다.'], f: '첨부: 노션 .md · 워드 · PDF · 메모', h: '@@근거 v1', mark: /@@\s*근거\s*v\d/, blkG: /^\s*={3,}\s*자료/gm,
+    files: [['회의록 · 교육 자료', '.md'], ['워드 문서', '.docx'], ['PDF', '.pdf'], ['메모 · 붙여 넣은 글', '.txt']] },
+  tbl: { t: '테이블 정보', c: 'var(--k-col)', i: ICO.table, d: ['테이블 정의서 · DDL · ERD 에서', '테이블과 컬럼 정보를 뽑습니다.'], f: '첨부: 정의서 .xlsx · DDL .sql · ERD .pdf', h: '@@테이블 v1', isNew: true, mark: /@@\s*테이블\s*v\d/, blkG: /^\s*={3,}\s*테이블/gm,
+    files: [['테이블 정의서', '.xlsx'], ['DDL 스크립트', '.sql'], ['ERD · DB 문서', '.pdf'], ['사양서', '.xlsx']] },
+};
+let aiKind = ls.get('sf.aikind') === 'tbl' ? 'tbl' : 'ev', aiTxt = '', aiCopied = false, aiDone = null;
+const aiOpt = { all: false, fill: true };
+let TDP = null; // 읽은 테이블 결과 { items, errs, text }
+let tdTgtSel = ls.get('sf.tdtgt') || '';
+function aiDetect(v) {
+  v = String(v || '');
+  if (!v.trim()) return { k: '', n: 0 };
+  const k = AIK.tbl.mark.test(v) ? 'tbl' : AIK.ev.mark.test(v) ? 'ev' : /^\s*={3,}\s*테이블/m.test(v) ? 'tbl' : /^\s*={3,}\s*자료/m.test(v) ? 'ev' : '';
+  return { k, n: k ? (v.match(AIK[k].blkG) || []).length : 0 };
+}
+/* 테이블 정보를 넣을 곳 — 묶음 전체 · 묶지 않은 프로젝트(묶음 안 낱 프로젝트는 묶음 사전을 같이 쓰므로 빼고) */
+const tdTargets = () => (evData() ? evTargets().filter((t) => !t.group) : []);
+const tdPKey = (t) => (t.key[0] === 'g' ? t.key.slice(2) : evP(t.key.slice(2)));
+function tdPickTgt() {
+  const ts = tdTargets();
+  let t = ts.find((x) => x.key === tdTgtSel);
+  if (!t) { const sp = scope && scope[0] === 'p' ? scope.slice(2) : ''; t = (sp && ts.find((x) => tdPKey(x) === sp)) || ts[0] || null; tdTgtSel = t ? t.key : ''; }
+  return t;
+}
+function tdHomeOf(t) { if (!t) return null; const st = (tdData() || {}).stores || {}; return t.homes.find((h) => st[h.ref]) || t.homes[0] || null; }
+const tdHomeTxt = (h) => (h ? `${h.rootName || ''}${h.rel ? '/' + h.rel : ''}/${SF.TD_DIR}` : '');
+/* 대상 사양서가 쓰는 테이블 — 테이블 표 · 화면 컬럼 · 쿼리 */
+function tdPoolTables(tg) {
+  const m = new Map();
+  const get = (id) => { id = tdUp(id); if (!m.has(id)) m.set(id, { id, name: '', cols: new Set(), specs: new Set() }); return m.get(id); };
+  ((tg && tg.pool) || []).forEach((s) => {
+    s.tables.forEach((t) => { if (!t.id) return; const e = get(t.id); if (!e.name && t.name && !t.nameFrom) e.name = t.name; e.specs.add(s.key); });
+    s.columns.forEach((c) => { if (!c.tbl) return; const e = get(c.tbl); e.specs.add(s.key); tdIds(colOf(c)).forEach((k) => e.cols.add(k)); });
+    Object.keys(s.sqlTables || {}).forEach((id) => get(id).specs.add(s.key));
+  });
+  return [...m.values()].filter((e) => /^[A-Z][A-Z0-9_$#]*$/.test(e.id)).sort((a, b) => b.specs.size - a.specs.size || a.id.localeCompare(b.id));
+}
+function tdGaps(e, d) {
+  const g = ['name', 'module', 'kind', 'desc'].filter((f) => !d[f]).map((f) => TD_FW[f]);
+  if (!(d.keys || []).length) g.push('키');
+  const miss = [...e.cols].filter((c) => !d.cols[c]);
+  if (miss.length) g.push(`컬럼 ${miss.slice(0, 15).join(', ')}${miss.length > 15 ? ` 외 ${miss.length - 15}` : ''}`);
+  const half = d.order.filter((c) => d.cols[c] && (!d.cols[c].name || !d.cols[c].type)).length;
+  if (half) g.push(`이름 · 타입이 빈 컬럼 ${half}개`);
+  if (!(d.rels || []).length) g.push('관계');
+  return g;
+}
+function tdPromptParts(tg) {
+  const book = tg ? TD.byP[tdPKey(tg)] || {} : {};
+  const all = tdPoolTables(tg);
+  const done = aiOpt.fill ? all.filter((e) => book[e.id]) : [];
+  const find = all.filter((e) => !done.includes(e));
+  const gaps = done.map((e) => ({ e, g: tdGaps(e, book[e.id]) })).filter((x) => x.g.length);
+  return { all, done, find, gaps };
+}
+function tdPrompt(tg) {
+  const { find, gaps } = tdPromptParts(tg);
+  const who = tg.key[0] === 'g' ? `${pName(tg.grp)} (${tg.members.map(pName).join(' + ')})` : tg.title;
+  const line = (e) => `- ${e.id} · ${e.name || '(이름 없음)'}${e.cols.size ? ` · ${[...e.cols].slice(0, 30).join(', ')}${e.cols.size > 30 ? ` 외 ${e.cols.size - 30}` : ''}` : ''}`;
+  return `너는 ERP 구축 프로젝트의 DB 자료로 「테이블 사전」을 만드는 도우미다.
+이 메시지에 첨부한 파일(테이블 정의서 · DDL · ERD · DB 문서 · 사양서)을 모두 읽는다.
+${aiOpt.all ? '첨부 자료에 나오는 테이블을 모두 정리한다.' : '아래 「찾을 테이블」을 먼저 정리한다.\n그다음 첨부 자료에 있는 다른 테이블도 정리한다.'}
+「출력 형식」 그대로만 답한다.
+
+[규칙]
+1. 테이블 하나 = 「=== 테이블 <ID>」 블록 하나.
+   ID 는 DB 이름 그대로 대문자로 쓴다. 스키마(dbo.)는 뺀다.
+2. 머리 줄은 이름 · 모듈 · 구분 · 설명 · 키 · 출처 여섯 가지다.
+   이름 = 한글 테이블 이름.
+   모듈 = 영업 · 구매 · 재고 · 생산 · 품질 · 회계 · 공통 가운데 하나.
+   구분 = 마스터 · 트랜잭션 · 이력 · 코드 · 뷰 가운데 하나.
+   키 = PK 컬럼. 여럿이면 쉼표로 잇는다.
+   출처 = 정보를 읽은 파일 이름.
+3. 「--- 컬럼」 아래 한 줄에 컬럼 하나를 쓴다.
+   모양: ID | 이름 | 타입 | 필수 | 코드·참조 | 설명
+   타입은 VARCHAR(18) · NUMERIC(18,4) · DATETIME 꼴로 쓴다.
+   필수는 Y 또는 N 으로 쓴다.
+   코드·참조는 PK · 공통코드 <코드> · → 테이블.컬럼 꼴로 쓴다.
+   자료에 없는 칸은 비운다. 지어내지 않는다.
+   컬럼이 많아도 줄이지 않는다.
+4. 「--- 관계」 아래 한 줄에 관계 하나를 쓴다.
+   자식 테이블: → 테이블 | 잇는 컬럼 | 1:N
+   부모 테이블: ← 테이블 | 잇는 컬럼 | N:1
+5. 「이미 넣은 테이블」은 적힌 빈 칸만 채운다.
+   이미 있는 값은 다시 쓰지 않아도 된다.
+6. 답 전체를 코드 블록 하나(\`\`\`) 안에 쓴다. 앞뒤에 설명을 쓰지 않는다.
+   첫 줄은 「@@테이블 v1」, 끝 줄은 「@@끝」.
+   답이 길어 끊기면, 이어 쓸 때도 첫 줄 「@@테이블 v1」 부터 쓴다.
+
+[출력 형식] (아래 값은 모양을 보이기 위한 예)
+\`\`\`
+@@테이블 v1
+=== 테이블 S_SO_HDR
+이름: 수주 헤더
+모듈: 영업
+구분: 트랜잭션
+설명: 수주 한 건의 머리 정보
+키: SO_NO
+출처: 테이블정의서_영업.xlsx
+--- 컬럼
+SO_NO | 수주번호 | VARCHAR(18) | Y | PK | 자동 채번
+SO_TYPE | 수주형태 | VARCHAR(4) | Y | 공통코드 S0001 |
+SOLD_TO_PARTY | 주문처 | VARCHAR(10) | Y | → B_BIZ_PARTNER.BP_CD |
+--- 관계
+→ S_SO_DTL | SO_NO | 1:N
+@@끝
+\`\`\`
+${aiOpt.all ? '' : `
+[찾을 테이블] ${who} · ${find.length}개
+(테이블 ID · 사양서에 적힌 이름 · 사양서에서 쓰는 컬럼)
+${find.map(line).join('\n') || '- (없음)'}
+`}${gaps.length ? `
+[이미 넣은 테이블] ${gaps.length}개 — 빈 칸만
+${gaps.map((x) => `- ${x.e.id} · 빈 칸: ${x.g.join(' · ')}`).join('\n')}
+` : ''}`;
+}
+/* 결과 읽기 → TDP(미리 보기) */
+function tdRead(text) {
+  const tg = tdPickTgt();
+  if (!tg) { toast('저장할 곳을 고르세요.'); return 0; }
+  const { tables, errs } = tdParse(text);
+  if (!tables.length) { TDP = { items: [], errs, text }; toast('테이블을 읽지 못했습니다.\n「=== 테이블 <ID>」 줄이 있는지 확인해 주세요.'); return 0; }
+  const h = tdHomeOf(tg), cur = ((((tdData() || {}).stores || {})[h ? h.ref : '']) || { tables: {} }).tables || {};
+  const merged = {}; tables.forEach((t) => tdMerge(merged, t)); // 같은 테이블이 두 번 나오면 합친다
+  const used = new Map(tdPoolTables(tg).map((e) => [e.id, e]));
+  const items = Object.values(merged).map((t) => {
+    const d = tdDiff(cur[t.id], t), u = used.get(t.id);
+    const miss = u ? [...u.cols].filter((c) => !t.cols[c] && !(cur[t.id] && cur[t.id].cols[c])) : [];
+    return { t, ...d, nSpec: u ? u.specs.size : 0, miss, on: d.st !== 'same' };
+  }).sort((a, b) => ({ chg: 0, new: 1, same: 2 })[a.st] - ({ chg: 0, new: 1, same: 2 })[b.st] || b.nSpec - a.nSpec || a.t.id.localeCompare(b.t.id));
+  TDP = { items, errs, text };
+  const n = { new: 0, chg: 0, same: 0 }; items.forEach((x) => n[x.st]++);
+  toast(`테이블 ${items.length}개를 읽었습니다.\n새로 ${n.new} · 바뀜 ${n.chg} · 같음 ${n.same}${errs.length ? ` · 못 읽은 줄 ${errs.length}` : ''}`);
+  return items.length;
+}
+function tdPrevHtml() {
+  if (!TDP) return '<div class="muted small">「읽기」를 누르면 넣을 테이블이 여기에 보입니다.</div>';
+  const it = TDP.items, n = { new: 0, chg: 0, same: 0 }; it.forEach((x) => n[x.st]++);
+  const on = it.filter((x) => x.on && x.st !== 'same').length;
+  const FW = (f) => TD_FW[f] || f;
+  const err = TDP.errs.length ? `<div class="ai-err"><b>못 읽은 줄 ${TDP.errs.length}개</b><span class="muted small">형식에 맞지 않아 건너뛰었습니다.</span><span class="muted small">대개 프롬프트를 다시 복사해 보내면 맞습니다.</span>
+    <ul>${TDP.errs.slice(0, 8).map((e) => `<li><span class="muted">${e.n}번째 줄</span> <code>${esc(trim(e.t, 90))}</code></li>`).join('')}${TDP.errs.length > 8 ? `<li class="muted">외 ${TDP.errs.length - 8}줄</li>` : ''}</ul></div>` : '';
+  if (!it.length) return err || '<div class="muted small">읽은 테이블이 없습니다.</div>';
+  const st = { new: '<span class="chip ok">새로</span>', chg: '<span class="chip chg">바뀜</span>', same: '<span class="chip">같음</span>' };
+  const dl = (x) => {
+    const ls2 = x.ch.map((c) => c.k === 'a' ? `<span class="a">+ ${c.f === 'rel' ? '관계 ' + esc(c.n) : `${esc(c.c)}${c.n ? ' · ' + esc(c.n) : ''}`}</span>`
+      : `<span class="c">~ ${c.c ? esc(c.c) + ' ' : ''}${FW(c.f)} · ${c.o ? esc(trim(c.o, 40)) : '없음'} → ${esc(trim(c.n, 60))}</span>`);
+    return ls2.slice(0, 14).join('') + (ls2.length > 14 ? `<span class="muted">외 ${ls2.length - 14}개</span>` : '');
+  };
+  return `${err}<div class="ai-pvh"><b>읽은 테이블 ${it.length}개</b>${n.new ? `<span class="chip ok">새로 ${n.new}</span>` : ''}${n.chg ? `<span class="chip chg">바뀜 ${n.chg}</span>` : ''}${n.same ? `<span class="chip">같음 ${n.same}</span>` : ''}<span style="flex:1"></span><button class="btn sm ghost" id="tdClr" type="button">비우기</button><button class="btn sm pri" id="tdSave" type="button"${on ? '' : ' disabled'}>저장 ${on}건</button></div>
+  <div class="tscroll"><table class="ai-pvt"><tr><th style="width:30px"></th><th style="width:64px">상태</th><th>테이블</th><th style="width:110px">컬럼</th><th style="width:70px">사양서</th><th>살펴볼 것</th></tr>
+  ${it.map((x, i) => `<tr><td><input type="checkbox" data-tdp="${i}"${x.on && x.st !== 'same' ? ' checked' : ''}${x.st === 'same' ? ' disabled title="바뀐 것이 없어 저장하지 않습니다"' : ' title="저장할 것"'}></td><td>${st[x.st]}</td>
+    <td><span class="mono">${esc(x.t.id)}</span>${x.t.name ? `<br><span class="small">${esc(x.t.name)}</span>` : ''}</td>
+    <td>${x.t.order.length}${x.st === 'chg' && (x.add || x.chg) ? `<br><span class="muted small">${[x.add ? '+' + x.add : '', x.chg ? '바뀜 ' + x.chg : ''].filter(Boolean).join(' · ')}</span>` : ''}</td>
+    <td>${x.nSpec ? x.nSpec + '곳' : '<span class="muted">—</span>'}</td>
+    <td>${x.miss.length ? `<span class="chip del" title="사양서에서 쓰지만 이 결과와 사전에 없는 컬럼:\n${esc(x.miss.join(', '))}">사전에 없는 컬럼 ${x.miss.length}</span>` : ''}${x.st === 'same' ? '<span class="muted small">바뀐 것 없음</span>' : ''}${!x.t.order.length ? '<span class="chip warn">컬럼 없음</span>' : ''}</td></tr>
+    ${x.st === 'chg' ? `<tr class="sub"><td colspan="6"><div class="ai-dl">${dl(x)}</div></td></tr>` : ''}`).join('')}</table></div>
+  <ul class="ai-pts muted small"><li>사양서에 없는 테이블도 저장합니다.</li><li>결과에 없는 컬럼은 지우지 않습니다.</li><li>빈 칸은 이미 넣은 값을 지우지 않습니다.</li></ul>`;
+}
+function bindTdPrev() {
+  document.querySelectorAll('[data-tdp]').forEach((c) => (c.onchange = () => { const x = TDP && TDP.items[+c.dataset.tdp]; if (x) x.on = c.checked; const b = $('tdSave'), on = TDP.items.filter((y) => y.on && y.st !== 'same').length; if (b) { b.disabled = !on; b.textContent = `저장 ${on}건`; } }));
+  if ($('tdClr')) $('tdClr').onclick = () => { TDP = null; renderAi(); };
+  if ($('tdSave')) $('tdSave').onclick = tdSaveNow;
+}
+async function tdSaveNow() {
+  const D = tdData(), tg = tdPickTgt(), h = tdHomeOf(tg);
+  if (!D) return toast('테이블 정보를 넣으려면 동기화를 한 번 해 주세요.');
+  if (!tg || !h) return toast('저장할 곳을 찾지 못했습니다.\n동기화를 한 번 해 주세요.');
+  const pick = ((TDP && TDP.items) || []).filter((x) => x.on && x.st !== 'same');
+  if (!pick.length) return toast('저장할 테이블을 체크하세요.');
+  const now = new Date(), id = 'h' + now.getTime().toString(36);
+  const srcs = [...new Set(pick.map((x) => x.t.src).filter(Boolean))];
+  const slug = (srcs[0] || '붙여넣기').replace(/\.[A-Za-z0-9]{1,5}$/, '').replace(/[^가-힣A-Za-z0-9_\-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || '붙여넣기';
+  const file = `${todayTxt()}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}_${slug}.txt`;
+  const meta = { id, at: now.toISOString(), day: isoToday(), file: srcs.length ? srcs.slice(0, 3).join(', ') + (srcs.length > 3 ? ` 외 ${srcs.length - 3}` : '') : '붙여 넣은 결과' };
+  const btn = $('tdSave'); if (btn) { btn.disabled = true; btn.textContent = '저장 중…'; }
+  let r = { nNew: 0, nChg: 0 };
+  try {
+    if (DEMO) {
+      const j = D.stores[h.ref] = SF.tdClean(D.stores[h.ref] || {});
+      r = tdApply(j, pick, meta); TD_RAW[id] = TDP.text;
+    } else {
+      const j = await SF.tdUpdate(h.ref, (jj, rawPath) => { r = tdApply(jj, pick, { ...meta, src: rawPath }); }, { name: file, text: TDP.text });
+      D.stores[h.ref] = j;
+      tdPersist();
+    }
+    h.td = Object.keys(D.stores[h.ref].tables).length;
+    buildTdict();
+    TDP = null; aiTxt = '';
+    aiDone = { k: 'tbl', h: `테이블 ${r.nNew + r.nChg}개를 저장했습니다.`, l: [`새로 ${r.nNew} · 바뀜 ${r.nChg}`, '테이블 화면 · 영향도 · 검색 · 일관성 검사에 바로 보입니다.', DEMO ? '예시 데이터라 화면에만 반영했습니다.' : `파일: ${tdHomeTxt(h)}/${SF.TD_FILE}`] };
+    toast(`테이블 ${r.nNew + r.nChg}개를 저장했습니다.${DEMO ? '\n예시 데이터라 화면에만 반영했습니다.' : ''}`);
+    renderAi();
+  } catch (e) { toast(e.message || String(e)); if (btn) { btn.disabled = false; btn.textContent = `저장 ${pick.length}건`; } }
+}
+/* 기록 — 원문 보기 · 되돌리기(자리마다 마지막 저장 한 번만) */
+window.tdRaw = async (ref, id) => {
+  const j = ((tdData() || {}).stores || {})[ref], x = j && (j.history || []).find((y) => y.id === id);
+  if (!x) return;
+  let t = TD_RAW[id] || null;
+  if (t == null && !DEMO && x.src) { try { t = await SF.tdReadRaw(ref, x.src); } catch (e) { t = null; } }
+  openModal(`붙여 넣은 원문 — ${x.file}`, t != null ? `<pre class="ai-pre">${esc(t)}</pre>` : `<div class="empty">원문을 읽지 못했습니다.<br><span class="small">폴더 읽기 허용을 확인해 주세요.</span></div>`,
+    t != null ? '<button class="btn" id="tdRawCp">복사</button>' : '');
+  if ($('tdRawCp')) $('tdRawCp').onclick = () => aiCopyText(t, '원문을 복사했습니다.');
+};
+window.tdUndo = async (ref, id) => {
+  const D = tdData(), j0 = D && D.stores[ref], x0 = j0 && (j0.history || [])[0];
+  if (!x0 || x0.id !== id) return toast('되돌릴 수 있는 것은 마지막 저장 한 번뿐입니다.');
+  if (!confirm(`마지막으로 넣은 테이블 정보를 되돌릴까요?\n\n${x0.file} · 테이블 ${(x0.tables || []).length}개\n넣기 전 값으로 돌립니다.\n원문 파일은 그대로 둡니다.`)) return;
+  const fn = (j) => { const x = (j.history || [])[0]; if (!x || x.id !== id) throw new Error('그사이 다른 저장이 있었습니다.\n화면을 새로 열고 다시 해 주세요.'); tdRevert(j, x.changes || []); j.history.shift(); };
+  try {
+    if (DEMO) fn(j0);
+    else { D.stores[ref] = await SF.tdUpdate(ref, fn); tdPersist(); }
+    const h = EV.homes.find((y) => y.ref === ref); if (h) h.td = Object.keys(D.stores[ref].tables).length;
+    buildTdict(); aiDone = null;
+    toast(`되돌렸습니다.${DEMO ? '\n예시 데이터라 화면에만 반영했습니다.' : ''}`);
+    renderAi();
+  } catch (e) { toast(e.message || String(e)); }
+};
+function aiCopyText(t, msg) {
+  const ok = () => toast(msg);
+  const old = () => { try { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select(); const r = document.execCommand('copy'); a.remove(); r ? ok() : toast('복사하지 못했습니다.'); } catch (e) { toast('복사하지 못했습니다.'); } };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(ok, old); else old();
+}
+const aiTgt = () => (aiKind === 'tbl' ? tdPickTgt() : evPickTgt());
+const aiPrompt = (tg) => (aiKind === 'tbl' ? tdPrompt(tg) : evAiPrompt(tg));
+function aiDetHtml(v) {
+  const d = aiDetect(v);
+  if (!String(v || '').trim()) return '<span class="ai-det no">아직 없음</span>';
+  if (!d.k) return `<span class="ai-det bad">첫 줄 ${esc(AIK[aiKind].h)} 이 없습니다</span>`;
+  if (d.k !== aiKind) return `<span class="ai-det ok">✓ ${AIK[d.k].t}로 바꿔 읽습니다</span>`;
+  return `<span class="ai-det ok">✓ ${AIK[d.k].t} · ${d.n}${d.k === 'tbl' ? '개' : '건'}</span>`;
+}
+/* 넣은 기록 — 대상 프로젝트(묶음)의 테이블 저장 · 근거 자료 */
+function aiHistHtml(tg) {
+  if (!tg) return '<li class="muted">저장할 곳을 고르면 보입니다.</li>';
+  const P = evTgtScope(tg.key), st = (tdData() || {}).stores || {};
+  const th = [];
+  Object.entries(st).forEach(([ref, j]) => {
+    const h = EV.homes.find((x) => x.ref === ref); if (!h || evP(h.project) !== P) return;
+    (j.history || []).slice(0, 6).forEach((x, k) => th.push({ ref, x, last: k === 0 }));
+  });
+  th.sort((a, b) => String(b.x.at).localeCompare(String(a.x.at)));
+  const es = EV.srcs.map((x, i) => ({ x, i })).filter(({ x }) => evTgtScope(evSrcTgt(x)) === P).sort((a, b) => (b.x.date || '').localeCompare(a.x.date || '')).slice(0, 5);
+  const md = (iso) => String(iso || '').slice(5, 10) || '—';
+  const r = [
+    ...th.slice(0, 6).map(({ ref, x, last }) => `<li><span class="chip">테이블</span><span title="${esc(x.file)}">${esc(trim(x.file, 28))} · ${(x.tables || []).length}개</span><span class="r">${md(x.at)} · <a onclick="tdRaw(${esc(JSON.stringify(ref))}, '${esc(x.id)}')">원문</a>${last ? ` · <a onclick="tdUndo(${esc(JSON.stringify(ref))}, '${esc(x.id)}')" title="이 저장 전으로 돌립니다">되돌리기</a>` : ''}</span></li>`),
+    ...es.map(({ x, i }) => `<li><span class="chip">근거</span><span title="${esc(x.title)}">${esc(trim(evShort(x), 28))}</span><span class="r">${x.date ? md(x.date) : '날짜 없음'} · <a onclick="evOpenSrc(${i})">원문</a></span></li>`),
+  ];
+  return r.join('') || '<li class="muted">아직 넣은 것이 없습니다.</li>';
+}
+function aiTgtOpts(ts, sel, tbl) {
+  const opt = (t, sub) => {
+    const nT = tbl ? Object.keys(TD.byP[tdPKey(t)] || {}).length : 0;
+    return `<option value="${esc(t.key)}"${sel && t.key === sel.key ? ' selected' : ''}>${sub ? '　└ ' : ''}${esc(t.title)}${t.key[0] === 'g' ? ` (${t.members.map(pName).join(' + ')})` : ''} · 사양서 ${t.pool.length}${tbl ? (nT ? ` · 테이블 ${nT}` : '') : t.n ? ` · 자료 ${t.n}건` : ''}</option>`;
+  };
+  return [...new Set(ts.map((t) => t.grp))].map((g) => (g
+    ? `<optgroup label="묶음 ${esc(pName(g))}">${ts.filter((t) => t.grp === g).map((t) => opt(t, t.key[0] === 'r')).join('')}</optgroup>`
+    : `<optgroup label="프로젝트">${ts.filter((t) => !t.grp).map((t) => opt(t, false)).join('')}</optgroup>`)).join('');
+}
+function renderAi(k) {
+  if (k && AIK[k] && k !== aiKind) { aiKind = k; aiCopied = false; aiDone = null; }
+  ls.set('sf.aikind', aiKind);
+  if (!evData()) {
+    $('app').innerHTML = `${toolCrumb('AI 정리')}<div class="card empty">AI 정리를 쓰려면 동기화를 한 번 해 주세요.<br><button class="btn pri" style="margin-top:10px" onclick="document.getElementById('syncBtn').click()">지금 동기화</button></div>`;
+    return;
+  }
+  const K = AIK[aiKind], tbl = aiKind === 'tbl', noTd = tbl && !tdData();
+  const ts = tbl ? tdTargets() : evTargets(), tg = aiTgt();
+  const P = tg ? evTgtScope(tg.key) : '';
+  const nTbl = Object.keys(TD.byP[P] || {}).length, nEv = EV.srcs.filter((x) => P && evTgtScope(evSrcTgt(x)) === P).length;
+  const lastAt = Object.entries((tdData() || {}).stores || {}).reduce((m, [ref, j]) => { const h = EV.homes.find((x) => x.ref === ref); const a = h && evP(h.project) === P ? tdStoreAt(j) : ''; return a > m ? a : m; }, '');
+  const hasPrev = tbl ? !!(TDP && (TDP.items.length || TDP.errs.length)) : EVP.length > 0;
+  const cur = !tg ? 1 : hasPrev || aiDone ? 5 : aiTxt.trim() ? 4 : aiCopied ? 3 : 2;
+  const sc = (i) => (i < cur ? ' done' : i === cur ? ' cur' : '');
+  const parts = tbl && tg ? tdPromptParts(tg) : null;
+  const prompt = tg && !noTd ? aiPrompt(tg) : '';
+  const hEv = tbl ? null : EV.homes.find((h) => h.ref === evHomeSel), hTd = tbl ? tdHomeOf(tg) : null;
+  const kindCard = (kk) => { const o = AIK[kk]; return `<button class="ai-kind${aiKind === kk ? ' on' : ''}" type="button" data-aik="${kk}" style="--kc:${o.c}">${o.isNew ? '<span class="chip ok ai-kc">새로</span>' : ''}<span class="ai-kt"><i><svg viewBox="0 0 24 24">${o.i}</svg></i>${o.t}</span>
+      <span class="ai-kd ai-lines">${o.d.map((x) => `<span>${x}</span>`).join('')}</span><span class="ai-kf">${o.f}</span><span class="ai-kh">${o.h}</span></button>`; };
+  $('app').innerHTML = `
+  ${toolCrumb('AI 정리')}
+  <div class="card dhero" style="--mc:var(--brand2)"><h1>AI 정리</h1>
+    <div class="ov ai-lines"><span>AI 에 맡길 일을 한곳에 모았습니다.</span><span>프롬프트를 복사해 자료와 함께 AI 에 보냅니다.</span><span>나온 결과를 붙여 넣으면 사양서와 이어 저장합니다.</span>
+      <span class="muted small">자료 파일은 AI 대화창으로만 갑니다.</span><span class="muted small">이 사이트는 붙여 넣은 결과만 이 PC 에 저장합니다.</span>${DEMO ? '<span class="muted small">예시 데이터는 화면에만 반영합니다.</span>' : ''}</div>
+    <div class="kpis"><div class="kpi"><div class="v">${Object.keys(AIK).length}</div><div class="l">쓸 수 있는 종류</div></div><div class="kpi click" onclick="go('#/ai/tbl')"><div class="v">${nTbl}</div><div class="l">넣은 테이블</div></div><div class="kpi click" onclick="go('#/ai/ev')"><div class="v">${nEv}</div><div class="l">근거 자료</div></div><div class="kpi"><div class="v">${lastAt ? lastAt.slice(5, 10) : '—'}</div><div class="l">테이블을 마지막으로 넣은 날</div></div></div></div>
+  <div class="ai-side">
+    <div class="card"><div class="cb"><div class="ai-steps">
+      <div class="ai-step${sc(1)}"><div class="ai-num">1</div><div>
+        <div class="ai-sh">무엇을 정리할까요</div>
+        <div class="ai-kinds">${kindCard('ev')}${kindCard('tbl')}<button class="ai-kind off" type="button" disabled style="--kc:var(--k-cmb)"><span class="chip ai-kc">나중에</span><span class="ai-kt"><i><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/></svg></i>공통코드 · 메시지</span>
+          <span class="ai-kd ai-lines"><span>종류는 계속 늘릴 수 있습니다.</span><span>같은 단계를 그대로 씁니다.</span></span><span class="ai-kf">예: 공통코드 · 메시지 · 용어 사전</span></button></div>
+        <div class="muted small" style="margin-top:8px">결과를 붙여 넣으면 종류는 저절로 맞춰집니다.</div>
+        <div class="ai-tgt"><b>저장할 곳</b>${ts.length ? `<select id="aiTgt" aria-label="저장할 곳">${aiTgtOpts(ts, tg, tbl)}</select>` : '<span class="muted small">사양서가 있는 프로젝트가 없습니다.</span>'}</div>
+        <div class="ai-lines muted small" style="margin-top:6px">${tbl ? `<span>테이블 정보는 고객 프로젝트마다 따로 둡니다.</span><span>묶은 프로젝트는 사전 하나를 함께 씁니다.</span>${hTd ? `<span>파일 위치: <code>${esc(tdHomeTxt(hTd))}</code></span>` : ''}`
+          : `${tg && tg.key[0] === 'g' ? '<span>묶은 프로젝트의 사양서 모두에 근거를 잇습니다.</span>' : tg && tg.group ? '<span>이 프로젝트 사양서에만 근거를 잇습니다.</span>' : ''}${hEv ? `<span>파일 위치: <code>${esc(evHomeTxt(hEv))}</code></span>` : ''}`}</div>
+        ${noTd ? '<div class="ai-err"><b>동기화를 한 번 해 주세요.</b><span class="muted small">테이블 정보는 새 색인에서 쓸 수 있습니다.</span></div>' : ''}
+      </div></div>
+      <div class="ai-step${sc(2)}"><div class="ai-num">2</div><div>
+        <div class="ai-sh">프롬프트 복사</div>
+        ${tbl && parts ? `<div class="ai-opts"><label class="ai-opt${aiOpt.all ? '' : ' on'}"><input type="radio" name="aiAll" value="0"${aiOpt.all ? '' : ' checked'}> 사양서에 나온 테이블 먼저 (<b>${parts.find.length}개</b>)</label><label class="ai-opt${aiOpt.all ? ' on' : ''}"><input type="radio" name="aiAll" value="1"${aiOpt.all ? ' checked' : ''}> 첨부 자료의 테이블 모두</label><label class="ai-opt${aiOpt.fill ? ' on' : ''}"><input type="checkbox" id="aiFill"${aiOpt.fill ? ' checked' : ''}> 이미 넣은 테이블은 빈 칸만 (${parts.all.filter((e) => (TD.byP[tdPKey(tg)] || {})[e.id]).length}개)</label></div>` : ''}
+        <div class="ai-row"><button class="btn pri" id="aiCopy" type="button"${prompt ? '' : ' disabled'}><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/></svg>프롬프트 복사</button><button class="btn sm ghost" id="aiPeek" type="button"${prompt ? '' : ' disabled'}>미리 보기</button></div>
+        <div class="muted small" style="margin-top:6px">${prompt ? `${tbl ? '테이블 목록' : `「${esc(tg.title)}」 사양서 ${tg.pool.length}개 목록`}과 결과 형식이 들어 있습니다. (약 ${prompt.length.toLocaleString()}자)` : '저장할 곳을 먼저 고르세요.'}</div>
+      </div></div>
+      <div class="ai-step${sc(3)}"><div class="ai-num">3</div><div>
+        <div class="ai-sh">AI 에 보내기</div>
+        <div class="ai-lines small"><span>AI 대화창에 프롬프트를 붙여 넣습니다.</span><span>아래 자료를 함께 첨부해 보냅니다.</span></div>
+        <div class="ai-files">${K.files.map(([a, b]) => `<span>${esc(a)} <code>${esc(b)}</code></span>`).join('')}</div>
+        <ul class="ai-pts muted small"><li>AI 답의 코드 블록을 「복사」 단추로 통째로 복사합니다.</li><li>자료가 많으면 여러 번 나눠 보내도 됩니다.</li><li>결과도 여러 번 붙여 넣으면 합쳐집니다.</li></ul>
+      </div></div>
+      <div class="ai-step${sc(4)}"><div class="ai-num">4</div><div>
+        <div class="ai-sh">결과 붙여 넣기 <span id="aiDet">${aiDetHtml(aiTxt)}</span></div>
+        <textarea class="ai-paste" id="aiOut" spellcheck="false" placeholder="AI 결과를 여기에 Ctrl + V&#10;@@테이블 v1 또는 @@근거 v1 로 시작하는 글">${esc(aiTxt)}</textarea>
+        <div class="ai-row"><button class="btn sm" id="aiClip" type="button">클립보드에서 붙여 넣기</button><span style="flex:1"></span><button class="btn pri" id="aiRead" type="button">읽기</button></div>
+      </div></div>
+      <div class="ai-step${sc(5)}" id="aiS5"><div class="ai-num">5</div><div>
+        <div class="ai-sh">확인 후 저장</div>
+        ${aiDone && aiDone.k === aiKind ? `<div class="ai-note"><b>${esc(aiDone.h)}</b><span class="ai-lines small">${aiDone.l.map((x) => `<span>${esc(x)}</span>`).join('')}</span></div>` : ''}
+        ${tbl ? `<div id="tdPrev">${tdPrevHtml()}</div>` : `<div id="evPrev">${evPrevHtml() || (aiDone && aiDone.k === 'ev' ? '' : '<div class="muted small">「읽기」를 누르면 넣을 자료가 여기에 보입니다.</div>')}</div>`}
+      </div></div>
+    </div></div></div>
+    <div class="ai-aside">
+      <div class="card"><div class="ch">넣은 기록 <span class="muted">${tg ? esc(pName(P)) : ''}</span></div><div class="cb"><ul class="list ai-hist">${aiHistHtml(tg)}</ul>
+        <div class="muted small" style="margin-top:6px">되돌리기는 마지막 저장 한 번만 됩니다.</div></div></div>
+      <div class="card"><div class="ch">이 화면으로 오는 길</div><div class="cb"><ul class="ai-pts small">
+        <li>홈 · 살펴보기 「AI 정리」</li><li>테이블 화면 「AI 로 정보 넣기」</li><li>사양서 근거 탭 「AI 로 정리」</li><li>폴더 · 설정의 근거 자료 카드</li></ul>
+        <div class="muted small" style="margin-top:8px">온 곳에 맞는 종류가 미리 골라집니다.</div></div></div>
+      <div class="card"><div class="ch">결과를 못 읽으면</div><div class="cb"><ul class="ai-pts small muted">
+        <li>못 읽은 줄을 짚어 보여 줍니다.</li><li>대개 프롬프트를 다시 복사해 보내면 맞습니다.</li><li>형식이 바뀌어도 옛 결과는 계속 읽습니다.</li></ul></div></div>
+    </div>
+  </div>`;
+  const reAi = () => { const y = window.scrollY; renderAi(); window.scrollTo(0, y); };
+  document.querySelectorAll('[data-aik]').forEach((b) => (b.onclick = () => {
+    if (b.dataset.aik === aiKind) return;
+    aiKind = b.dataset.aik; aiCopied = false; aiDone = null;
+    history.replaceState(null, '', link('ai', aiKind)); reAi();
+  }));
+  if ($('aiTgt')) $('aiTgt').onchange = (e) => {
+    if (tbl) { tdTgtSel = e.target.value; ls.set('sf.tdtgt', tdTgtSel); TDP = null; }
+    else { evTgtSel = e.target.value; ls.set('sf.evtgt', evTgtSel); }
+    aiCopied = false; aiDone = null; reAi();
+  };
+  document.querySelectorAll('input[name="aiAll"]').forEach((r) => (r.onchange = () => { aiOpt.all = r.value === '1'; aiCopied = false; reAi(); }));
+  if ($('aiFill')) $('aiFill').onchange = (e) => { aiOpt.fill = e.target.checked; aiCopied = false; reAi(); };
+  if ($('aiCopy')) $('aiCopy').onclick = () => {
+    const t = tg && aiPrompt(tg); if (!t) return toast('저장할 곳을 고르세요.');
+    aiCopyText(t, `프롬프트를 복사했습니다.\nAI 대화창에 붙여 넣고 자료를 첨부해 보내세요.`);
+    aiCopied = true; reAi();
+  };
+  if ($('aiPeek')) $('aiPeek').onclick = () => {
+    const t = tg && aiPrompt(tg); if (!t) return;
+    openModal(`프롬프트 미리 보기 — ${K.t}`, `<pre class="ai-pre">${esc(t)}</pre>`, '<button class="btn pri" id="aiPeekCp">복사</button>');
+    $('aiPeekCp').onclick = () => { aiCopyText(t, '프롬프트를 복사했습니다.\nAI 대화창에 붙여 넣고 자료를 첨부해 보내세요.'); aiCopied = true; closeModal(); reAi(); };
+  };
+  const out = $('aiOut');
+  out.oninput = () => { aiTxt = out.value; $('aiDet').innerHTML = aiDetHtml(aiTxt); };
+  $('aiClip').onclick = async () => {
+    try { const t = await navigator.clipboard.readText(); if (!t.trim()) return toast('클립보드가 비어 있습니다.'); out.value = aiTxt = t; $('aiDet').innerHTML = aiDetHtml(t); }
+    catch (e) { toast('클립보드를 읽지 못했습니다.\nCtrl + V 로 붙여 넣어 주세요.'); out.focus(); }
+  };
+  $('aiRead').onclick = () => {
+    const t = out.value;
+    if (!t.trim()) { toast('AI 결과를 붙여 넣어 주세요.'); out.focus(); return; }
+    const d = aiDetect(t);
+    if (!d.k) { toast(`결과 형식을 알아보지 못했습니다.\n첫 줄이 ${AIK[aiKind].h} 인지 확인해 주세요.`); return; }
+    if (d.k !== aiKind) { aiKind = d.k; aiCopied = false; history.replaceState(null, '', link('ai', aiKind)); }
+    aiTxt = t; aiDone = null;
+    if (aiKind === 'tbl') { if (!tdData()) { reAi(); return toast('테이블 정보를 넣으려면 동기화를 한 번 해 주세요.'); } if (tdRead(t)) aiTxt = ''; }
+    else if (evAiRead(t)) aiTxt = '';
+    reAi();
+    const s5 = $('aiS5'); if (s5) s5.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+  if (tbl) bindTdPrev(); else bindEvPrev();
+}
+/* 테이블 화면 「영향도」 — 영향도 입력칸에 이 테이블을 넣고 연다 */
+let impPre = '';
+window.impGoT = (id) => { impPre = id; go('#/impact'); };
+/* 컬럼 영향도 머리 — 사전 정의 칩 · 사전에 없으면 비슷한 컬럼 */
+function tdColHero(tid, col) {
+  const d = tdT(tid), c = d && d.cols[col];
+  if (c) return `<div class="chips">${c.name ? `<span class="chip">${esc(c.name)}</span>` : ''}${c.type ? `<span class="chip id">${esc(c.type)}</span>` : ''}${c.req === 'Y' ? '<span class="chip">필수</span>' : ''}${(d.keys || []).includes(col) ? '<span class="chip">키</span>' : ''}${c.ref ? `<span class="chip">${esc(c.ref)}</span>` : ''}<span class="chip ok" title="AI 정리로 넣은 테이블 정보입니다">사전</span></div>${c.desc ? `<div class="ov">${esc(c.desc)}</div>` : ''}`;
+  if (tdHasCols(d)) {
+    const T = TBL[tid], sug = tdSimilar(d, col, T && T.cols[col] ? T.cols[col].map((u) => u.label) : []);
+    return `<div class="chips"><span class="chip del" title="테이블 사전에 이 컬럼이 없습니다 — 오타인지, 사전에서 빠졌는지 확인하세요">사전에 없는 컬럼</span>${sug ? `<span class="chip warn">비슷한 컬럼&nbsp;<a onclick="go('${link('c', tid, sug)}')">${esc(sug)}</a>${d.cols[sug].name ? '&nbsp;' + esc(d.cols[sug].name) : ''}</span>` : ''}</div>`;
+  }
+  return '';
+}
+/* 이 컬럼을 참조하는 사전 컬럼(→ 테이블.컬럼) */
+function tdRefCard(tid, col) {
+  const re = new RegExp('(^|[^A-Za-z0-9_])' + reEsc(tid) + '\\.' + reEsc(col) + '(?![A-Za-z0-9_])', 'i'), out = [];
+  Object.values(tdBook()).forEach((o) => o.order.forEach((cc) => { const x = o.cols[cc]; if (x && x.ref && re.test(x.ref) && !(o.id === tid && cc === col)) out.push({ t: o.id, c: cc, n: x.name || '' }); }));
+  if (!out.length) return '';
+  return `<div class="card" style="margin-top:14px"><div class="ch">이 컬럼을 참조하는 컬럼 <span class="muted">테이블 사전 · ${out.length}개</span></div><div class="cb"><ul class="list">${out.slice(0, 100).map((x) => `<li><a class="mono" onclick="go('${link('c', x.t, x.c)}')">${esc(x.t)}.${esc(x.c)}</a><span class="muted small">${esc(x.n)}</span><span class="r muted small">${esc(tdName(x.t))}</span></li>`).join('')}</ul></div></div>`;
+}
 /* 폴더 · 설정 — 근거 자료 넣기 (끌어다 놓기 · 파일 고르기 · 붙여 넣기 → 미리보기 → 저장) */
 let EVP = [], evHomeSel = '', evPasteOpen = false, evSavedOpen = false;
 const evHomeKind = { ws: '작업공간', manual: '사양서 폴더', root: '연결한 폴더', dir: '폴더' };
@@ -2778,7 +3446,6 @@ function evSettingsHtml() {
   const nCand = evScopeItems().filter((x) => x.st === 'cand').length;
   const hSel = EV.homes.find((h) => h.ref === evHomeSel);
   const mine = tSel ? EV.srcs.filter((x) => evSrcTgt(x) === tSel.key) : [];
-  const nAiPool = evAiPool(tSel).length;
   const pl = evResetPlan(tSel);
   const opt = (t, sub) => `<option value="${esc(t.key)}"${tSel && t.key === tSel.key ? ' selected' : ''}>${sub ? '　└ ' : ''}${esc(t.title)}${t.key[0] === 'g' ? ` (${t.members.map(pName).join(' + ')})` : ''} · 사양서 ${t.pool.length}${t.n ? ` · 자료 ${t.n}건` : ''}</option>`;
   const optHtml = [...new Set(ts.map((t) => t.grp))].map((g) => (g
@@ -2792,14 +3459,9 @@ function evSettingsHtml() {
       <div class="evtgtr"><select id="evTgt" aria-label="저장할 곳">${optHtml}</select>
         <button class="btn evreset" id="evReset" type="button"${pl && pl.any ? '' : ' disabled'} title="고른 저장할 곳으로 넣은 자료와 그 근거를 모두 지웁니다 — 지우기 전에 한 번 더 묻습니다">근거 초기화</button></div>
       ${tSel ? `<div class="evtgtd">${what}<br><span class="muted small">넣은 자료 ${mine.length}건 · 파일 위치 <code>${esc(evHomeTxt(hSel))}</code> (자동 — 이 대상 자료가 있는 폴더 → 작업공간 → 사양서 폴더 순)</span></div>` : '<div class="evtgtd muted small">사양서가 있는 프로젝트가 없습니다 — 폴더를 연결하고 동기화해 주세요.</div>'}</div>
-    <div class="evai" id="evAi"><div class="evaih"><b>AI 로 정리해서 넣기</b><span class="chip evaic">추천</span><span class="muted small">노션 · 워드 · 메모 회의록을 AI(Claude 등)에 맡기고, 나온 결과를 통째로 붙여 넣으면 사양서에 바로 이어집니다(맞음 · 아님 확인 없이).</span></div>
-      <ol class="evsteps">
-        <li><button class="btn sm pri" id="evAiCopy" type="button"${nAiPool ? '' : ' disabled'}>프롬프트 복사</button> <span class="muted small">${nAiPool ? `저장할 곳 「${esc(tSel.title)}」 사양서 ${nAiPool}개 목록 · 결과 형식이 들어 있습니다` : '저장할 곳에 사양서가 없습니다 — 저장할 곳을 바꿔 보세요'}</span></li>
-        <li>AI 대화창에 붙여 넣고, 회의록 · 교육 파일(<code>.md</code> · <code>.docx</code> · <code>.pdf</code> · 메모)을 함께 첨부해 보냅니다.</li>
-        <li>AI 답의 코드 블록을 통째로 복사(블록 오른쪽 위 복사 단추)해 아래에 붙여 넣고 「읽기」 → 확인 후 「저장」.</li>
-      </ol>
-      <textarea id="evAiOut" rows="5" placeholder="AI 결과를 여기에 Ctrl + V — 「@@근거 v1」 로 시작하는 글">${esc(evAiTxt)}</textarea>
-      <div class="evprow"><span class="muted small" style="flex:1">파일 내용은 AI 대화창으로만 갑니다 — 이 사이트는 붙여 넣은 결과만 이 PC 의 <code>_근거</code> 에 씁니다.</span><button class="btn sm pri" id="evAiRead" type="button">읽기</button></div></div>
+    <div class="evai ai-link"><div class="evaih"><b>AI 로 정리해서 넣기</b><span class="chip evaic">추천</span></div>
+      <div class="ai-lines small"><span>AI 로 정리하는 일은 「AI 정리」 화면에 모았습니다.</span><span>회의록을 AI 에 맡기고 결과를 붙여 넣으면 사양서에 바로 이어집니다.</span></div>
+      <button class="btn sm pri" type="button" onclick="go('#/ai/ev')">AI 정리 열기</button></div>
     <div class="evsub">또는 노션에서 내보낸 파일 그대로 넣기 — 화면 이름 · 컬럼 말로 후보를 찾고, 맞음 · 아님으로 확인합니다.</div>
     <div class="evdrop" id="evDrop"><svg viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
       <div><b>여기에 끌어다 놓기</b><span>노션 페이지 ⋯ → 내보내기 → Markdown 으로 받은 <code>.md</code> 파일(여러 개) 또는 <code>.zip</code></span></div>
@@ -2848,7 +3510,6 @@ async function evAddFiles(files) {
  * 형식(@@근거 v1): 「=== 자료」 블록마다 머리(날짜: · 시간: · 종류: · 제목: · 노션: · 참석: · 모듈: · 요약:) + 줄 「[결정] 글」 + 그 아래 「→ 화면 이름 [ID] | 이유」 */
 const EV_AIK = { 결정: 'dec', 합의: 'dec', 확정: 'dec', 요청: 'req', 요구: 'req', 질의: 'q', 질문: 'q', 문의: 'q', 답변: 'a', 회신: 'a', 액션: 'act', 조치: 'act', 후속: 'act', 할일: 'act', 내용: 'note', 참고: 'note', 메모: 'note' };
 const EV_AIW = { dec: '결정', req: '요청', q: '질의', a: '답변', act: '액션', note: '' };
-let evAiTxt = '';
 const evAiPool = (t) => (t ? t.pool : []);
 /* 자료 id — 묶음에 든 프로젝트 · 묶음 전체로 넣을 때는 대상마다 따로(같은 회의를 묶음 · 낱낱으로 넣어도 서로 덮지 않게). 묶지 않은 프로젝트는 그대로 */
 const evIdFor = (t, id) => (t && (t.key[0] === 'g' || t.group) && !String(id).includes('~') ? `${id}~${SF.hash(t.key).slice(0, 4)}` : id);
@@ -2907,6 +3568,9 @@ function evAiDesc(s, df) {
   const nz = evNz(s.name), seen = new Set([...add, ...chg].map(evNz));
   const kw = uniq(s.columns.map((c) => String(c.label || '').trim())).filter((l) => { const z = evNz(l); if (z.length < 3 || /^[a-z][A-Za-z0-9]*$/.test(l) || seen.has(z) || nz.includes(z) || EV_GEN.test(l.replace(/\s/g, '')) || (df[s.project + '\u0001' + z] || 0) > 4) return false; seen.add(z); return true; }).slice(0, 12);
   if (kw.length) out.push(`화면 말: ${kw.join(', ')}`);
+  // 테이블 — 쓰는 테이블의 한글 이름(테이블 사전 → 사양서) · 회의는 테이블을 한글 이름으로 부른다
+  const tn = uniq(s.tables.map((t) => { const n = tdName(t.id, s.project) || (!t.nameFrom && t.name) || ''; return n ? `${n}(${t.id})` : ''; })).slice(0, 6);
+  if (tn.length) out.push(`테이블: ${tn.join(', ')}`);
   return out;
 }
 function evAiPrompt(t) {
@@ -2969,7 +3633,7 @@ function evAiPrompt(t) {
 
 [사양서 목록] ${t.key[0] === 'g' ? `${pName(t.grp)} (${t.members.map(pName).join(' + ')})` : t.title} · ${pool.length}개
 (첫 줄 = 모듈 · 화면 이름 [ID] · 유형 · 기준 화면 / 아래 줄 = 개요(무엇을 하는 화면) · 메뉴 · 방식(신규 · 수정) · 배경(누가 · 왜) ·
- 바뀐 것(기준 화면 대비 추가 · 변경 컬럼) · 요청 · 결정(컨설턴트 대화 메모 · 괄호 안 날짜) · 이력(변경이력 날짜) · 화면 말(이 화면에만 있는 컬럼) — 사양서에 있는 것만)
+ 바뀐 것(기준 화면 대비 추가 · 변경 컬럼) · 요청 · 결정(컨설턴트 대화 메모 · 괄호 안 날짜) · 이력(변경이력 날짜) · 화면 말(이 화면에만 있는 컬럼) · 테이블(쓰는 테이블 한글 이름) — 사양서에 있는 것만)
 ${list || '- (없음)'}
 `;
 }
@@ -3133,7 +3797,10 @@ async function evSaveNow() {
     const nc = EV.items.filter((it) => it.home === h.ref && ids.has(it.src.id) && it.st === 'cand').length;
     const nok = EV.items.filter((it) => it.home === h.ref && ids.has(it.src.id) && it.st === 'ok' && it.by === 'ai').length;
     toast(`근거 자료 ${docs.length}건 저장${DEMO ? ' (예시 — 화면에만)' : ''}${ai.length ? ` · AI 가 이은 근거 ${nok}줄` : ''}${nc || !ai.length ? ` · 확인 대기 후보 ${nc}건` : ''}`);
-    renderSettings('ev');
+    if (route()[0] === 'ai') {
+      aiDone = { k: 'ev', h: `근거 자료 ${docs.length}건을 저장했습니다.`, l: [[ai.length ? `AI 가 이은 근거 ${nok}줄` : '', nc || !ai.length ? `확인 대기 후보 ${nc}건` : ''].filter(Boolean).join(' · '), '사양서 근거 탭과 근거 확인에 바로 보입니다.', DEMO ? '예시 데이터라 화면에만 반영했습니다.' : `파일: ${evHomeTxt(h)}`] };
+      aiTxt = ''; renderAi();
+    } else renderSettings('ev');
   } catch (e) { toast(e.message || String(e)); if (btn) { btn.disabled = false; btn.textContent = `저장 ${pick.length}건`; } }
 }
 function bindEvSettings() {
@@ -3151,18 +3818,6 @@ function bindEvSettings() {
     const t = e.dataTransfer.getData('text/plain'); if (t && evAddText(t, '')) { evPrevDraw(); toast('끌어다 놓은 글을 읽었습니다 — 확인 후 「저장」'); }
   });
   $('evPasteBox').ontoggle = () => (evPasteOpen = $('evPasteBox').open);
-  $('evAiCopy').onclick = () => {
-    const tg = evPickTgt(); if (!tg) return toast('저장할 곳을 고르세요');
-    const t = evAiPrompt(tg), ok = () => toast(`프롬프트를 복사했습니다 — 「${tg.title}」 사양서 ${evAiPool(tg).length}개 · AI 대화창에 붙여 넣고 회의록 파일을 첨부해 보내세요`);
-    const old = () => { try { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select(); const r = document.execCommand('copy'); a.remove(); r ? ok() : toast('복사하지 못했습니다'); } catch (e) { toast('복사하지 못했습니다'); } };
-    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(ok, old); else old();
-  };
-  $('evAiOut').oninput = (e) => (evAiTxt = e.target.value);
-  $('evAiRead').onclick = () => {
-    const t = $('evAiOut').value;
-    if (!t.trim()) { toast('AI 결과를 붙여 넣어 주세요'); $('evAiOut').focus(); return; }
-    if (evAiRead(t)) { evAiTxt = ''; $('evAiOut').value = ''; }
-  };
   if ($('evSavedBox')) $('evSavedBox').ontoggle = () => (evSavedOpen = $('evSavedBox').open);
   $('evRead').onclick = () => {
     const t = $('evPaste').value;
@@ -3278,7 +3933,7 @@ const MAN = [
     go: [MG('읽기 품질 리포트 보기', '#/settings')] },
   { g: '찾기', id: 'home', t: '홈 화면', img: 'home',
     lead: '검색창 · 숫자 띠 · 도구 바로 가기 · 최근 확정 사양서가 한 화면에 모여 있습니다.',
-    sum: ['큰 검색창 + 범위(프로젝트) 콤보', '검색 카드 아래 숫자 띠 — 사양서 수를 누르면 전체 목록 · 목업 수를 누르면 목업 모음', '근거 후보가 있으면 「근거 후보 N건 — 확인 대기」 띠', '살펴보기 도구 타일 7개: 영향도 · 진척 · 일관성 · 목업 · 결정 · 근거 · 작성 간트', '왼쪽 최근 확정 · 개정 10건 · 오른쪽 모듈별 + 많이 쓴 테이블', '즐겨찾기 · 최근 본 = 오른쪽 아래 ★ · 시계 단추 · 매뉴얼 = 상단 오른쪽 책 아이콘'],
+    sum: ['큰 검색창 + 범위(프로젝트) 콤보', '검색 카드 아래 숫자 띠 — 사양서 수를 누르면 전체 목록 · 목업 수를 누르면 목업 모음', '근거 후보가 있으면 「근거 후보 N건 — 확인 대기」 띠', '살펴보기 도구 타일 8개: 영향도 · 진척 · 일관성 · 목업 · 결정 · 근거 · 작성 간트 · AI 정리', '왼쪽 최근 확정 · 개정 10건 · 오른쪽 모듈별 + 많이 쓴 테이블', '즐겨찾기 · 최근 본 = 오른쪽 아래 ★ · 시계 단추 · 매뉴얼 = 상단 오른쪽 책 아이콘'],
     steps: ['범위 콤보에서 <b>프로젝트</b>를 고릅니다.<span class="sub">모든 화면 · 도구가 이 범위 안에서만 셉니다.</span>', '검색창에 말을 넣고 <span class="mkbd">Enter</span>.', '도구 타일 · 모듈 칸 · 숫자를 누르면 그 화면으로 갑니다.'],
     go: [MG('홈으로', '#/')] },
   { g: '찾기', id: 'search', t: '검색 · 조합 검색', img: 'search',
@@ -3326,7 +3981,7 @@ const MAN = [
     go: [MG('연관 탭 열기', 'spec:any:rel')] },
   { g: '테이블 · 컬럼', id: 'table', t: '테이블 화면', img: 'table',
     lead: '테이블 하나를 <b>어느 화면이 쓰는지</b> 봅니다.',
-    sum: ['값을 저장하는 화면(C · U · D) / 보여 주는 화면(R)', '컬럼 × 화면 표', '옛 판 · 사본에만 나오는 화면'],
+    sum: ['값을 저장하는 화면(C · U · D) / 보여 주는 화면(R)', '컬럼 × 화면 표', '테이블 사전(넣었을 때): 모듈 · 구분 · 키 · 컬럼 이름 · 타입 · 관계', '옛 판 · 사본에만 나오는 화면'],
     steps: ['테이블 이름을 누르고 <b>테이블 자세히 보기</b>.', '컬럼 × 화면 표에서 컬럼 이름을 누르면 <b>컬럼 영향도</b>.', '표에 없는 컬럼은 아래 <b>다른 컬럼 영향도</b> 칸에 넣습니다.'],
     go: [MG('많이 쓴 테이블 열기', 'tbl')] },
   { g: '테이블 · 컬럼', id: 'impact', t: '영향도 (컬럼 · 테이블)', img: 'impact',
@@ -3334,10 +3989,16 @@ const MAN = [
     sum: ['화면 칸 · 쿼리 · 로직 · 컬럼 설명을 한 번에', '쿼리 줄을 누르면 그 쿼리가 열림', '같은 컬럼 이름 · 다른 테이블도 참고로'],
     steps: ['홈의 <b>영향도</b> 타일을 누릅니다.', '<code>테이블</code> 또는 <code>테이블.컬럼</code> 을 넣고 <b>보기</b>.<span class="sub">예) S_SO_DTL.DLVY_DT</span>', '영향받는 사양서 표에서 하나씩 엽니다.'],
     go: [MG('영향도 열기', '#/impact'), MG('많이 쓴 컬럼 영향도', 'col')] },
+  { g: '테이블 · 컬럼', id: 'tdict', t: '테이블 사전 — AI 로 테이블 정보 넣기', img: '',
+    lead: '테이블 정의서 · DDL · ERD 를 AI 에 맡겨 <b>테이블 사전</b>을 만듭니다.',
+    sum: ['<b>AI 정리 → 테이블 정보</b>에서 프롬프트 복사', '프롬프트에 사양서가 쓰는 테이블 목록이 들어감', '결과(<code>@@테이블 v1</code>)를 붙여 넣고 <b>읽기</b> → <b>저장</b>', '저장 = 프로젝트 폴더 <code>_테이블/</code>'],
+    steps: ['홈의 <b>AI 정리</b> 타일에서 <b>테이블 정보</b>를 고릅니다.<span class="sub">테이블 화면의 「AI 로 정보 넣기」로 와도 됩니다.</span>', '<b>저장할 곳</b>(고객 프로젝트)을 고르고 <b>프롬프트 복사</b>.', 'AI 대화창에 붙여 넣습니다.<span class="sub">테이블 정의서 · DDL · ERD 파일을 첨부해 보냅니다.</span>', 'AI 답의 코드 블록을 통째로 붙여 넣고 <b>읽기</b>.<span class="sub">새로 · 바뀜 · 같음과 바뀐 칸이 보입니다.</span>', '저장할 테이블만 체크하고 <b>저장</b>.'],
+    tip: '사전은 고객 프로젝트마다 하나입니다.<br>묶은 프로젝트는 하나를 같이 씁니다.<br>빈 칸은 이미 넣은 값을 지우지 않습니다.<br>결과에 없는 컬럼도 지우지 않습니다.<br>마지막 저장은 「넣은 기록」의 <b>되돌리기</b>로 되돌립니다.<br>넣은 정보는 테이블 화면 · 컬럼 영향도 · 검색 · 일관성 검사 ④ ⑤ 에 보입니다.',
+    go: [MG('AI 정리 — 테이블 정보 열기', '#/ai/tbl')] },
   { g: '살펴보기 도구', id: 'check', t: '일관성 검사', img: 'check',
     lead: '사양서끼리 <b>어긋난 이름 · 컬럼 · 콤보</b>를 찾습니다.',
-    sum: ['① 같은 컬럼 · 다른 이름', '② 같은 이름 · 다른 컬럼', '③ 같은 칸 · 다른 콤보', '초록 = 가장 많이 쓴 것 · 엑셀로 받기'],
-    steps: ['홈의 <b>일관성 검사</b> 타일을 누릅니다.', '위 숫자 세 개 중 하나를 누릅니다.', '맞출지 판단하고, 화면 이름을 눌러 사양서를 엽니다.'],
+    sum: ['① 같은 컬럼 · 다른 이름', '② 같은 이름 · 다른 컬럼', '③ 같은 칸 · 다른 콤보', '④ 사전에 없는 컬럼 · ⑤ 테이블 이름 다름 (테이블 사전을 넣었을 때)', '초록 = 가장 많이 쓴 것 · 엑셀로 받기'],
+    steps: ['홈의 <b>일관성 검사</b> 타일을 누릅니다.', '위 숫자 다섯 개 중 하나를 누릅니다.', '맞출지 판단하고, 화면 이름을 눌러 사양서를 엽니다.'],
     tip: '틀렸다는 뜻이 아닙니다. 사람이 보고 맞출지 정합니다.',
     go: [MG('일관성 검사 열기', '#/check')] },
   { g: '살펴보기 도구', id: 'progress', t: '진척 현황판', img: 'progress',
@@ -3367,12 +4028,12 @@ const MAN = [
     sum: ['오른쪽 아래 세로 단추 맨 위 — ★ 즐겨찾기 · 시계 최근 본 (숫자 = 개수)', '누르면 배지 범례와 같은 크기의 창 · 위 두 칸으로 서로 바꿈', '목록에서 찾기 칸 · Enter = 첫 사양서 열기 · ★ 로 바로 넣고 빼기', '최근 본 30건 자동 기록(오늘 · 어제 · 이번 주 · 그 전) · 이 브라우저에만 저장'],
     steps: ['사양서 화면 이름 옆 <b>☆</b>를 누릅니다.', '오른쪽 아래 <b>★</b> 단추를 누르면 즐겨찾기 창이 뜹니다.<span class="sub">시계 단추 = 최근 본 · 창 위 두 칸으로 바꿈 · Esc 로 닫기</span>', '사양서 이름을 누르면 그 사양서로 갑니다. 최근 본은 <b>목록 지우기</b>로 비웁니다.'],
     go: [MG('즐겨찾기 창 열기', 'fav'), MG('최근 본 창 열기', 'rec')] },
-  { g: '근거 (왜 만들었나)', id: 'evai', t: 'AI 로 정리해서 넣기 — 프롬프트 · 결과 붙여 넣기', img: 'ev_add',
+  { g: '근거 (왜 만들었나)', id: 'evai', t: 'AI 로 정리해서 넣기 — 프롬프트 · 결과 붙여 넣기', img: '',
     lead: '노션 · 워드 · 메모 회의록을 AI(Claude 등)에 맡기고, 나온 결과를 통째로 붙여 넣으면 <b>사양서에 바로 이어집니다</b>(맞음 · 아님 확인 없이).',
-    sum: ['<b>프롬프트 복사</b>: 이 자리 사양서 목록(화면 이름 [ID] · 기준 화면 + 개요 · 메뉴 · 배경 · 바뀐 것 · 요청 · 결정 · 이력 · 화면 말) + 결과 형식', 'AI 에 회의록 파일(<code>.md</code> · <code>.docx</code> · <code>.pdf</code> · 메모)을 함께 첨부', '결과(<code>@@근거 v1</code> 코드 블록)를 통째로 붙여 넣고 <b>읽기</b> → <b>저장</b>', '저장하면 AI 가 이은 줄 = <b>확인됨</b> · 「AI 연결」 이유가 붙음'],
-    steps: ['<b>폴더 · 설정 → 근거 자료</b> 카드 맨 위 <b>① 저장할 곳</b>을 고릅니다.<span class="sub">묶은 프로젝트(A + B → C)는 「C — 묶음 전체」 · 「A」 · 「B」가 따로 나옵니다. C 를 고르면 프롬프트 · 연결이 A + B 사양서 모두를, A 를 고르면 A 사양서만 봅니다 — 회의 성격에 맞춰 고르세요.</span>', '<b>프롬프트 복사</b> → Claude 같은 AI 대화창에 붙여 넣고, 회의록 · 교육 파일을 첨부해 보냅니다.<span class="sub">노션은 내보낸 .md(.zip 을 풀어서) · 워드는 .docx 그대로 · 여러 파일을 한 번에 첨부해도 됩니다.</span>', 'AI 답의 코드 블록을 통째로 복사해 <b>AI 결과</b> 칸에 붙여 넣고 <b>읽기</b>.<span class="sub">미리보기에 「AI 연결 N줄 · 사양서 N」 · 목록에서 못 찾은 화면은 「못 찾은 화면 N」(잇지 않음)</span>', '미리보기를 보고 <b>저장</b>.<span class="sub">날짜가 빈 자료는 날짜 칸에서 골라 줍니다.</span>'],
+    sum: ['<b>AI 정리 → 근거 자료</b>에서 <b>프롬프트 복사</b>', '프롬프트: 사양서 목록(화면 이름 [ID] · 기준 화면 + 개요 · 메뉴 · 배경 · 바뀐 것 · 요청 · 결정 · 이력 · 화면 말 · 테이블) + 결과 형식', 'AI 에 회의록 파일(<code>.md</code> · <code>.docx</code> · <code>.pdf</code> · 메모)을 함께 첨부', '결과(<code>@@근거 v1</code> 코드 블록)를 통째로 붙여 넣고 <b>읽기</b> → <b>저장</b>', '저장하면 AI 가 이은 줄 = <b>확인됨</b> · 「AI 연결」 이유가 붙음'],
+    steps: ['홈의 <b>AI 정리</b> 타일에서 <b>근거 자료</b>를 고릅니다.<span class="sub">사양서 근거 탭 · 근거 확인의 「AI 로 정리」로 와도 됩니다.</span>', '<b>저장할 곳</b>을 고릅니다.<span class="sub">묶은 프로젝트(A + B → C)는 「C — 묶음 전체」 · 「A」 · 「B」가 따로 나옵니다.</span><span class="sub">C 를 고르면 A + B 사양서 모두를 봅니다.</span><span class="sub">A 를 고르면 A 사양서만 봅니다.</span>', '<b>프롬프트 복사</b> → AI 대화창에 붙여 넣습니다.<span class="sub">회의록 · 교육 파일을 함께 첨부해 보냅니다.</span><span class="sub">노션은 내보낸 .md · 워드는 .docx 그대로.</span>', 'AI 답의 코드 블록을 통째로 붙여 넣고 <b>읽기</b>.<span class="sub">미리 보기에 「AI 연결 N줄 · 사양서 N」이 보입니다.</span><span class="sub">목록에서 못 찾은 화면은 「못 찾은 화면 N」으로 보이고 잇지 않습니다.</span>', '미리 보기를 보고 <b>저장</b>.<span class="sub">날짜가 빈 자료는 날짜 칸에서 골라 줍니다.</span>'],
     tip: '파일 내용은 AI 대화창으로만 갑니다. 이 사이트는 붙여 넣은 결과만 프로젝트 폴더 <code>_근거/</code> 에 씁니다.<br>같은 회의(날짜 + 제목)를 다시 넣으면 새 결과로 바꿉니다 — 「아님」 · 메모는 그대로 둡니다. AI 로 넣은 자료는 자동 후보를 찾지 않습니다.<br>잘못 이은 것은 근거 탭에서 <b>되돌리기</b>(후보로) → <b>✕ 아님</b>.',
-    go: [MG('AI 로 정리해서 넣기 열기', '#/settings/ev')] },
+    go: [MG('AI 정리 — 근거 자료 열기', '#/ai/ev')] },
   { g: '근거 (왜 만들었나)', id: 'evadd', t: '근거 자료 넣기 — 노션 내보내기 파일', img: '',
     lead: '노션의 회의록 · 교육 보고서를 넣으면 <b>사양서 후보를 자동으로</b> 찾습니다.',
     sum: ['끌어다 놓기: <code>.md</code> 여러 개 · <code>.zip</code>(노션 내보내기 그대로)', '붙여 넣기: 노션 페이지에서 <span class="mkbd">Ctrl</span> + <span class="mkbd">A</span> → <span class="mkbd">Ctrl</span> + <span class="mkbd">C</span>', '미리보기: 날짜 · 시간 · 제목 · 결정 / 액션 / 질의 수', '저장 = 프로젝트 폴더 <code>_근거/</code> · PC 밖으로 안 나감'],
@@ -3409,7 +4070,7 @@ const MAN = [
     go: [MG('폴더 · 설정 열기', '#/settings')] },
   { g: '설정', id: 'privacy', t: '저장되는 것 · 개인정보', img: '',
     lead: '사양서 파일은 <b>이 PC 밖으로 나가지 않습니다</b>.',
-    sum: ['색인 = 이 브라우저(IndexedDB)', '이름 · 묶기 · 즐겨찾기 · 최근 본 · 화면 설정 = 이 브라우저(localStorage)', '근거 자료 · 맞음 / 아님 · 메모 = 프로젝트 폴더 <code>_근거/</code> (이 사이트가 쓰는 유일한 파일)', '다른 사람은 볼 수 없음'],
+    sum: ['색인 = 이 브라우저(IndexedDB)', '이름 · 묶기 · 즐겨찾기 · 최근 본 · 화면 설정 = 이 브라우저(localStorage)', '근거 자료 · 맞음 / 아님 · 메모 = 프로젝트 폴더 <code>_근거/</code>', '테이블 사전 · 붙여 넣은 원문 = 프로젝트 폴더 <code>_테이블/</code>', '이 사이트가 쓰는 파일은 이 두 폴더뿐', '다른 사람은 볼 수 없음'],
     steps: ['다른 PC에서는 그 사람이 자기 폴더를 따로 연결합니다.', '모두 지우려면 <b>폴더 · 설정 → 모두 지우기</b>.<span class="sub">사양서 파일은 건드리지 않습니다.</span>'],
     go: [MG('폴더 · 설정 열기', '#/settings')] },
 ];
@@ -3570,7 +4231,7 @@ async function renderSettings(sec) {
   </div>
   ${evSettingsHtml()}
   ${Object.keys(PROJ).length && !DEMO ? `<div class="card" style="margin-top:14px"><div class="ch">콤보에 보일 프로젝트 이름 <span class="muted">${Object.keys(PNAME).length ? `바꾼 이름 ${Object.keys(PNAME).length}개` : '원래 이름'}</span></div><div class="cb"><span class="muted small">프로젝트 · 작업공간이 콤보와 화면에 보일 이름을 바꿉니다. 이 브라우저에만 저장되고 다시 동기화해도 그대로입니다.</span> <button class="btn" style="margin-left:8px" onclick="openNames()">이름 바꾸기</button></div></div>` : ''}
-  ${IDX && !DEMO ? `<div class="card" style="margin-top:14px"><div class="ch">프로젝트 묶기 <span class="muted">${(() => { const g = new Set(Object.values(PMERGE)); return g.size ? `묶음 ${g.size}개 · ${[...g].map((x) => esc(x)).join(', ')}` : '묶음 없음'; })()}</span></div><div class="cb"><span class="muted small">폴더가 나뉘어 같은 고객 프로젝트가 따로 나오면(예: 목업빌더 시절 · AX사양서도구) 하나로 묶어 그 안에서 찾습니다. 프로젝트마다 실제 폴더 위치도 보입니다. 이 브라우저에만 저장 · 동기화해도 그대로.</span> <button class="btn" style="margin-left:8px" onclick="openMerge()">프로젝트 묶기</button></div></div>` : ''}
+  ${IDX && !DEMO ? `<div class="card" style="margin-top:14px"><div class="ch">프로젝트 묶기 <span class="muted">${(() => { const g = new Set(Object.values(PMERGE)); return g.size ? `묶음 ${g.size}개 · ${[...g].map((x) => esc(x)).join(', ')}` : '묶음 없음'; })()}</span></div><div class="cb"><span class="muted small">폴더가 나뉘어 같은 고객 프로젝트가 따로 나오면(예: 목업빌더 시절 · 컨설턴트 사양서 도구) 하나로 묶어 그 안에서 찾습니다. 프로젝트마다 실제 폴더 위치도 보입니다. 이 브라우저에만 저장 · 동기화해도 그대로.</span> <button class="btn" style="margin-left:8px" onclick="openMerge()">프로젝트 묶기</button></div></div>` : ''}
   ${IDX ? `<div class="card" style="margin-top:14px"><div class="ch">같은 프로그램 연결 고친 것 <span class="muted">떼어 놓은 짝 ${PLINK.cut.length} · 직접 이은 짝 ${PLINK.add.length}</span></div><div class="cb"><span class="muted small">이름이 같은 사양서는 다른 폴더 · 다른 도구라도 같은 프로그램으로 잇습니다. 사양서 화면 「같은 프로그램 · 다른 사양서」 에서 연결 해제 · 직접 잇기 · 다시 잇기를 하고, 이 브라우저에만 저장됩니다(다시 동기화해도 그대로).</span>${PLINK.cut.length || PLINK.add.length ? ` <button class="btn ghost" id="plReset" style="margin-left:8px">모두 처음대로</button>` : ''}</div></div>` : ''}
   ${IDX ? `<div class="card" style="margin-top:14px"><div class="ch">읽기 품질 리포트 <span class="muted">${(IDX.warnings || []).length}건 · 마지막 동기화 ${esc(fmtTime(IDX.builtAt))}</span></div><div class="cb"><ul class="list">${(IDX.warnings || []).map((w) => `<li>${esc(w)}</li>`).join('') || '<li class="muted">문제 없음</li>'}</ul></div></div>` : ''}
   <div class="card" style="margin-top:14px"><div class="ch">이 브라우저의 색인 지우기</div><div class="cb"><span class="muted small">만든 색인과 폴더 연결을 모두 지웁니다. 사양서 파일은 건드리지 않습니다.</span> <button class="btn ghost" id="wipe" style="margin-left:8px">모두 지우기</button></div></div>`;
@@ -3582,7 +4243,7 @@ async function renderSettings(sec) {
   document.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = async () => { if (!confirm('이 폴더 연결을 끊을까요? (파일은 그대로입니다)')) return; await SF.removeRoot(b.dataset.rm); renderSettings(); }));
   bindEvSettings();
   if (sec === 'ev' && $('evset')) $('evset').scrollIntoView({ block: 'start' });
-  $('wipe').onclick = async () => { if (!confirm('이 브라우저의 색인과 폴더 연결을 모두 지울까요?')) return; await SF.del('index'); await SF.del('xcache'); await SF.del('evpatch'); EVP = []; SF.roots = []; await SF.saveRoots(); IDX = null; S = []; PROJ = {}; TBL = {}; updateSyncBtn(); go('#/'); };
+  $('wipe').onclick = async () => { if (!confirm('이 브라우저의 색인과 폴더 연결을 모두 지울까요?')) return; await SF.del('index'); await SF.del('xcache'); await SF.del('evpatch'); await SF.del('tdpatch'); EVP = []; TDP = null; TD = { byP: {}, all: {}, last: '' }; SF.roots = []; await SF.saveRoots(); IDX = null; S = []; PROJ = {}; TBL = {}; updateSyncBtn(); go('#/'); };
 }
 const fmtTime = (iso) => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? iso : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
@@ -3619,7 +4280,7 @@ async function showBanner() {
   for (const r of SF.roots) if (!(await SF.perm(r.handle, false))) need.push(r);
   $('banner').innerHTML = DEMO ? `<div class="bn" style="background:var(--brand-soft);color:var(--brand-ink)">예시 데이터로 보는 중입니다. 내 사양서를 보려면 폴더를 연결하세요.<button class="btn pri" onclick="document.getElementById('syncBtn').click()">폴더 연결</button></div>`
     : need.length ? `<div class="bn">브라우저를 다시 열어 폴더 읽기 허용이 풀렸습니다. 검색은 되지만 목업 · 엑셀 미리보기와 새 사양서 반영을 하려면 허용해 주세요.<button class="btn" id="regrant">폴더 다시 허용</button></div>`
-    : IDX && !syncing && (IDX.revs || 0) < SF.INDEX_REVS ? `<div class="bn">새 기능을 쓰려면 동기화를 한 번 해 주세요 — ${(IDX.revs || 0) < 2 ? '판 표시 · 옛 판 검색 · ' : ''}${(IDX.revs || 0) < 3 ? '진척 현황판(초안만 있는 프로그램 · 확정 뒤 고친 초안) · ' : ''}${(IDX.revs || 0) < 4 ? '근거 자료(회의록 · 교육 ↔ 사양서) · ' : ''}${(IDX.revs || 0) < 5 ? '작성 간트(시작일 · 확정 이력) · ' : ''}${(IDX.revs || 0) < 6 ? '출력물 미리보기(목업 폴더의 그림 · PDF) · ' : ''}작성 간트 — 날짜가 없을 때 파일 수정일로 채우기.<button class="btn" id="regrant">지금 동기화</button></div>` : '';
+    : IDX && !syncing && (IDX.revs || 0) < SF.INDEX_REVS ? `<div class="bn">새 기능을 쓰려면 동기화를 한 번 해 주세요 — ${(IDX.revs || 0) < 2 ? '판 표시 · 옛 판 검색 · ' : ''}${(IDX.revs || 0) < 3 ? '진척 현황판(초안만 있는 프로그램 · 확정 뒤 고친 초안) · ' : ''}${(IDX.revs || 0) < 4 ? '근거 자료(회의록 · 교육 ↔ 사양서) · ' : ''}${(IDX.revs || 0) < 5 ? '작성 간트(시작일 · 확정 이력) · ' : ''}${(IDX.revs || 0) < 6 ? '출력물 미리보기(목업 폴더의 그림 · PDF) · ' : ''}${(IDX.revs || 0) < 7 ? '작성 간트 — 날짜가 없을 때 파일 수정일로 채우기 · ' : ''}테이블 사전(AI 정리로 넣은 테이블 정보).<button class="btn" id="regrant">지금 동기화</button></div>` : '';
   if ($('regrant')) $('regrant').onclick = () => runSync(true);
 }
 
@@ -3664,6 +4325,10 @@ async function hydrate(root) {
  * 버전을 올리지 않고 css · js 만 고쳐도 ?v= 는 바꾼다(버전.1 · 버전.2 …) — 같은 주소면 옛 파일이 그대로 쓰인다.
  * 버전 = 날짜(yyyymmdd).번호(3자리) — 날짜가 바뀌면 번호는 001 부터 다시 센다. */
 const PATCH = [
+  { v: '20261210.002', at: '2026-12-10 19:00', sum: '용어 정리',
+    items: ['사양서 도구 이름을 「컨설턴트 사양서 도구」로 통일', '제품 이름을 화면 글에서 뺌 — 목업 모음 무리 이름은 「소스」', '폴더 이름을 알아보는 규칙은 그대로', '다시 동기화할 필요 없음'] },
+  { v: '20261210.001', at: '2026-12-10 18:00', sum: 'AI 정리 화면 · 테이블 사전',
+    items: ['AI 에 맡기는 일을 「AI 정리」 화면 한곳에 모음 — 홈 도구 타일 「AI 정리」', '단계는 하나로 같음 — 종류 고르기 · 프롬프트 복사 · AI 에 보내기 · 결과 붙여 넣기 · 확인 후 저장', '붙여 넣는 칸은 하나 — 결과 첫 줄로 종류를 알아봄', '근거 자료의 AI 상자는 폴더 · 설정에서 AI 정리로 옮김 — 옛 결과도 그대로 읽음', '새 종류 「테이블 정보」 — 테이블 정의서 · DDL · ERD 를 AI 로 정리해 테이블 사전을 만듦', '사전은 고객 프로젝트마다 하나 — 프로젝트 폴더 _테이블/ 에 저장 · 묶은 프로젝트는 하나를 같이 씀', '저장 전 미리 보기 — 새로 · 바뀜 · 같음과 바뀐 칸', '빈 칸은 이미 넣은 값을 지우지 않음 · 마지막 저장은 되돌리기 가능', '테이블 화면 — 사전 정보 · 컬럼 사전(사양서에서 쓰는지) · 관계', '사양서 테이블 카드 — 사전 이름 · 컬럼 정보 · 사전에 없는 컬럼 ⚠', '컬럼 영향도 · 검색 · 영향도 입력칸에 사전 이름', '일관성 검사 ④ 사전에 없는 컬럼 · ⑤ 테이블 이름 다름', '근거 프롬프트에 테이블 한글 이름', '알림 글이 길면 줄을 나눠 보임', '새 기능을 쓰려면 한 번 다시 동기화'] },
   { v: '20261209.007', at: '2026-12-09 19:00', sum: '작성 간트 — 날짜가 없으면 파일 수정일로 채움',
     items: ['초안 이름 · 확정 기록에 날짜가 없거나 시작을 모르면 초안 · 확정본(old 포함) · 목업 · 대화메모 파일의 수정일로 채움(가장 이른 날 = 시작 · 마지막 날 = 끝)', '수기 사양서는 엑셀 판 · 목업 파일의 수정일(없으면 SQL · 프롬프트 · 검토 자료) · 확정일이 없으면 마지막 수정일을 확정일로', '끝보다 반년 넘게 앞선 파일 날짜는 옛 양식을 복사해 온 것으로 보고 시작일로 쓰지 않음', '채운 날짜는 추정 — 점선 막대 · 이름 아래 ≈ · 막대 옆 「파일 날짜」 · 위 숫자 「파일 날짜로 채움」', '표시 스위치 「날짜 없으면 파일 수정일」(기본 켬)로 끄면 예전처럼 · 브라우저는 파일 만든 날을 알 수 없어 수정일만 씀', '새 기능을 쓰려면 한 번 다시 동기화'] },
   { v: '20261209.006', at: '2026-12-09 18:00', sum: '작성 간트 보기 옵션 — 모듈별 · 전체 한 줄 · 주 · 월 · 화면 맞춤',
@@ -3735,7 +4400,7 @@ function openLegend() {
   const mods = Object.keys(MODC);
   const html = `<div class="pn lg"><div class="pnh">화면에 나오는 배지 · 표시가 무엇을 뜻하는지 한 줄로 풀었습니다. 배지 위에 마우스를 올려도 설명이 나옵니다.</div><div class="lgcols">
   ${grp('출처 — 누가 만든 사양서인가', [
-    row(srcChip({ source: '도구' }), 'AX사양서도구로 만들어 확정한 사양서 — 연결 폴더에 <code>_프로젝트정보.json</code> 이 있고 <code>확정/…_컨설턴트확정.xlsx</code> 를 읽음'),
+    row(srcChip({ source: '도구' }), '컨설턴트 사양서 도구로 만들어 확정한 사양서 — 연결 폴더에 <code>_프로젝트정보.json</code> 이 있고 <code>확정/…_컨설턴트확정.xlsx</code> 를 읽음'),
     row(srcChip({ source: '수기' }), '도구 밖에서 사람이 직접 만든 사양서 — 폴더 이름이 <code>모듈_ID_이름</code> 꼴(예 SD_SD001_판매계획등록)'),
     row('<span class="lgdot"></span><span class="lgdot m"></span>', '검색 결과 이름 옆 점 — 파랑 = 도구 · 주황 = 수기'),
   ])}
@@ -3868,6 +4533,8 @@ document.addEventListener('click', () => $('dpop').classList.remove('on'));
   if (idx && idx.schema === SF.SCHEMA && SF.roots.length) {
     // 근거(맞음 · 아님 · 메모 · 넣은 자료)는 파일에 바로 쓰고, 다음 동기화 전까지는 이 브라우저에 둔 사본으로 보인다
     try { const p = await SF.get('evpatch'); if (p && p.evidence && p.builtAt === idx.builtAt) idx.evidence = p.evidence; } catch (e) { console.warn(e); }
+    // 테이블 사전(AI 정리로 넣은 것)도 같은 방식 — 다음 동기화 때 파일에서 다시 읽는다
+    try { const p = await SF.get('tdpatch'); if (p && p.tdict && p.builtAt === idx.builtAt) idx.tdict = p.tdict; } catch (e) { console.warn(e); }
     prepare(idx);
   }
   await showBanner();

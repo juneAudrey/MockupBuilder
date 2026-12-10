@@ -196,6 +196,24 @@
       { key: '예시상사/설계/SD/출하지시현황(S)', project: '예시상사', workspace: '설계', module: 'SD', programId: '미정', name: '출하지시현황(S)', folder: '', draft: 'x', draftAt: '2026-11-27', conf: '', confAt: '', newer: false, mockups: 1, memo: true, memoAt: '2026-11-27', open: 2, openLines: ['미확정: 출하지시 취소분을 보일지', '질문: 창고 조건을 필수로 할지'], draftFirst: '2026-11-24', confHist: [] },
       { key: '예시상사/설계/MM/구매요청현황(S)', project: '예시상사', workspace: '설계', module: 'MM', programId: 'MMRQQUI9003', name: '구매요청현황(S)', folder: '', draft: 'x', draftAt: '2026-11-29', conf: '', confAt: '', newer: false, mockups: 0, memo: false, memoAt: '', open: 0, openLines: [], draftFirst: '2026-11-29', confHist: [] },
     ];
-    return { schema: SF.SCHEMA, revs: SF.INDEX_REVS, builtAt: new Date().toISOString(), warnings: ['[예시] 실제 폴더를 연결하면 읽기 경고가 여기에 나옵니다'], specs, programs, evidence: demoEvidence(specs) };
+    return { schema: SF.SCHEMA, revs: SF.INDEX_REVS, builtAt: new Date().toISOString(), warnings: ['[예시] 실제 폴더를 연결하면 읽기 경고가 여기에 나옵니다'], specs, programs, evidence: demoEvidence(specs), tdict: demoTdict() };
   };
+  /* 예시 테이블 사전 — S_SO_DTL 은 이름을 「수주 상세」로(일관성 검사 ⑤) · CHG_DLVY_DT 는 빼 둠(④ · 비슷한 컬럼 DLVY_DT) */
+  function demoTdict() {
+    const T = (id, o, cols, rels) => { const c = {}; cols.forEach(([cid, name, type, req, ref, desc]) => { c[cid] = { id: cid, name, type, req, ref, desc }; Object.keys(c[cid]).forEach((k) => { if (!c[cid][k]) delete c[cid][k]; }); c[cid].id = cid; }); return { id, ...o, cols: c, order: cols.map((x) => x[0]), rels: rels || [], at: '2026-12-08', by: 'ai' }; };
+    const tables = {
+      S_SO_HDR: T('S_SO_HDR', { name: '수주 헤더', module: '영업', kind: '트랜잭션', desc: '수주 한 건의 머리 정보. 주문처 · 수주일 · 영업그룹을 둔다.', keys: ['SO_NO'], src: '테이블정의서_영업.xlsx' }, [
+        ['SO_NO', '수주번호', 'VARCHAR(18)', 'Y', 'PK', '자동 채번'], ['SO_TYPE', '수주형태', 'VARCHAR(4)', 'Y', '공통코드 S0001', ''], ['SO_DT', '수주일', 'DATETIME', 'Y', '', ''],
+        ['SOLD_TO_PARTY', '주문처', 'VARCHAR(10)', 'Y', '→ B_BIZ_PARTNER.BP_CD', ''], ['SALES_GRP', '영업그룹', 'VARCHAR(4)', 'Y', '→ B_SALES_GRP.SALES_GRP', ''], ['CUST_PO_NO', '고객발주번호', 'VARCHAR(30)', 'N', '', ''],
+        ['CUR', '화폐', 'VARCHAR(3)', 'Y', '공통코드 B0004', ''], ['REMARK', '비고', 'NVARCHAR(200)', 'N', '', '']],
+        [{ to: 'S_SO_DTL', dir: 'out', on: 'SO_NO', card: '1:N' }, { to: 'B_BIZ_PARTNER', dir: 'in', on: 'SOLD_TO_PARTY', card: 'N:1' }]),
+      S_SO_DTL: T('S_SO_DTL', { name: '수주 상세', module: '영업', kind: '트랜잭션', desc: '수주 품목 한 줄.', keys: ['SO_NO', 'SO_SEQ'], src: '테이블정의서_영업.xlsx' }, [
+        ['SO_NO', '수주번호', 'VARCHAR(18)', 'Y', 'PK · → S_SO_HDR.SO_NO', ''], ['SO_SEQ', '수주순번', 'INT', 'Y', 'PK', ''], ['ITEM_CD', '품목', 'VARCHAR(18)', 'Y', '→ B_ITEM.ITEM_CD', ''],
+        ['SO_QTY', '수주수량', 'NUMERIC(18,4)', 'Y', '', ''], ['DLVY_DT', '납기일', 'DATETIME', 'Y', '', '고객에게 약속한 납기'], ['SO_PRC', '단가', 'NUMERIC(18,4)', 'N', '', '']],
+        [{ to: 'S_SO_HDR', dir: 'in', on: 'SO_NO', card: 'N:1' }]),
+      B_BIZ_PARTNER: T('B_BIZ_PARTNER', { name: '거래처', module: '공통', kind: '마스터', desc: '고객 · 공급처 마스터.', keys: ['BP_CD'], src: '테이블정의서_공통.xlsx' }, [
+        ['BP_CD', '거래처코드', 'VARCHAR(10)', 'Y', 'PK', ''], ['BP_NM', '거래처명', 'NVARCHAR(100)', 'Y', '', ''], ['BP_TYPE', '거래처구분', 'VARCHAR(2)', 'Y', '공통코드 B9003', '고객 · 공급처 · 둘 다']]),
+    };
+    return { stores: { 'demo|예시상사': { version: 1, tables, history: [{ id: 'hdemo1', at: '2026-12-08T10:20:00.000Z', file: '테이블정의서_영업.xlsx, 테이블정의서_공통.xlsx', src: '', n: { add: 3, chg: 0 }, tables: Object.keys(tables), changes: [] }] } } };
+  }
 })();

@@ -8,7 +8,7 @@
 (function () {
   const SF = (window.SF = window.SF || {});
   SF.SCHEMA = 3;
-  SF.INDEX_REVS = 7; // 7: 프로그램 · 수기 사양서의 파일 수정일(fileFirst · fileLast — 작성 간트에서 날짜가 없을 때 추정) · 6: 목업 폴더의 출력물(그림 · PDF)도 mockups 에 담음 · 2: 판 번호(초판 · 2판) · 옛 판 내용(olds)을 색인에 담음 · 3: 진척 현황판용 프로그램 목록(programs · 초안만 있는 것 포함) · 4: 근거 자료(evidence · _근거 폴더) · 5: 작성 간트(programs 의 draftFirst · confHist) — 이보다 낮은 색인은 열 때 다시 동기화를 권한다
+  SF.INDEX_REVS = 8; // 8: 테이블 사전(tdict · _테이블 폴더) · 7: 프로그램 · 수기 사양서의 파일 수정일(fileFirst · fileLast — 작성 간트에서 날짜가 없을 때 추정) · 6: 목업 폴더의 출력물(그림 · PDF)도 mockups 에 담음 · 2: 판 번호(초판 · 2판) · 옛 판 내용(olds)을 색인에 담음 · 3: 진척 현황판용 프로그램 목록(programs · 초안만 있는 것 포함) · 4: 근거 자료(evidence · _근거 폴더) · 5: 작성 간트(programs 의 draftFirst · confHist) — 이보다 낮은 색인은 열 때 다시 동기화를 권한다
 
   /* ---------------- IndexedDB (키-값) ---------------- */
   const DBN = 'spec-finder';
@@ -576,6 +576,11 @@
    *   _근거/_연결.json             — { version, links: { "<자료id>#<줄id>@<사양서key>": { st: ok|no|cand, t, n, memo, why, at } }, manual: [...] }
    * 사이트도 · 대화창의 Claude(「근거 업데이트」)도 같은 모양으로 쓴다. 사이트는 요약하지 않는다 — 결정 · 액션 · 질의 줄을 그대로 보인다. */
   SF.EV_DIR = '_근거'; SF.EV_SRC = '원문'; SF.EV_LINKS = '_연결.json';
+  /* 테이블 사전 (_테이블) — AI 정리로 넣은 테이블 · 컬럼 정보. 근거와 같은 자리에 둔다.
+   *   _테이블/테이블사전.json — { version, tables: { "<ID>": { id, name, module, kind, desc, keys, src, at, cols: { "<COL>": { id, name, type, req, ref, desc } }, order, rels } }, history: [...] }
+   *   _테이블/원문/<날짜>_<자료>.txt — 붙여 넣은 AI 결과 그대로
+   * 사양서 파일은 건드리지 않는다. */
+  SF.TD_DIR = '_테이블'; SF.TD_FILE = '테이블사전.json'; SF.TD_SRC = '원문';
   SF.nDate = (s) => nDate(s); // 아래 const nDate — 부를 때는 이미 있음
   SF.hash = hash;
   const EV_LBL = [
@@ -778,14 +783,14 @@
     const o = { mode: 'readwrite' };
     try { if ((await h.queryPermission(o)) === 'granted') return true; return (await h.requestPermission(o)) === 'granted'; } catch (e) { return false; }
   };
-  async function evDir(homeRef, create) {
+  async function evDir(homeRef, create, dirName) {
     const i = homeRef.indexOf('|'), rid = homeRef.slice(0, i), rel = homeRef.slice(i + 1);
     const root = SF.roots.find((r) => r.id === rid);
     if (!root) throw new Error('연결이 끊긴 폴더입니다');
     if (!(await SF.permW(root.handle))) throw new Error('폴더 편집 허용이 필요합니다 — 브라우저가 묻는 창에서 「파일 수정 허용(변경 사항 저장)」을 눌러 주세요');
     let h = root.handle;
     for (const p of rel.split('/').slice(1)) if (p) h = await h.getDirectoryHandle(p);
-    return h.getDirectoryHandle(SF.EV_DIR, { create: !!create });
+    return h.getDirectoryHandle(dirName || SF.EV_DIR, { create: !!create });
   }
   async function writeIn(dh, parts, text) {
     let h = dh;
@@ -836,6 +841,49 @@
     };
     const p = evQ.then(run, run); evQ = p.catch(() => {}); return p;
   };
+  /* 테이블 사전 — 모양 맞추기 · 고치기(다시 읽고 고친 뒤 쓴다 · 차례로) */
+  const tdObj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+  SF.tdClean = (j) => {
+    j = tdObj(j);
+    const tables = {};
+    Object.entries(tdObj(j.tables)).forEach(([k, t]) => {
+      t = tdObj(t); const id = String(t.id || k).trim().toUpperCase(); if (!id) return;
+      const cols = {};
+      Object.entries(tdObj(t.cols)).forEach(([ck, c]) => { c = tdObj(c); const cid = String(c.id || ck).trim().toUpperCase(); if (cid) cols[cid] = { ...c, id: cid }; });
+      tables[id] = { ...t, id, cols, order: Array.isArray(t.order) ? t.order.map((x) => String(x).toUpperCase()).filter((x) => cols[x]) : Object.keys(cols), rels: Array.isArray(t.rels) ? t.rels.filter((r) => r && r.to) : [], keys: Array.isArray(t.keys) ? t.keys : [] };
+      Object.keys(cols).forEach((c) => { if (!tables[id].order.includes(c)) tables[id].order.push(c); });
+    });
+    return { ...j, version: j.version || 1, tables, history: Array.isArray(j.history) ? j.history : [] };
+  };
+  let tdQ = Promise.resolve();
+  /* raw = { name, text } — 붙여 넣은 원문(있으면 _테이블/원문/<name> 에 먼저 쓴다) */
+  SF.tdUpdate = (homeRef, fn, raw) => {
+    const run = async () => {
+      const d = await evDir(homeRef, true, SF.TD_DIR);
+      let j = SF.tdClean({});
+      const t = await readIn(d, [SF.TD_FILE]);
+      if (t != null && t.trim()) { try { j = SF.tdClean(JSON.parse(t)); } catch (e) { throw new Error(`${SF.TD_FILE} 를 읽지 못했습니다(JSON 형식 오류) — 파일을 확인해 주세요`); } }
+      let rawPath = '';
+      if (raw && raw.name && raw.text) {
+        const name = String(raw.name).replace(/[\\/:*?"<>|]/g, '_');
+        await writeIn(d, [SF.TD_SRC, name], raw.text); rawPath = homeRef + '/' + SF.TD_DIR + '/' + SF.TD_SRC + '/' + name;
+      }
+      fn(j, rawPath);
+      await writeIn(d, [SF.TD_FILE], JSON.stringify(j, null, 1));
+      return j;
+    };
+    const p = tdQ.then(run, run); tdQ = p.catch(() => {}); return p;
+  };
+  /* 원문 읽기 — path = '<homeRef>/_테이블/원문/<파일>' */
+  SF.tdReadRaw = async (homeRef, path) => {
+    const base = homeRef + '/' + SF.TD_DIR + '/';
+    if (!String(path || '').startsWith(base)) return null;
+    const parts = String(path).slice(base.length).split('/');
+    if (parts.some((p) => !p || p === '.' || p === '..')) return null;
+    const i = homeRef.indexOf('|'), rid = homeRef.slice(0, i), rel = homeRef.slice(i + 1);
+    const root = SF.roots.find((r) => r.id === rid); if (!root) return null;
+    try { let h = root.handle; for (const p of rel.split('/').slice(1)) if (p) h = await h.getDirectoryHandle(p); h = await h.getDirectoryHandle(SF.TD_DIR); return await readIn(h, parts); } catch (e) { return null; }
+  };
   /* 동기화 때: 찾은 _근거 폴더 읽기 */
   async function evRead(ctx, home, dh) {
     const files = await rlist(dh, [], []);
@@ -863,6 +911,8 @@
   async function walk(ctx, dh, rel, depth) {
     const evd = await child(dh, SF.EV_DIR, 'dir');
     if (evd) ctx.evFound.push({ rel, dh: evd });
+    const tdd = await child(dh, SF.TD_DIR, 'dir');
+    if (tdd) ctx.tdFound.push({ rel, dh: tdd });
     const info = await child(dh, '_프로젝트정보.json', 'file');
     if (info) {
       let j = {};
@@ -929,10 +979,11 @@
     let parsedNow = 0;
     const skipped = [];
     const ev = { homes: [], sources: [], store: {} };
+    const td = { stores: {} };
     for (const root of SF.roots) {
       if (!(await SF.perm(root.handle, false))) { skipped.push(root.name); continue; }
       const ctx = {
-        root, relRoot: root.name + '/', specs, programs, cacheOld, cacheNew, manual: [], wsProject: {}, homes: {}, evFound: [], ev,
+        root, relRoot: root.name + '/', specs, programs, cacheOld, cacheNew, manual: [], wsProject: {}, homes: {}, evFound: [], tdFound: [], ev,
         get parsedNow() { return parsedNow; }, set parsedNow(v) { parsedNow = v; },
         warn: (w) => warnings.push(w),
         progress: (msg) => onProgress && onProgress(`${root.name} › ${msg}`, specs.length),
@@ -959,14 +1010,22 @@
       try {
         if (!ctx.homes['']) ctx.homes[''] = { kind: 'root', project: root.project || root.name, label: root.name };
         const upProject = (rel) => { for (let p = rel; ; p = ctx.parentRel(p)) { if (ctx.homes[p] && ctx.homes[p].kind !== 'root') return ctx.homes[p].project; if (ctx.wsProject[p] !== undefined) return ctx.wsProject[p]; if (!p) break; } const segs = rel.split('/'); return root.project || (segs.length >= 2 ? segs[0] : '') || root.name; };
-        for (const f of ctx.evFound) if (!ctx.homes[f.rel]) ctx.homes[f.rel] = { kind: 'dir', project: upProject(f.rel), label: f.rel.split('/').pop() || root.name };
+        for (const f of ctx.evFound.concat(ctx.tdFound)) if (!ctx.homes[f.rel]) ctx.homes[f.rel] = { kind: 'dir', project: upProject(f.rel), label: f.rel.split('/').pop() || root.name };
         const mine = Object.entries(ctx.homes).map(([rel, h]) => ({ ...h, rel, rootId: root.id, rootName: root.name, ref: root.id + '|' + root.name + (rel ? '/' + rel : ''), has: false, n: 0 }));
         for (const f of ctx.evFound) { const h = mine.find((x) => x.rel === f.rel); await evRead(ctx, h, f.dh); }
+        // 테이블 사전: _테이블/테이블사전.json
+        for (const f of ctx.tdFound) {
+          const h = mine.find((x) => x.rel === f.rel);
+          const t = await readIn(f.dh, [SF.TD_FILE]);
+          if (t == null || !t.trim()) continue;
+          try { td.stores[h.ref] = SF.tdClean(JSON.parse(t)); h.td = Object.keys(td.stores[h.ref].tables).length; }
+          catch (e) { warnings.push(`[테이블] ${h.label}: ${SF.TD_FILE} 읽기 실패 — ${e.message || e}`); }
+        }
         ev.homes.push(...mine);
       } catch (e) { warnings.push(`${root.name}: 근거 자료 읽다가 멈춤 — ${e.message || e}`); }
     }
     linkSame(specs);
-    const index = { schema: SF.SCHEMA, revs: SF.INDEX_REVS, builtAt: new Date().toISOString(), specs, programs, warnings, skipped, parsedNow, evidence: ev };
+    const index = { schema: SF.SCHEMA, revs: SF.INDEX_REVS, builtAt: new Date().toISOString(), specs, programs, warnings, skipped, parsedNow, evidence: ev, tdict: td };
     await SF.set('index', index);
     await SF.set('xcache', cacheNew);
     return index;
