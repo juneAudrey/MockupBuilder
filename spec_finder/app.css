@@ -1114,3 +1114,17 @@ html.gfull #fab{display:none}
 .gmicro .gwk{display:none}
 .gmicro .gbody{background-image:none}
 .gmicro .gd .gc,.gmicro .gd .gc.sat,.gmicro .gd .gc.sun{border-left-color:transparent;background:var(--surface)}
+/* 검색 결과 묶어 보기 · 테이블 · 컬럼 · 쿼리 모음 */
+.filters.rvsw{margin-top:-4px}
+.rvbox .cb{padding-top:6px}
+table.t.rvt tr.hit td{background:color-mix(in srgb,var(--brand) 6%,transparent)}
+table.t .rvnm{margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:320px}
+table.t .rvcol{font-weight:600;color:var(--k-col);word-break:break-all}
+table.t a.rvcol{cursor:pointer}table.t a.rvcol:hover{text-decoration:underline}
+.rvuses{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.rvuses .use{max-width:330px;padding:2px 8px 2px 3px}
+.rvtbls{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.rvtbls>span{display:inline-flex;align-items:center;gap:4px}
+table.t.lst th.num,table.t.lst td.num{text-align:right;white-space:nowrap;width:70px;font-variant-numeric:tabular-nums}
+table.t.lst tr.go{cursor:pointer}
+table.t.lst tr.go:hover td{background:color-mix(in srgb,var(--brand) 6%,transparent)}

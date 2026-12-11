@@ -67,6 +67,18 @@ const dateTxt = (s) => [s.confirmedAt || '날짜 없음', revName(s.rev)].filter
 const revTag = (s) => (s.rev ? `<span class="chip rev${s.rev > 1 ? ' up' : ''}" title="사양서 판 — 위가 최신">${revName(s.rev)}</span>` : '');
 function mergeCrud(a, b) { const set = new Set(((a || '') + (b || '')).replace(/[^CRUD]/g, '').split('')); return 'CRUD'.split('').filter((x) => set.has(x)).join(''); }
 
+/* 쿼리 파일 한 개가 쓰는 테이블 { 테이블ID: CRUD } — FROM·JOIN=R · INSERT=C · UPDATE·MERGE=U · DELETE=D */
+function sqlTblOf(f) {
+  const m = {};
+  const t = String((f && f.text) || '').replace(/--.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const x of t.matchAll(/\b(FROM|JOIN|INTO|UPDATE|MERGE(?:\s+INTO)?|DELETE(?:\s+FROM)?)\s+(?:\[?dbo\]?\.)?\[?([A-Za-z][A-Za-z0-9_]{2,})\]?/gi)) {
+    const id = x[2].toUpperCase();
+    if (!id.includes('_') || /^(UFN|USP|FN)_/.test(id)) continue;
+    const k = x[1].toUpperCase();
+    m[id] = (m[id] || '') + (k.startsWith('DELETE') ? 'D' : k === 'INTO' ? 'C' : k === 'UPDATE' || k.startsWith('MERGE') ? 'U' : 'R');
+  }
+  return m;
+}
 function prepare(index) {
   IDX = index; S = index.specs || [];
   S.forEach((s, i) => {
@@ -123,13 +135,7 @@ function prepare(index) {
     const m = {};
     s.sql.forEach((f) => {
       if (f.aux) return; // 확인 · 검증 · 시뮬레이션 쿼리는 이 화면이 쓰는 테이블로 세지 않는다
-      const t = (f.text || '').replace(/--.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
-      for (const x of t.matchAll(/\b(FROM|JOIN|INTO|UPDATE|MERGE(?:\s+INTO)?|DELETE(?:\s+FROM)?)\s+(?:\[?dbo\]?\.)?\[?([A-Za-z][A-Za-z0-9_]{2,})\]?/gi)) {
-        const id = x[2].toUpperCase();
-        if (!id.includes('_') || /^(UFN|USP|FN)_/.test(id)) continue;
-        const k = x[1].toUpperCase();
-        m[id] = (m[id] || '') + (k.startsWith('DELETE') ? 'D' : k === 'INTO' ? 'C' : k === 'UPDATE' || k.startsWith('MERGE') ? 'U' : 'R');
-      }
+      Object.entries(sqlTblOf(f)).forEach(([id, c]) => (m[id] = (m[id] || '') + c));
     });
     s.sqlTables = m;
   });
@@ -840,6 +846,9 @@ function render() {
   if (r === 'progress') return renderProgress();
   if (r === 'gantt') return renderGantt();
   if (r === 'gallery') return renderGallery();
+  if (r === 'tables') return renderTables();
+  if (r === 'columns') return renderColumns();
+  if (r === 'queries') return renderQueries();
   if (r === 'memos') return renderMemos();
   if (r === 'm') { fMod = a; return go(link('q', '') ); }
   renderHome();
@@ -938,9 +947,9 @@ function renderHome() {
       <div class="qhelp" id="qhelp"></div></div>
     <div class="hstats${nTd ? ' n6' : ''}">
       ${ST(`${SC.length}<small>건</small>`, `사양서 · ${esc(scopeLabel())}<em>도구 ${nTool} · 수기 ${SC.length - nTool}${hidden ? ` · 옛 판 · 사본 ${hidden} 묶음` : ''}</em>`, '', '모든 사양서 목록 보기 — 도구 = 컨설턴트 사양서 도구로 확정 · 수기 = 도구 밖에서 만든 사양서' + (hidden ? ' · 같은 프로그램의 옛 판 · 다른 폴더 사본은 최신 판 하나로 묶어 셉니다' : ''))}
-      ${ST(Object.keys(TBL).length, '테이블')}
-      ${ST(nCols.toLocaleString(), '화면 컬럼 매핑')}
-      ${ST(nSql, '쿼리 파일')}
+      ${ST(Object.keys(TBL).length, '테이블', '#/tables', '테이블 모음 열기 — 사양서가 쓰는 모든 테이블')}
+      ${ST(nCols.toLocaleString(), '화면 컬럼 매핑', '#/columns', '컬럼 모음 열기 — 화면 칸과 이어진 테이블.컬럼')}
+      ${ST(nSql, '쿼리 파일', '#/queries', '쿼리 모음 열기 — 사양서 폴더의 모든 쿼리 파일')}
       ${ST(nMock, nOut ? '목업 · 출력물' : '목업', '#/gallery', '목업 모음 열기')}
       ${nTd ? ST(nTd, '테이블 사전', '#/ai/tbl', 'AI 정리로 넣은 테이블 정보 — 누르면 AI 정리') : ''}
     </div>
@@ -989,6 +998,8 @@ function renderResults(q) {
   const shown = res.filter((r) => (!fSrc || r.s.source === fSrc) && (!fMod || r.s.module === fMod) && (!fKind || r.hits.some((h) => h.kind === fKind)));
   LAST = { toks, shown };
   if (!shown.find((r) => r.s.key === selKey)) selKey = shown[0]?.s.key || null;
+  const RV = rvData(shown, toks);
+  if (rView && !RV.n[rView]) rView = ''; // 고른 보기에 거리가 없으면 사양서 보기로
   const outside = sc && !all && !REF.length ? searchAll(qx, '').length - res.length : 0;
   const x13 = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   const title = all ? (fMod ? `${esc(MODN[fMod] || fMod)} 모듈` : '전체 사양서') : `<span class="qline">${termsHtml(qx)}</span>`;
@@ -1006,11 +1017,15 @@ function renderResults(q) {
       ${REF.length ? '<button class="clr" id="rclr">모두 풀기</button>' : ''}</div>
     ${all ? '' : answerCard(qt)}
     <div class="filters">${grp('출처', fSrc, cSrc, 'src')}${grp('모듈', fMod, cMod, 'mod', (k) => k)}${grp('걸린 곳', fKind, cKind, 'kind', (k) => KIND[k])}</div>
-    ${shown.length ? `<div class="split"><div class="rlist" id="rlist">${shown.map((r) => resultItem(r, toks)).join('')}</div><div class="card pv" id="pv"></div></div>`
-      : `<div class="card empty">찾은 사양서가 없습니다.<br><span class="small">단어를 줄이거나, 컬럼 대신 화면 라벨(예: 납기)로 찾아 보세요.</span></div>`}`;
-  document.querySelectorAll('.filters button').forEach((b) => (b.onclick = () => {
+    ${shown.length ? rvSwitch(RV, shown.length) : ''}
+    ${!shown.length ? `<div class="card empty">찾은 사양서가 없습니다.<br><span class="small">단어를 줄이거나, 컬럼 대신 화면 라벨(예: 납기)로 찾아 보세요.</span></div>`
+      : rView ? `<div class="card rvbox"><div class="cb">${rvBody(RV, toks)}</div></div>`
+      : `<div class="split"><div class="rlist" id="rlist">${shown.map((r) => resultItem(r, toks)).join('')}</div><div class="card pv" id="pv"></div></div>`}`;
+  document.querySelectorAll('.filters button[data-f]').forEach((b) => (b.onclick = () => {
     const v = b.dataset.v || null; if (b.dataset.f === 'src') fSrc = v; else if (b.dataset.f === 'mod') fMod = v; else fKind = v; renderResults(q);
   }));
+  document.querySelectorAll('[data-rv]').forEach((b) => (b.onclick = () => { rView = b.dataset.rv; renderResults(q); }));
+  if (rView === 'mock') hydrateLazy($('app'));
   const again = (focus) => { renderResults(q); if (focus) $('rq').focus(); };
   $('rq').onkeydown = (e) => {
     const v = e.target.value.trim();
@@ -1032,7 +1047,63 @@ function renderResults(q) {
     const ob = el.querySelector('.riopen');
     if (ob) { ob.onclick = (e) => { e.stopPropagation(); go(link('s', el.dataset.key)); }; ob.ondblclick = (e) => e.stopPropagation(); }
   });
-  if (selKey) selectResult(selKey);
+  if (selKey && !rView) selectResult(selKey);
+}
+/* ---------------- 검색 결과 보기 전환 ----------------
+ * 결과는 늘 사양서 단위로 찾는다. 찾은 사양서(지금 거른 결과)가 쓰는 테이블 · 화면 컬럼 · 목업 · 쿼리를 묶어서도 본다. */
+let rView = ''; // '' = 사양서 · tbl · col · mock · sql
+const RVS = [['', '사양서'], ['tbl', '테이블'], ['col', '화면 컬럼'], ['mock', '목업 · 출력물'], ['sql', '쿼리']];
+const rvHit = (toks, ...xs) => toks.some((t) => t && xs.some((x) => has(x, t)));
+function rvData(shown, toks) {
+  const T = new Map(), C = new Map(), M = [], Q = [];
+  shown.forEach(({ s }) => {
+    const addT = (id, crud) => { if (!id) return; if (!T.has(id)) T.set(id, { id, sp: new Map() }); const e = T.get(id); e.sp.set(s.i, mergeCrud(e.sp.get(s.i), crud)); };
+    s.tables.forEach((t) => addT(t.id, t.crud));
+    s.columns.forEach((c) => {
+      if (!c.tbl) return;
+      addT(c.tbl, c.crud || 'R');
+      const col = colOf(c); if (!col) return;
+      const k = c.tbl + '.' + col;
+      if (!C.has(k)) C.set(k, { t: c.tbl, c: col, sp: new Map() });
+      const e = C.get(k); if (!e.sp.has(s.i)) e.sp.set(s.i, []); e.sp.get(s.i).push(c.label);
+    });
+    Object.entries(s.sqlTables).forEach(([id, c]) => addT(id, c));
+    viewList(s).forEach((m) => M.push({ s, m, k: viewKind(m) }));
+    sqlOrder(s).forEach((k) => Q.push({ s, k, f: s.sql[k] }));
+  });
+  const tN = (id) => (TBL[id] && TBL[id].name) || tdName(id) || '';
+  const tbl = [...T.values()].map((e) => ({ ...e, nm: tN(e.id), hit: rvHit(toks, e.id, tN(e.id)) }))
+    .sort((a, b) => b.hit - a.hit || b.sp.size - a.sp.size || a.id.localeCompare(b.id));
+  const col = [...C.values()].map((e) => { const ls = [...e.sp.values()].flat(); return { ...e, ls, hit: rvHit(toks, e.c, ...ls) }; })
+    .sort((a, b) => b.hit - a.hit || b.sp.size - a.sp.size || a.t.localeCompare(b.t) || a.c.localeCompare(b.c));
+  const sql = Q.map((x) => ({ ...x, hit: rvHit(toks, x.f.name, x.f.text) })).sort((a, b) => b.hit - a.hit || a.s.name.localeCompare(b.s.name));
+  return { tbl, col, mock: M, sql, n: { tbl: tbl.length, col: col.length, mock: M.length, sql: sql.length } };
+}
+function rvSwitch(RV, nSpec) {
+  const n = { '': nSpec, ...RV.n };
+  return `<div class="filters rvsw"><div class="g"><span>묶어 보기</span>${RVS.filter(([k]) => !k || n[k]).map(([k, l]) => `<button type="button" class="${rView === k ? 'on' : ''}" data-rv="${k}" title="${k ? `찾은 사양서 ${nSpec}건이 쓰는 ${l}` : '찾은 사양서 목록 + 걸린 곳 미리보기'}">${l} <em>${n[k].toLocaleString()}</em></button>`).join('')}</div>
+    ${rView ? `<span class="muted small">찾은 사양서 ${nSpec}건 기준 · 검색어가 걸린 것을 먼저 보입니다</span>` : ''}</div>`;
+}
+/* 사양서 칩 — 누르면 그 사양서(탭) */
+const rvUse = (s, tail, tab) => `<span class="use" onclick="go('${link('s', s.key, ...(tab ? [tab] : []))}')" title="${esc(s.name)}">${modTag(s.module)}<span class="unm">${esc(s.name)}</span>${tail || ''}</span>`;
+const rvUses = (list, max = 6) => `<div class="rvuses">${list.slice(0, max).join('')}${list.length > max ? `<span class="muted small">외 ${list.length - max}</span>` : ''}</div>`;
+function rvBody(RV, toks) {
+  const LIM = 400, more = (n) => (n > LIM ? `<div class="muted small" style="margin-top:8px">앞 ${LIM}개만 보입니다.</div><div class="muted small">검색어를 더 넣어 좁혀 주세요.</div>` : '');
+  if (rView === 'tbl') return `<div class="tscroll"><table class="t rvt"><tr><th style="width:240px">테이블</th><th style="width:96px">CRUD</th><th style="width:92px">찾은 사양서</th><th>쓰는 사양서</th></tr>
+    ${RV.tbl.slice(0, LIM).map((e) => { const all = TBL[e.id] ? Object.keys(TBL[e.id].specs).length : 0, cr = [...e.sp.values()].reduce((a, c) => mergeCrud(a, c), '');
+      return `<tr class="${e.hit ? 'hit' : ''}"><td>${tblHtml(e.id)}${e.nm ? `<div class="muted small rvnm">${hl(e.nm, toks)}</div>` : ''}</td><td>${crudHtml(cr)}</td><td class="nw"><b>${e.sp.size}</b>곳${all > e.sp.size ? `<div class="muted small" title="${esc(scopeLabel())} 안 최신 판 기준">전체 ${all}곳</div>` : ''}</td>
+      <td>${rvUses([...e.sp.entries()].map(([i, c]) => rvUse(S[i], crudHtml(c), 'col')))}</td></tr>`; }).join('')}</table></div>${more(RV.tbl.length)}`;
+  if (rView === 'col') return `<div class="tscroll"><table class="t rvt"><tr><th style="width:300px">테이블.컬럼</th><th style="width:220px">화면 라벨</th><th style="width:92px">찾은 사양서</th><th>쓰는 사양서</th></tr>
+    ${RV.col.slice(0, LIM).map((e) => { const dn = tdColName(e.t, e.c);
+      return `<tr class="${e.hit ? 'hit' : ''}"><td>${tblHtml(e.t)} <a class="mono rvcol" onclick="go('${link('c', e.t, e.c)}')" title="이 컬럼의 영향도(화면 · 쿼리 · 로직)">${hl(e.c, toks)}</a>${dn ? `<div class="muted small rvnm">사전: ${hl(dn, toks)}</div>` : ''}</td><td>${hl(labelsTxt(e.ls), toks)}</td><td class="nw"><b>${e.sp.size}</b>곳</td>
+      <td>${rvUses([...e.sp.entries()].map(([i, ls]) => rvUse(S[i], `<span class="lb">· ${esc(labelsTxt(ls))}</span>`, 'col')))}</td></tr>`; }).join('')}</table></div>${more(RV.col.length)}`;
+  if (rView === 'mock') return `<div class="gal">${RV.mock.map((x) => `<div class="galc"><div class="thumb vk-${x.k}" onclick="openMock('${esc(x.m)}')">${viewThumb(x.m, true)}<span class="cap">${x.k !== 'html' ? `<i class="vkt">${x.k === 'pdf' ? 'PDF' : '출력물'}</i>` : ''}${esc(fileName(x.m))}</span></div>
+    <div class="galm">${specLink(x.s)}<span class="muted small">${esc(pidTxt(x.s))}</span></div></div>`).join('')}</div>`;
+  if (rView === 'sql') return `<div class="tscroll"><table class="t rvt"><tr><th style="width:280px">쿼리 파일</th><th style="width:260px">사양서</th><th>쓰는 테이블</th></tr>
+    ${RV.sql.slice(0, LIM).map((x) => { const tk = toks.find((t) => t && has(x.f.text, t)) || '', ts = Object.entries(sqlTblOf(x.f));
+      return `<tr class="${x.hit ? 'hit' : ''}"><td><a class="sqlopen" onclick="openSql(${esc(JSON.stringify(x.s.key))}, ${x.k}, ${esc(JSON.stringify(tk))})" title="이 쿼리 보기"><code>${hl(x.f.name, toks)}</code></a>${x.f.aux ? `<span class="aux" title="${esc(AUX_TIP)}">확인용</span>` : ''}<div class="muted small rvnm">${esc(sqlGroup(x.f))}</div></td>
+      <td class="nm">${specLink(x.s, 'sql')}</td><td>${ts.length ? `<div class="rvtbls">${ts.slice(0, 8).map(([id, c]) => `<span>${tblHtml(id)}${crudHtml(c)}</span>`).join('')}${ts.length > 8 ? `<span class="muted small">외 ${ts.length - 8}</span>` : ''}</div>` : '<span class="muted small">—</span>'}</td></tr>`; }).join('')}</table></div>${more(RV.sql.length)}`;
+  return '';
 }
 function bestHit(r) { return r.hits.find((h) => h.kind !== 'name' && (!fKind || h.kind === fKind)); }
 function resultItem(r, toks) {
@@ -2419,6 +2490,118 @@ function renderGallery() {
   document.querySelectorAll('[data-gm]').forEach((b) => (b.onclick = () => { galMod = b.dataset.gm; renderGallery(); }));
   $('galQ').oninput = (e) => { galQ = e.target.value.trim(); const p = e.target.selectionStart; renderGallery(); const i = $('galQ'); i.focus(); i.setSelectionRange(p, p); };
   hydrateLazy($('app'));
+}
+/* ---------------- 테이블 · 컬럼 · 쿼리 모음 ----------------
+ * 홈 숫자 띠의 테이블 · 화면 컬럼 매핑 · 쿼리 파일을 누르면 온다. 범위(프로젝트) 안 최신 판 기준. */
+let tbQ = '', tbMod = '', tbD = '', tbSort = 'n';
+let clQ = '', clMod = '', clSort = 'n';
+let qyQ = '', qyMod = '', qyK = '';
+const LIST_LIM = 800;
+const listMore = (n) => (n > LIST_LIM ? `<div class="muted small" style="margin-top:8px">앞 ${LIST_LIM}개만 보입니다.</div><div class="muted small">찾기 칸으로 좁혀 주세요.</div>` : '');
+const segHtml = (key, cur, opts) => `<span class="seg">${opts.map(([v, l, tip]) => `<button type="button" class="${cur === v ? 'on' : ''}" data-${key}="${esc(v)}"${tip ? ` title="${esc(tip)}"` : ''}>${l}</button>`).join('')}</span>`;
+const modSeg = (key, cur, mods) => (mods.length > 1 ? segHtml(key, cur, [['', '모든 모듈'], ...mods.map((m) => [m, esc(m), MODN[m] || m])]) : '');
+/* 찾기 칸 — 다시 그린 뒤에도 커서 자리를 지킨다 */
+function bindListQ(id, set, redraw) {
+  const i = $(id); if (!i) return;
+  i.oninput = (e) => { set(e.target.value.trim()); const p = e.target.selectionStart; redraw(); const j = $(id); if (j) { j.focus(); j.setSelectionRange(p, p); } };
+}
+function renderTables() {
+  const book = tdBook(), ids = [...new Set([...Object.keys(TBL), ...Object.keys(book)])];
+  const rows = ids.map((id) => {
+    const t = TBL[id], d = tdT(id), sp = t ? Object.entries(t.specs).map(([i, c]) => ({ s: S[i], c })) : [];
+    const mods = {}; sp.forEach((x) => (mods[x.s.module] = (mods[x.s.module] || 0) + 1));
+    return { id, t, d, sp, nm: (t && t.name) || (d && d.name) || '', w: sp.filter((x) => /[CUD]/.test(x.c)).length, nc: t ? Object.keys(t.cols).length : 0,
+      nq: sp.filter((x) => x.s.sqlTables[id]).length, mods: Object.keys(mods).sort((a, b) => mods[b] - mods[a]) };
+  });
+  const allMods = [...new Set(rows.flatMap((r) => r.mods))].sort();
+  if (tbMod && !allMods.includes(tbMod)) tbMod = '';
+  const nD = rows.filter((r) => r.d).length, nOnly = rows.filter((r) => !r.t).length;
+  if (!nD) tbD = '';
+  const shown = rows.filter((r) => (!tbMod || r.mods.includes(tbMod))
+      && (!tbD || (tbD === 'has' ? r.d : tbD === 'no' ? !r.d : !r.t))
+      && (!tbQ || has(r.id, tbQ) || has(r.nm, tbQ) || (r.d && has(r.d.desc, tbQ))))
+    .sort(tbSort === 'id' ? (a, b) => a.id.localeCompare(b.id) : tbSort === 'w' ? (a, b) => b.w - a.w || b.sp.length - a.sp.length || a.id.localeCompare(b.id) : (a, b) => b.sp.length - a.sp.length || a.id.localeCompare(b.id));
+  $('app').innerHTML = `
+  ${toolCrumb('테이블 모음')}
+  <div class="card dhero" style="--mc:var(--k-tbl)"><h1>테이블 모음</h1>
+    <div class="ov ai-lines"><span>사양서가 쓰는 모든 테이블을 한곳에서 봅니다.</span><span class="muted small">줄을 누르면 그 테이블의 쓰는 사양서 · 컬럼 · 사전을 봅니다.</span><span class="muted small">최신 판 사양서 기준입니다.</span></div>
+    <div class="kpis"><div class="kpi"><div class="v">${Object.keys(TBL).length}</div><div class="l">사양서가 쓰는 테이블</div></div><div class="kpi"><div class="v">${rows.filter((r) => r.w).length}</div><div class="l">저장하는 화면이 있는 테이블</div></div>${nD ? `<div class="kpi"><div class="v">${nD}</div><div class="l">테이블 사전 있음</div></div>` : ''}${nOnly ? `<div class="kpi"><div class="v">${nOnly}</div><div class="l">사전에만 있음</div></div>` : ''}</div></div>
+  <div class="card" style="margin-top:14px"><div class="cb">
+    <div class="filterline"><input id="tbQ" placeholder="목록에서 찾기 — 테이블ID · 이름 · 사전 설명" value="${esc(tbQ)}" autocomplete="off" spellcheck="false">
+      ${modSeg('tbm', tbMod, allMods)}
+      ${nD ? segHtml('tbd', tbD, [['', '전체'], ['has', '사전 있음'], ['no', '사전 없음', 'AI 정리로 테이블 정보를 넣을 테이블'], ...(nOnly ? [['only', '사전에만', '테이블 사전에는 있지만 사양서는 쓰지 않는 테이블']] : [])]) : ''}
+      ${segHtml('tbs', tbSort, [['n', '사양서 많은 순'], ['w', '저장 화면 많은 순'], ['id', '이름 순']])}</div>
+    <div class="muted small" style="margin-bottom:8px">${shown.length}개</div>
+    ${shown.length ? `<div class="tscroll"><table class="t lst"><tr><th style="width:250px">테이블</th><th>모듈</th><th class="num">사양서</th><th class="num">저장</th><th class="num">읽기만</th><th class="num">화면 컬럼</th><th class="num">쿼리</th><th>사전</th></tr>
+      ${shown.slice(0, LIST_LIM).map((r) => `<tr class="go" data-to="${esc(link('t', r.id))}"><td>${tblHtml(r.id)}${r.nm ? `<div class="muted small rvnm">${esc(r.nm)}</div>` : ''}</td>
+        <td class="nw">${r.mods.slice(0, 4).map(modTag).join(' ')}${r.mods.length > 4 ? ` <span class="muted small">+${r.mods.length - 4}</span>` : ''}</td>
+        <td class="num"><b>${r.sp.length || '—'}</b></td><td class="num">${r.w || '—'}</td><td class="num">${r.sp.length - r.w || '—'}</td><td class="num">${r.nc || '—'}</td><td class="num">${r.nq || '—'}</td>
+        <td class="nw">${r.d ? `<span class="chip ok" style="height:20px">있음</span>${tdHasCols(r.d) ? ` <span class="muted small">컬럼 ${r.d.order.length}</span>` : ''}` : '<span class="muted small">없음</span>'}</td></tr>`).join('')}</table></div>${listMore(shown.length)}`
+      : '<div class="empty" style="padding:24px">맞는 테이블이 없습니다.</div>'}</div></div>`;
+  bindListRows(renderTables, { tbm: (v) => (tbMod = v), tbd: (v) => (tbD = v), tbs: (v) => (tbSort = v) });
+  bindListQ('tbQ', (v) => (tbQ = v), renderTables);
+}
+function renderColumns() {
+  const SC = SCL(), nCells = SC.reduce((a, s) => a + s.columns.length, 0), nNoCol = SC.reduce((a, s) => a + s.columns.filter((c) => !c.tbl || !colOf(c)).length, 0);
+  const rows = [];
+  Object.values(TBL).forEach((t) => Object.entries(t.cols).forEach(([c, us]) => {
+    const sp = new Map(); us.forEach((u) => { if (!sp.has(u.s)) sp.set(u.s, []); sp.get(u.s).push(u.label); });
+    rows.push({ t: t.id, c, sp, ls: us.map((u) => u.label), mods: [...new Set([...sp.keys()].map((i) => S[i].module))], dn: tdColName(t.id, c) });
+  }));
+  const allMods = [...new Set(rows.flatMap((r) => r.mods))].sort();
+  if (clMod && !allMods.includes(clMod)) clMod = '';
+  const shown = rows.filter((r) => (!clMod || r.mods.includes(clMod)) && (!clQ || has(r.t + '.' + r.c, clQ) || r.ls.some((l) => has(l, clQ)) || has(r.dn, clQ)))
+    .sort(clSort === 'id' ? (a, b) => a.t.localeCompare(b.t) || a.c.localeCompare(b.c) : (a, b) => b.sp.size - a.sp.size || a.t.localeCompare(b.t) || a.c.localeCompare(b.c));
+  $('app').innerHTML = `
+  ${toolCrumb('컬럼 모음')}
+  <div class="card dhero" style="--mc:var(--k-col)"><h1>컬럼 모음</h1>
+    <div class="ov ai-lines"><span>화면 칸과 이어진 테이블.컬럼을 한곳에서 봅니다.</span><span class="muted small">컬럼을 누르면 영향도(화면 · 쿼리 · 로직)를 봅니다.</span><span class="muted small">같은 컬럼을 여러 화면이 쓰면 한 줄로 묶습니다.</span></div>
+    <div class="kpis"><div class="kpi"><div class="v">${nCells.toLocaleString()}</div><div class="l">화면 칸(매핑 줄)</div></div><div class="kpi"><div class="v">${rows.length.toLocaleString()}</div><div class="l">서로 다른 테이블.컬럼</div></div><div class="kpi"><div class="v">${nNoCol.toLocaleString()}</div><div class="l">DB 컬럼을 안 적은 칸</div></div></div></div>
+  <div class="card" style="margin-top:14px"><div class="cb">
+    <div class="filterline"><input id="clQ" placeholder="목록에서 찾기 — 테이블 · 컬럼 · 화면 라벨 · 사전 이름" value="${esc(clQ)}" autocomplete="off" spellcheck="false">
+      ${modSeg('clm', clMod, allMods)}
+      ${segHtml('cls', clSort, [['n', '많이 쓴 순'], ['id', '테이블 · 컬럼 순']])}</div>
+    <div class="muted small" style="margin-bottom:8px">${shown.length.toLocaleString()}개</div>
+    ${shown.length ? `<div class="tscroll"><table class="t lst"><tr><th style="width:320px">테이블.컬럼</th><th style="width:240px">화면 라벨</th><th class="num">사양서</th><th>쓰는 사양서</th></tr>
+      ${shown.slice(0, LIST_LIM).map((r) => `<tr class="go" data-to="${esc(link('c', r.t, r.c))}"><td>${tblHtml(r.t)} <span class="mono rvcol">${esc(r.c)}</span>${r.dn ? `<div class="muted small rvnm">사전: ${esc(r.dn)}</div>` : ''}</td>
+        <td>${esc(labelsTxt(r.ls))}</td><td class="num"><b>${r.sp.size}</b></td>
+        <td>${rvUses([...r.sp.entries()].map(([i, ls]) => rvUse(S[i], `<span class="lb">· ${esc(labelsTxt(ls))}</span>`, 'col')), 4)}</td></tr>`).join('')}</table></div>${listMore(shown.length)}`
+      : '<div class="empty" style="padding:24px">맞는 컬럼이 없습니다.</div>'}</div></div>`;
+  bindListRows(renderColumns, { clm: (v) => (clMod = v), cls: (v) => (clSort = v) });
+  bindListQ('clQ', (v) => (clQ = v), renderColumns);
+}
+function renderQueries() {
+  const rows = SCL().flatMap((s) => sqlOrder(s).map((k) => ({ s, k, f: s.sql[k], ts: Object.entries(sqlTblOf(s.sql[k])) })));
+  const allMods = [...new Set(rows.map((r) => r.s.module))].sort();
+  if (qyMod && !allMods.includes(qyMod)) qyMod = '';
+  const nAux = rows.filter((r) => r.f.aux).length;
+  if (!nAux) qyK = '';
+  const inText = (r) => !!qyQ && has(r.f.text, qyQ);
+  const shown = rows.filter((r) => (!qyMod || r.s.module === qyMod) && (!qyK || (qyK === 'aux' ? r.f.aux : !r.f.aux))
+      && (!qyQ || has(r.f.name, qyQ) || has(r.s.name, qyQ) || has(r.s.programId, qyQ) || r.ts.some(([id]) => has(id, qyQ)) || inText(r)))
+    .sort((a, b) => a.s.module.localeCompare(b.s.module) || a.s.name.localeCompare(b.s.name) || (a.f.aux ? 1 : 0) - (b.f.aux ? 1 : 0) || a.f.name.localeCompare(b.f.name));
+  $('app').innerHTML = `
+  ${toolCrumb('쿼리 모음')}
+  <div class="card dhero" style="--mc:var(--k-sql, var(--brand))"><h1>쿼리 모음</h1>
+    <div class="ov ai-lines"><span>사양서 폴더의 모든 쿼리 파일을 한곳에서 봅니다.</span><span class="muted small">파일 이름을 누르면 쿼리를 바로 엽니다.</span><span class="muted small">찾기 칸은 쿼리 글 안까지 찾습니다.</span></div>
+    <div class="kpis"><div class="kpi"><div class="v">${rows.length}</div><div class="l">쿼리 파일</div></div><div class="kpi"><div class="v">${new Set(rows.map((r) => r.s.key)).size}</div><div class="l">사양서</div></div>${nAux ? `<div class="kpi"><div class="v">${nAux}</div><div class="l">확인용</div></div>` : ''}</div></div>
+  <div class="card" style="margin-top:14px"><div class="cb">
+    <div class="filterline"><input id="qyQ" placeholder="목록에서 찾기 — 파일 · 사양서 · 테이블 · 쿼리 글" value="${esc(qyQ)}" autocomplete="off" spellcheck="false">
+      ${modSeg('qym', qyMod, allMods)}
+      ${nAux ? segHtml('qyk', qyK, [['', '모두'], ['main', '화면 쿼리'], ['aux', '확인용', AUX_TIP]]) : ''}</div>
+    <div class="muted small" style="margin-bottom:8px">${shown.length}개</div>
+    ${shown.length ? `<div class="tscroll"><table class="t lst"><tr><th style="width:300px">쿼리 파일</th><th style="width:270px">사양서</th><th>쓰는 테이블</th></tr>
+      ${shown.slice(0, LIST_LIM).map((r) => `<tr><td><a class="sqlopen" onclick="openSql(${esc(JSON.stringify(r.s.key))}, ${r.k}, ${esc(JSON.stringify(inText(r) ? qyQ : ''))})" title="이 쿼리 보기"><code>${esc(r.f.name)}</code></a>${r.f.aux ? `<span class="aux" title="${esc(AUX_TIP)}">확인용</span>` : ''}${inText(r) ? ' <span class="chip" style="height:20px" title="쿼리 글 안에 찾는 말이 있습니다">글에 있음</span>' : ''}<div class="muted small rvnm">${esc(sqlGroup(r.f))}</div></td>
+        <td class="nm">${specLink(r.s, 'sql')}</td>
+        <td>${r.ts.length ? `<div class="rvtbls">${r.ts.slice(0, 8).map(([id, c]) => `<span>${tblHtml(id)}${crudHtml(c)}</span>`).join('')}${r.ts.length > 8 ? `<span class="muted small">외 ${r.ts.length - 8}</span>` : ''}</div>` : '<span class="muted small">—</span>'}</td></tr>`).join('')}</table></div>${listMore(shown.length)}`
+      : '<div class="empty" style="padding:24px">맞는 쿼리가 없습니다.</div>'}</div></div>`;
+  bindListRows(renderQueries, { qym: (v) => (qyMod = v), qyk: (v) => (qyK = v) });
+  bindListQ('qyQ', (v) => (qyQ = v), renderQueries);
+}
+/* 모음 화면 공통 — 거르기 단추 · 줄 누르면 이동(안의 링크 · 칩을 누르면 그쪽이 먼저) */
+function bindListRows(redraw, segs) {
+  Object.entries(segs).forEach(([k, set]) => document.querySelectorAll(`[data-${k}]`).forEach((b) => (b.onclick = () => { set(b.dataset[k]); redraw(); })));
+  document.querySelectorAll('tr.go[data-to]').forEach((tr) => (tr.onclick = (e) => { if (e.target.closest('a,.tbl,.use,button') || String(window.getSelection && window.getSelection()).trim()) return; go(tr.dataset.to); }));
 }
 /* 화면에 들어온 목업만 불러온다 (목업이 많아도 가볍게) */
 let LAZY_IO = null;
@@ -3945,13 +4128,13 @@ const MAN = [
     go: [MG('읽기 품질 리포트 보기', '#/settings')] },
   { g: '찾기', id: 'home', t: '홈 화면', img: 'home',
     lead: '검색창 · 숫자 띠 · 도구 바로 가기 · 최근 확정 사양서가 한 화면에 모여 있습니다.',
-    sum: ['큰 검색창 + 범위(프로젝트) 콤보', '검색 카드 아래 숫자 띠 — 사양서 수를 누르면 전체 목록 · 목업 수를 누르면 목업 모음', '근거 후보가 있으면 「근거 후보 N건 — 확인 대기」 띠', '살펴보기 도구 타일 8개: 영향도 · 진척 · 일관성 · 목업 · 결정 · 근거 · 작성 간트 · AI 정리', '왼쪽 최근 확정 · 개정 10건 · 오른쪽 모듈별 + 많이 쓴 테이블', '즐겨찾기 · 최근 본 = 오른쪽 아래 ★ · 시계 단추 · 매뉴얼 = 상단 오른쪽 책 아이콘'],
+    sum: ['큰 검색창 + 범위(프로젝트) 콤보', '검색 카드 아래 숫자 띠 — 누르면 그 모음으로(사양서 → 전체 목록 · 테이블 · 화면 컬럼 매핑 · 쿼리 파일 · 목업)', '근거 후보가 있으면 「근거 후보 N건 — 확인 대기」 띠', '살펴보기 도구 타일 8개: 영향도 · 진척 · 일관성 · 목업 · 결정 · 근거 · 작성 간트 · AI 정리', '왼쪽 최근 확정 · 개정 10건 · 오른쪽 모듈별 + 많이 쓴 테이블', '즐겨찾기 · 최근 본 = 오른쪽 아래 ★ · 시계 단추 · 매뉴얼 = 상단 오른쪽 책 아이콘'],
     steps: ['범위 콤보에서 <b>프로젝트</b>를 고릅니다.<span class="sub">모든 화면 · 도구가 이 범위 안에서만 셉니다.</span>', '검색창에 말을 넣고 <span class="mkbd">Enter</span>.', '도구 타일 · 모듈 칸 · 숫자를 누르면 그 화면으로 갑니다.'],
     go: [MG('홈으로', '#/')] },
   { g: '찾기', id: 'search', t: '검색 · 조합 검색', img: 'search',
     lead: '테이블 · 컬럼 · 화면 이름 · 프로그램ID · 로직 글 무엇이든 찾습니다.',
-    sum: ['<code>A B</code> 모두 포함 · <code>A | B</code> 또는', '<code>-A</code> 제외 · <code>"A B"</code> 붙은 말', '왼쪽: 출처 · 모듈 · 걸린 곳으로 좁혀 보기', '오른쪽: 고른 결과의 걸린 곳 미리보기'],
-    steps: ['어디서든 <span class="mkbd">/</span> 를 누르면 검색창으로 갑니다.', '검색창 아래 조합 버튼을 누르면 문법이 들어갑니다.<span class="sub">입력하면 「이렇게 찾습니다」 풀이가 보입니다.</span>', '결과에서 <span class="mkbd">↑</span> <span class="mkbd">↓</span> 로 고르고 <span class="mkbd">Enter</span> 로 엽니다.', '결과 위 <b>좁히기</b> 칸으로 결과 안에서 다시 찾습니다.'],
+    sum: ['<code>A B</code> 모두 포함 · <code>A | B</code> 또는', '<code>-A</code> 제외 · <code>"A B"</code> 붙은 말', '왼쪽: 출처 · 모듈 · 걸린 곳으로 좁혀 보기', '오른쪽: 고른 결과의 걸린 곳 미리보기', '<b>묶어 보기</b>: 찾은 사양서가 쓰는 테이블 · 화면 컬럼 · 목업 · 쿼리를 따로 모아 봄'],
+    steps: ['어디서든 <span class="mkbd">/</span> 를 누르면 검색창으로 갑니다.', '검색창 아래 조합 버튼을 누르면 문법이 들어갑니다.<span class="sub">입력하면 「이렇게 찾습니다」 풀이가 보입니다.</span>', '결과에서 <span class="mkbd">↑</span> <span class="mkbd">↓</span> 로 고르고 <span class="mkbd">Enter</span> 로 엽니다.', '결과 위 <b>좁히기</b> 칸으로 결과 안에서 다시 찾습니다.', '<b>묶어 보기</b> 줄에서 테이블 · 화면 컬럼 · 목업 · 쿼리를 누릅니다.<span class="sub">찾은 사양서 기준입니다. 검색어가 걸린 것이 먼저 나옵니다.</span>'],
     tip: '<b>@프로젝트</b>를 앞에 붙이면 그 프로젝트 안에서만 찾습니다.',
     go: [MG('많이 쓴 테이블로 검색', 'q'), MG('전체 목록 보기', '#/q/*')] },
   { g: '사양서', id: 'spec', t: '사양서 화면 · 요약', img: 'spec',
@@ -4030,6 +4213,11 @@ const MAN = [
     sum: ['모듈 · 이름으로 좁혀 보기 · 모두 / 목업 / 출력물 고르기(출력물이 있을 때)', '그림을 누르면 크게 · PDF 는 쪽 넘기기 · 확대 되는 PDF 보기', '보이는 그림만 그때 불러와 가벼움'],
     steps: ['홈의 <b>목업 모음</b> 타일을 누릅니다.', '그림을 누르면 크게 엽니다.<span class="sub">출력물 사양서는 목업 폴더에 둔 png · jpg · PDF 가 같은 자리에 보입니다. 사양서 화면 오른쪽 「출력물」 카드 · 검색 미리보기도 같습니다.</span>', '화면 이름을 누르면 사양서로 갑니다.'],
     go: [MG('목업 모음 열기', '#/gallery')] },
+  { g: '살펴보기 도구', id: 'lists', t: '테이블 · 컬럼 · 쿼리 모음', img: '',
+    lead: '홈 숫자 띠의 <b>테이블 · 화면 컬럼 매핑 · 쿼리 파일</b>을 누르면 그 모음이 열립니다.',
+    sum: ['테이블 모음: 쓰는 사양서 · 저장 · 읽기만 · 화면 컬럼 · 쿼리 · 사전 있음', '컬럼 모음: 테이블.컬럼 · 화면 라벨 · 쓰는 사양서', '쿼리 모음: 파일 · 사양서 · 쓰는 테이블(CRUD) · 확인용', '모듈 · 찾기 칸으로 좁혀 보기 · 최신 판 기준'],
+    steps: ['홈 숫자 띠에서 <b>테이블</b>을 누릅니다.', '「사전 없음」을 고르면 AI 정리로 넣을 테이블이 보입니다.', '줄을 누르면 테이블 화면 · 컬럼 영향도로 갑니다.<span class="sub">쿼리 모음은 파일 이름을 누르면 쿼리가 열립니다.</span>'],
+    go: [MG('테이블 모음 열기', '#/tables'), MG('컬럼 모음 열기', '#/columns'), MG('쿼리 모음 열기', '#/queries')] },
   { g: '살펴보기 도구', id: 'memos', t: '결정 · 미확정 메모', img: 'memos',
     lead: '대화 메모에서 <b>결정한 것과 확인할 것</b>을 모읍니다.',
     sum: ['<span class="chip ok">결정</span> <span class="chip warn">확인</span> 두 가지', '날짜 = 그 줄이 속한 <code>## 날짜</code>', '「마지막 날짜만」으로 지금 상태만'],
@@ -4337,6 +4525,8 @@ async function hydrate(root) {
  * 버전을 올리지 않고 css · js 만 고쳐도 ?v= 는 바꾼다(버전.1 · 버전.2 …) — 같은 주소면 옛 파일이 그대로 쓰인다.
  * 버전 = 날짜(yyyymmdd).번호(3자리) — 날짜가 바뀌면 번호는 001 부터 다시 센다. */
 const PATCH = [
+  { v: '20261211.002', at: '2026-12-11 14:00', sum: '테이블 · 컬럼 · 쿼리 모음 · 검색 결과 묶어 보기',
+    items: ['검색 결과에 「묶어 보기」 줄 추가', '찾은 사양서가 쓰는 테이블 · 화면 컬럼 · 목업 · 쿼리를 따로 모아 봄', '검색어가 걸린 테이블 · 컬럼 · 쿼리를 먼저 보임', '홈 숫자 띠의 테이블 · 화면 컬럼 매핑 · 쿼리 파일을 누르면 그 모음으로 감', '테이블 모음 — 사전 있음 · 없음 · 사전에만으로 거르기', '쿼리 모음 — 쿼리 글 안까지 찾기', '다시 동기화할 필요 없음'] },
   { v: '20261211.001', at: '2026-12-11 10:00', sum: '작성 간트 — 화면 맞춤을 꽉 차게',
     items: ['화면 맞춤이 처음 ~ 마지막 날을 화면 폭에 꽉 채움', '오른쪽에 비워 두던 글자 자리를 없앰', '끝에서 넘치는 글자는 막대 앞으로 옮김', '막대 앞에 자리가 없으면 막대 끝 안쪽에 씀', '칸 최소 폭을 없애 기간이 길어도 좌우 스크롤이 생기지 않음', '칸이 아주 좁으면 날짜 숫자는 숨김(마우스를 올리면 보임)'] },
   { v: '20261210.002', at: '2026-12-10 19:00', sum: '용어 정리',
