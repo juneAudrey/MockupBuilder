@@ -849,6 +849,8 @@ function render() {
   if (r === 'tables') return renderTables();
   if (r === 'columns') return renderColumns();
   if (r === 'queries') return renderQueries();
+  if (r === 'tmap') return renderTmap();
+  if (r === 'trel') return renderTrel(a);
   if (r === 'memos') return renderMemos();
   if (r === 'm') { fMod = a; return go(link('q', '') ); }
   renderHome();
@@ -1665,7 +1667,7 @@ function renderTable(id) {
     ${d ? `<div class="chips">${d.module ? `<span class="chip">${esc(d.module)}</span>` : ''}${d.kind ? `<span class="chip">${esc(d.kind)}</span>` : ''}${(d.keys || []).length ? `<span class="chip id" title="기본 키">키 ${esc(d.keys.join(', '))}</span>` : ''}<span class="chip ok" title="AI 정리로 넣은 테이블 정보가 있습니다">사전 있음</span></div>
       ${d.desc ? `<div class="ov">${sent(esc(d.desc))}</div>` : ''}<div class="td-src">${[d.src ? `출처: ${esc(d.src)}` : '', d.at ? `넣은 날 ${esc(d.at)}` : ''].filter(Boolean).join(' · ')}</div>`
       : '<div class="ov ai-lines"><span class="muted small">이 테이블은 테이블 사전에 없습니다.</span><span class="muted small">AI 정리로 넣으면 컬럼 이름 · 타입 · 관계가 보입니다.</span></div>'}
-    <div class="acts"><button class="btn" onclick="go('#/ai/tbl')">AI 로 정보 넣기</button><button class="btn" onclick="impGoT('${esc(id)}.')">영향도</button></div>
+    <div class="acts"><button class="btn" onclick="go('#/ai/tbl')">AI 로 정보 넣기</button><button class="btn" onclick="go('${link('trel', id)}')" title="이 테이블과 이어진 테이블을 그림으로">관계도</button><button class="btn" onclick="impGoT('${esc(id)}.')">영향도</button></div>
     <div class="kpis"><div class="kpi"><div class="v">${sp.length}</div><div class="l">사양서</div></div><div class="kpi"><div class="v">${writers.length}</div><div class="l">저장하는 화면</div></div><div class="kpi"><div class="v">${readers.length}</div><div class="l">읽기만</div></div><div class="kpi"><div class="v">${cols.length}</div><div class="l">화면에 나온 컬럼</div></div>${hasC ? `<div class="kpi click" data-tdk="all"><div class="v">${d.order.length}</div><div class="l">사전 컬럼</div></div><div class="kpi click" data-tdk="used"><div class="v">${nUsed}</div><div class="l">사양서에서 쓰는 컬럼</div></div><div class="kpi click" data-tdk="miss"><div class="v" style="${miss.length ? 'color:var(--bad)' : ''}">${miss.length}</div><div class="l">사전에 없는 컬럼</div></div>` : ''}</div></div>
   ${t ? `<div class="grid2"><div class="card"><div class="ch">값을 저장하는 화면 <span class="muted">C · U · D</span></div><div class="cb"><ul class="list">${writers.map(li).join('') || '<li class="muted">사양서 중에는 없음 — 표준 화면이 저장</li>'}</ul></div></div>
     <div class="card"><div class="ch">값을 보여 주는 화면 <span class="muted">R</span></div><div class="cb"><ul class="list">${readers.map(li).join('') || '<li class="muted">없음</li>'}</ul></div></div></div>` : `<div class="card" style="margin-top:14px"><div class="cb muted small">${esc(scopeLabel())} 의 최신 판 사양서는 이 테이블을 쓰지 않습니다.</div></div>`}
@@ -1725,12 +1727,14 @@ const ICO = {
   gantt: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M6 12.5h6M9 16h7"/>',
   ai: '<path d="M11 3l1.9 4.6L17.5 9.5l-4.6 1.9L11 16l-1.9-4.6L4.5 9.5l4.6-1.9z"/><path d="M18.5 14l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
   table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 15h18M9.5 9.5V20"/>',
+  tmap: '<rect x="2.5" y="9.5" width="7" height="5" rx="1.2"/><rect x="14.5" y="3.5" width="7" height="5" rx="1.2"/><rect x="14.5" y="15.5" width="7" height="5" rx="1.2"/><path d="M9.5 12h2.5M12 6v12M12 6h2.5M12 18h2.5"/>',
 };
 const TOOLS = [
   { k: 'impact', t: '영향도', d: '바꾸면 볼 사양서', c: 'var(--k-col)', to: '#/impact' },
   { k: 'progress', t: '진척 현황판', d: '초안 · 확정 · 고칠 것', c: 'var(--ok)', to: '#/progress' },
   { k: 'check', t: '일관성 검사', d: '이름 · 컬럼 · 콤보 어긋남', c: 'var(--k-cmb)', to: '#/check' },
   { k: 'gallery', t: '목업 모음', d: '모든 목업을 한곳에', c: 'var(--brand2)', to: '#/gallery' },
+  { k: 'tmap', t: '테이블 지도', d: '모듈 × 테이블 · 관계도', c: 'var(--k-tbl)', to: '#/tmap' },
   { k: 'memos', t: '결정 메모', d: '결정 · 미확정 모아 보기', c: 'var(--k-logic)', to: '#/memos' },
   { k: 'evidence', t: '근거 확인', d: '회의 · 교육 ↔ 사양서', c: 'var(--k-tbl)', to: '#/evidence' },
   { k: 'gantt', t: '작성 간트', d: '시작 ~ 확정 일정', c: 'var(--k-svc)', to: '#/gantt' },
@@ -2523,7 +2527,7 @@ function renderTables() {
     .sort(tbSort === 'id' ? (a, b) => a.id.localeCompare(b.id) : tbSort === 'w' ? (a, b) => b.w - a.w || b.sp.length - a.sp.length || a.id.localeCompare(b.id) : (a, b) => b.sp.length - a.sp.length || a.id.localeCompare(b.id));
   $('app').innerHTML = `
   ${toolCrumb('테이블 모음')}
-  <div class="card dhero" style="--mc:var(--k-tbl)"><h1>테이블 모음</h1>
+  <div class="card dhero" style="--mc:var(--k-tbl)"><h1>테이블 모음</h1><div class="acts"><button class="btn" onclick="go('#/tmap')" title="모듈마다 어떤 테이블을 쓰는지 표로">모듈 × 테이블 지도</button><button class="btn" onclick="go('#/trel/')" title="한 테이블과 이어진 테이블을 그림으로">관계도</button></div>
     <div class="ov ai-lines"><span>사양서가 쓰는 모든 테이블을 한곳에서 봅니다.</span><span class="muted small">줄을 누르면 그 테이블의 쓰는 사양서 · 컬럼 · 사전을 봅니다.</span><span class="muted small">최신 판 사양서 기준입니다.</span></div>
     <div class="kpis"><div class="kpi"><div class="v">${Object.keys(TBL).length}</div><div class="l">사양서가 쓰는 테이블</div></div><div class="kpi"><div class="v">${rows.filter((r) => r.w).length}</div><div class="l">저장하는 화면이 있는 테이블</div></div>${nD ? `<div class="kpi"><div class="v">${nD}</div><div class="l">테이블 사전 있음</div></div>` : ''}${nOnly ? `<div class="kpi"><div class="v">${nOnly}</div><div class="l">사전에만 있음</div></div>` : ''}</div></div>
   <div class="card" style="margin-top:14px"><div class="cb">
@@ -2602,6 +2606,218 @@ function renderQueries() {
 function bindListRows(redraw, segs) {
   Object.entries(segs).forEach(([k, set]) => document.querySelectorAll(`[data-${k}]`).forEach((b) => (b.onclick = () => { set(b.dataset[k]); redraw(); })));
   document.querySelectorAll('tr.go[data-to]').forEach((tr) => (tr.onclick = (e) => { if (e.target.closest('a,.tbl,.use,button') || String(window.getSelection && window.getSelection()).trim()) return; go(tr.dataset.to); }));
+}
+/* ---------------- 테이블 지도 — 모듈 × 테이블 지도 · 관계도 ----------------
+ * 둘 다 지금 범위(콤보) · 최신 판 기준. 다시 동기화할 필요 없음.
+ * 관계도 = 사전 관계(AI 정리로 넣은 테이블 사전) + 같은 쿼리 파일 + 같은 사양서. 사양서에는 DB 키가 없어 뒤 둘은 「함께 쓰는」 관계다. */
+const SQLT_C = new WeakMap();
+const sqlTblC = (f) => { if (!f || typeof f !== 'object') return sqlTblOf(f); let r = SQLT_C.get(f); if (!r) { r = sqlTblOf(f); SQLT_C.set(f, r); } return r; };
+const tblNm = (id) => (TBL[id] && TBL[id].name) || tdName(id) || '';
+const tmSwitch = (cur) => `<div class="acts">${segHtml('tmgo', cur, [['map', '모듈 × 테이블', '모듈마다 어떤 테이블을 쓰는지 표로'], ['rel', '관계도', '한 테이블과 이어진 테이블을 그림으로']])}</div>`;
+let relLast = '';
+function bindTmSwitch() {
+  document.querySelectorAll('[data-tmgo]').forEach((b) => (b.onclick = () => go(b.dataset.tmgo === 'map' ? '#/tmap' : link('trel', relLast))));
+}
+let tmQ = '', tmV = '', tmSort = 'm', tmMod = '', tmOpen = '';
+function tmapData() {
+  const rows = Object.values(TBL).map((t) => {
+    const cell = {};
+    Object.entries(t.specs).forEach(([i, c]) => { const s = S[i]; if (!s) return; const m = s.module || '?'; const e = cell[m] || (cell[m] = { n: 0, c: '', sp: [] }); e.n++; e.c = mergeCrud(e.c, c); e.sp.push({ s, c }); });
+    const ms = Object.keys(cell);
+    return { id: t.id, nm: tblNm(t.id), cell, nmod: ms.length, nw: ms.filter((m) => /[CUD]/.test(cell[m].c)).length, n: ms.reduce((a, m) => a + cell[m].n, 0) };
+  });
+  const mc = {}; rows.forEach((r) => Object.keys(r.cell).forEach((m) => (mc[m] = (mc[m] || 0) + 1)));
+  const mods = Object.keys(mc).sort((a, b) => mc[b] - mc[a] || a.localeCompare(b));
+  return { rows, mods, mc };
+}
+function renderTmap() {
+  const oldW = document.querySelector('.tmwrap'), keep = oldW ? [oldW.scrollTop, oldW.scrollLeft] : null;
+  const { rows, mods, mc } = tmapData();
+  if (tmMod && !mods.includes(tmMod)) tmMod = '';
+  const nMulti = rows.filter((r) => r.nmod > 1).length, nMW = rows.filter((r) => r.nw > 1).length;
+  if ((tmV === 'multi' && !nMulti) || (tmV === 'mw' && !nMW)) tmV = '';
+  const shown = rows.filter((r) => (!tmMod || r.cell[tmMod]) && (!tmV || (tmV === 'multi' ? r.nmod > 1 : r.nw > 1)) && (!tmQ || has(r.id, tmQ) || has(r.nm, tmQ)))
+    .sort(tmSort === 'id' ? (a, b) => a.id.localeCompare(b.id) : tmSort === 'n' ? (a, b) => b.n - a.n || a.id.localeCompare(b.id) : (a, b) => b.nmod - a.nmod || b.nw - a.nw || b.n - a.n || a.id.localeCompare(b.id));
+  const [oT, oM] = tmOpen.split('|');
+  if (tmOpen && !shown.some((r) => r.id === oT && r.cell[oM])) tmOpen = '';
+  const kp = (v, l, k, tip) => `<div class="kpi${k !== null ? ' click' : ''}${k !== null && tmV === k ? ' on' : ''}"${k !== null ? ` data-tmv="${k}" title="${esc(tip)}"` : ''}><div class="v">${v}</div><div class="l">${l}</div></div>`;
+  const cellHtml = (r, m) => {
+    const e = r.cell[m], foc = m === tmMod ? ' foc' : '';
+    if (!e) return `<td class="tmc${foc}"></td>`;
+    const k = r.id + '|' + m, w = /[CUD]/.test(e.c);
+    return `<td class="tmc on${w ? ' w' : ''}${tmOpen === k ? ' sel' : ''}${foc}" data-tmc="${esc(k)}" style="--a:${Math.min(10 + e.n * 12, 62)}%" tabindex="0" title="${esc(`${r.id} · ${MODN[m] || m}(${m})\n사양서 ${e.n}건 · ${e.c}${w ? ' — 저장(C·U·D) 있음' : ' — 읽기만'}\n누르면 사양서 목록`)}"><b>${e.n}</b><span class="tmcrud">${esc(e.c)}</span></td>`;
+  };
+  const detHtml = (r) => {
+    const e = r.cell[oM];
+    const sp = e.sp.slice().sort((a, b) => (/[CUD]/.test(b.c) ? 1 : 0) - (/[CUD]/.test(a.c) ? 1 : 0) || a.s.name.localeCompare(b.s.name));
+    return `<tr class="tmdet"><td colspan="${mods.length + 2}"><div class="tmdin">
+      <div class="tmdh"><span>${tblHtml(r.id)} <span class="muted small">${esc(r.nm)}</span></span><span>${modTag(oM)} <b>${esc(MODN[oM] || oM)}</b> 사양서 ${e.n}건</span>
+        <span class="r"><button type="button" class="btn sm" data-tmgo-t="${esc(link('t', r.id))}">테이블 화면</button><button type="button" class="btn sm" data-tmgo-t="${esc(link('trel', r.id))}">관계도</button><button type="button" class="btn sm" data-tmclose title="닫기">닫기</button></span></div>
+      <ul class="list">${sp.map((x) => `<li>${specLink(x.s, 'col')}<span class="muted small">${esc(pidTxt(x.s))}</span><span class="r">${/[CUD]/.test(x.c) ? '<span class="chip warn" style="height:20px">저장</span>' : ''}${crudHtml(x.c)}</span></li>`).join('')}</ul></div></td></tr>`;
+  };
+  $('app').innerHTML = `
+  ${toolCrumb('테이블 지도')}
+  <div class="card dhero tmhero" style="--mc:var(--k-tbl)"><h1>모듈 × 테이블 지도</h1>${tmSwitch('map')}
+    <div class="ov ai-lines"><span>모듈마다 어떤 테이블을 쓰는지 한 표로 봅니다.</span><span class="muted small">칸을 누르면 그 모듈에서 그 테이블을 쓰는 사양서가 보입니다.</span><span class="muted small">여러 모듈이 저장하는 테이블은 고칠 때 함께 확인할 곳입니다.</span></div>
+    <div class="kpis">${kp(rows.length, '테이블', '', '모든 테이블 보기')}${kp(mods.length, '모듈', null)}${kp(nMulti, '여러 모듈이 쓰는 테이블', 'multi', '두 모듈 이상이 쓰는 테이블만 보기')}${kp(nMW, '여러 모듈이 저장하는 테이블', 'mw', '두 모듈 이상이 저장(C·U·D)하는 테이블만 보기')}</div></div>
+  <div class="card" style="margin-top:14px"><div class="cb">
+    ${rows.length ? `<div class="filterline"><input id="tmQ" placeholder="목록에서 찾기 — 테이블ID · 이름" value="${esc(tmQ)}" autocomplete="off" spellcheck="false">
+      ${modSeg('tmm', tmMod, mods)}
+      ${segHtml('tmv', tmV, [['', '전체'], ...(nMulti ? [['multi', '여러 모듈이 씀']] : []), ...(nMW ? [['mw', '여러 모듈이 저장', '두 모듈 이상이 저장(C·U·D)하는 테이블']] : [])])}
+      ${segHtml('tms', tmSort, [['m', '모듈 많은 순'], ['n', '사양서 많은 순'], ['id', '이름 순']])}</div>
+    <div class="tmlg"><span><i style="background:color-mix(in srgb,var(--k-tbl) 22%,var(--surface))"></i>숫자 = 그 모듈 사양서 수 · 진할수록 많이 씀</span><span><i style="box-shadow:inset 0 0 0 2px var(--k-logic)"></i>테두리 = 저장(C · U · D)</span><span>아래 글자 = CRUD</span><span>모듈 머리를 누르면 그 모듈만</span></div>
+    <div class="muted small" style="margin-bottom:8px">${shown.length}개${tmMod ? ` · ${esc(MODN[tmMod] || tmMod)}(${esc(tmMod)})이 쓰는 테이블` : ''}</div>
+    ${shown.length ? `<div class="tmwrap"><table class="tmap"><thead><tr><th class="c0">테이블</th>${mods.map((m) => `<th class="tmh${m === tmMod ? ' foc' : ''}" data-tmm="${esc(m)}" title="${esc(MODN[m] || m)} — 테이블 ${mc[m]}개\n누르면 이 모듈이 쓰는 테이블만 · 다시 누르면 풀기">${modTag(m)}<div class="muted small">${mc[m]}</div></th>`).join('')}<th class="num" title="쓰는 모듈 수 · 그중 저장하는 모듈 수">모듈</th></tr></thead>
+      <tbody>${shown.slice(0, LIST_LIM).map((r) => `<tr${r.nw > 1 ? ' class="mw"' : ''}><td class="c0">${tblHtml(r.id)}${r.nm ? `<div class="muted small rvnm">${esc(r.nm)}</div>` : ''}</td>${mods.map((m) => cellHtml(r, m)).join('')}<td class="num"><b>${r.nmod}</b>${r.nw ? `<div class="muted small">저장 ${r.nw}</div>` : ''}</td></tr>${tmOpen && oT === r.id ? detHtml(r) : ''}`).join('')}</tbody></table></div>${listMore(shown.length)}`
+      : '<div class="empty" style="padding:24px">맞는 테이블이 없습니다.</div>'}`
+    : '<div class="empty" style="padding:24px">이 범위의 사양서가 쓰는 테이블이 없습니다.</div>'}</div></div>`;
+  bindTmSwitch();
+  bindListRows(renderTmap, { tmm: (v) => (tmMod = tmMod === v ? '' : v), tmv: (v) => (tmV = v), tms: (v) => (tmSort = v) });
+  bindListQ('tmQ', (v) => (tmQ = v), renderTmap);
+  const openC = (k) => { tmOpen = tmOpen === k ? '' : k; renderTmap(); };
+  document.querySelectorAll('[data-tmc]').forEach((td) => { td.onclick = () => openC(td.dataset.tmc); td.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openC(td.dataset.tmc); } }; });
+  document.querySelectorAll('[data-tmgo-t]').forEach((b) => (b.onclick = () => go(b.dataset.tmgoT)));
+  document.querySelectorAll('[data-tmclose]').forEach((b) => (b.onclick = () => { tmOpen = ''; renderTmap(); }));
+  const w = document.querySelector('.tmwrap');
+  if (w && keep) { w.scrollTop = keep[0]; w.scrollLeft = keep[1]; }
+}
+
+/* 관계도 — 가운데 테이블과 이어진 테이블 */
+let relK = '', relN = 12, relSel = '', relFor = '';
+const REL_KN = { dict: '사전 관계', sql: '같은 쿼리', spec: '같은 사양서' };
+function relData(id) {
+  const U = {}; Object.keys(TBL).forEach((k) => (U[tdUp(k)] = k));
+  const key = (x) => U[tdUp(x)] || tdUp(x);
+  const me = key(id), meU = tdUp(me);
+  const nb = new Map();
+  const get = (t) => { if (!nb.has(t)) nb.set(t, { id: t, dict: [], sql: [], spec: [] }); return nb.get(t); };
+  // ① 사전 관계 — 이 테이블이 적은 것 + 다른 테이블이 이 테이블을 가리킨 것
+  const seen = new Set();
+  const addD = (to, dir, on, card) => { if (!to) return; to = key(to); if (tdUp(to) === meU) return; const k = to + '|' + dir + '|' + on; if (seen.has(k)) return; seen.add(k); get(to).dict.push({ dir, on, card }); };
+  const d = tdT(me);
+  ((d && d.rels) || []).forEach((r) => addD(r.to, r.dir === 'in' ? 'in' : 'out', r.on || '', r.card || ''));
+  Object.values(tdBook()).forEach((o) => { if (tdUp(o.id) !== meU) (o.rels || []).forEach((r) => { if (r.to && tdUp(r.to) === meU) addD(o.id, r.dir === 'in' ? 'out' : 'in', r.on || '', r.card ? String(r.card).split(':').reverse().join(':') : ''); }); });
+  // ② 같은 쿼리 파일 · ③ 같은 사양서
+  const t = TBL[me];
+  if (t) {
+    const byS = {}; Object.values(TBL).forEach((x) => Object.keys(x.specs).forEach((i) => (byS[i] = byS[i] || []).push(x.id)));
+    Object.entries(t.specs).forEach(([i, c]) => {
+      const s = S[i]; if (!s) return;
+      (byS[i] || []).forEach((o) => { if (o !== me) get(o).spec.push({ s, c, c2: TBL[o].specs[i] }); });
+      sqlOrder(s).forEach((k) => { const f = s.sql[k], m = sqlTblC(f); if (!m[me]) return; Object.entries(m).forEach(([o, c2]) => { if (key(o) !== me) get(key(o)).sql.push({ s, k, f, c: m[me], c2 }); }); });
+    });
+  }
+  const list = [...nb.values()].map((x) => ({ ...x, nm: tblNm(x.id), score: (x.dict.length ? 1000 : 0) + x.sql.length * 3 + x.spec.length, kind: x.dict.length ? 'dict' : x.sql.length ? 'sql' : 'spec' }))
+    .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  return { me, known: !!(t || d), list };
+}
+// SVG 글자 폭 어림 — 영문 · 숫자 0.62em · 그 밖 1em
+const svgW = (s, fs) => [...String(s)].reduce((a, ch) => a + (ch.charCodeAt(0) < 128 ? 0.62 : 1) * fs, 0);
+const svgFit = (s, px, fs) => { s = String(s || ''); if (svgW(s, fs) <= px) return s; let o = ''; for (const ch of s) { if (svgW(o + ch + '…', fs) > px) break; o += ch; } return o + '…'; };
+function relSvg(me, vis) {
+  const NW = 214, NH = 54, RH = 64, CW = 236, CH = 62, VW = 940;
+  const rowsN = Math.ceil(vis.length / 2), H = Math.max(CH + 60, rowsN * RH + 24), cy = H / 2;
+  const cx0 = (VW - CW) / 2, LX = 16, RX = VW - 16 - NW;
+  const pos = vis.map((x, i) => { const side = i % 2 ? 'L' : 'R', row = Math.floor(i / 2), n = side === 'R' ? Math.ceil(vis.length / 2) : Math.floor(vis.length / 2);
+    const y = cy - (n * RH) / 2 + row * RH + (RH - NH) / 2; return { x: side === 'L' ? LX : RX, y, side }; });
+  const edges = vis.map((x, i) => {
+    const p = pos[i], x1 = p.side === 'L' ? cx0 : cx0 + CW, y1 = cy, x2 = p.side === 'L' ? p.x + NW : p.x, y2 = p.y + NH / 2, xm = (x1 + x2) / 2;
+    const wgt = x.sql.length + x.spec.length, sw = Math.min(1.6 + wgt * 0.7 + (x.dict.length ? 1 : 0), 9);
+    return `<path class="e ${x.kind}" data-ri="${i}" d="M${x1} ${y1} C${xm} ${y1},${xm} ${y2},${x2} ${y2}" stroke-width="${sw.toFixed(1)}"/>`;
+  }).join('');
+  const badge = (x) => [x.dict.length ? '사전' : '', x.sql.length ? `쿼리 ${x.sql.length}` : '', x.spec.length ? `사양서 ${x.spec.length}` : ''].filter(Boolean).join(' · ');
+  const tip = (x) => `${x.id}${x.nm ? ' ' + x.nm : ''}\n${[x.dict.length ? `사전 관계: ${x.dict.map((r) => (r.dir === 'in' ? '← ' : '→ ') + [r.on, r.card].filter(Boolean).join(' ')).join(', ')}` : '', x.sql.length ? `같은 쿼리 파일 ${x.sql.length}개` : '', x.spec.length ? `같은 사양서 ${x.spec.length}건` : ''].filter(Boolean).join('\n')}\n누르면 오른쪽에 자세히`;
+  const nodes = vis.map((x, i) => { const p = pos[i];
+    return `<g class="rn ${x.kind}${relSel === x.id ? ' sel' : ''}" data-ri="${i}" tabindex="0" role="button" aria-label="${esc(x.id)}" transform="translate(${p.x} ${p.y})"><title>${esc(tip(x))}</title><rect width="${NW}" height="${NH}" rx="9"/><rect class="k" width="5" height="${NH}" rx="2.5"/>
+      <text class="i" x="14" y="18">${esc(svgFit(x.id, NW - 22, 12))}</text><text class="n" x="14" y="33">${esc(svgFit(x.nm || '—', NW - 22, 11))}</text><text class="b" x="14" y="47">${esc(badge(x))}</text></g>`; }).join('');
+  const mnm = tblNm(me);
+  const center = `<g class="rc" tabindex="0" role="button" aria-label="${esc(me)} 테이블 화면" transform="translate(${cx0} ${cy - CH / 2})"><title>${esc(me)}${mnm ? ' ' + esc(mnm) : ''}\n누르면 테이블 화면</title><rect width="${CW}" height="${CH}" rx="12"/><text class="i" x="${CW / 2}" y="27" text-anchor="middle">${esc(svgFit(me, CW - 20, 14))}</text><text class="n" x="${CW / 2}" y="46" text-anchor="middle">${esc(svgFit(mnm || '이름 없음', CW - 20, 11.5))}</text></g>`;
+  return `<svg class="relsvg" viewBox="0 0 ${VW} ${H}" preserveAspectRatio="xMidYMin meet">${edges}${center}${nodes}</svg>`;
+}
+function relSideHtml(me, list, vis) {
+  const x = relSel && list.find((y) => y.id === relSel);
+  if (x) {
+    const both = (a, b) => `<span class="relcr" title="${esc(me)} · ${esc(x.id)}">${crudHtml(a)}<span class="muted small">·</span>${crudHtml(b)}</span>`;
+    return `<div class="ch">${tblHtml(x.id)} <span class="muted">${esc(x.nm)}</span><a class="r small" data-relsel="">목록으로</a></div><div class="cb">
+      <div class="relacts"><button type="button" class="btn sm" data-relgo="${esc(link('trel', x.id))}">이 테이블을 가운데로</button><button type="button" class="btn sm" data-relgo="${esc(link('t', x.id))}">테이블 화면</button></div>
+      ${vis.some((y) => y.id === x.id) ? '' : '<div class="muted small" style="margin-bottom:8px">그림에는 없는 테이블입니다 — 보이는 개수를 늘리면 그림에도 나옵니다.</div>'}
+      ${x.dict.length ? `<div class="relsec"><b class="k-dict">사전 관계</b><ul class="list">${x.dict.map((r) => `<li><span class="mono small">${r.dir === 'in' ? `${esc(x.id)} → ${esc(me)}` : `${esc(me)} → ${esc(x.id)}`}</span>${r.on ? `<span class="chip" style="height:20px">${esc(r.on)}</span>` : ''}${r.card ? `<span class="muted small">${esc(r.card)}</span>` : ''}</li>`).join('')}</ul></div>` : ''}
+      ${x.sql.length ? `<div class="relsec"><b class="k-sql">같은 쿼리 파일 ${x.sql.length}</b><span class="muted small"> CRUD = ${esc(me)} · ${esc(x.id)}</span><ul class="list">${x.sql.map((q) => `<li><a class="sqlopen" onclick="openSql(${esc(JSON.stringify(q.s.key))}, ${q.k}, ${esc(JSON.stringify(x.id))})" title="이 쿼리 보기"><code>${esc(q.f.name)}</code></a><span class="muted small">${esc(q.s.name)}</span><span class="r">${both(q.c, q.c2)}</span></li>`).join('')}</ul></div>` : ''}
+      ${x.spec.length ? `<div class="relsec"><b class="k-spec">같은 사양서 ${x.spec.length}</b><span class="muted small"> CRUD = ${esc(me)} · ${esc(x.id)}</span><ul class="list">${x.spec.map((p) => `<li>${specLink(p.s, 'col')}<span class="r">${both(p.c, p.c2)}</span></li>`).join('')}</ul></div>` : ''}</div>`;
+  }
+  const L2 = relK ? list.filter((y) => y[relK].length) : list;
+  return `<div class="ch">이어진 테이블 <span class="muted">${L2.length}개 · 누르면 자세히</span></div><div class="cb">
+    ${L2.length ? `<div class="tscroll rells"><table class="t lst"><tr><th>테이블</th><th class="num" title="사전 관계">사전</th><th class="num" title="같은 쿼리 파일 수">쿼리</th><th class="num" title="같은 사양서 수">사양서</th></tr>
+      ${L2.map((y) => `<tr class="go${vis.some((v) => v.id === y.id) ? '' : ' off'}" data-relsel="${esc(y.id)}"><td><span class="mono small relid k-${y.kind}">${esc(y.id)}</span>${y.nm ? `<div class="muted small rvnm">${esc(y.nm)}</div>` : ''}</td><td class="num">${y.dict.length ? '✓' : '—'}</td><td class="num">${y.sql.length || '—'}</td><td class="num">${y.spec.length || '—'}</td></tr>`).join('')}</table></div>
+      ${L2.length > vis.length ? `<div class="muted small" style="margin-top:6px">흐린 줄은 그림에 없는 테이블입니다.</div>` : ''}` : '<div class="muted small">고른 기준에 맞는 테이블이 없습니다.</div>'}</div>`;
+}
+function renderTrel(id) {
+  id = String(id || '').trim();
+  const all = [...new Set([...Object.keys(TBL), ...Object.values(tdBook()).map((o) => o.id)])].sort();
+  const dl = `<datalist id="relDl">${all.slice(0, 3000).map((k) => `<option value="${esc(k)}">${esc(tblNm(k))}</option>`).join('')}</datalist>`;
+  const pick = `<div class="relpick"><input id="relIn" list="relDl" placeholder="가운데 둘 테이블 — 테이블ID 를 넣고 Enter" value="${esc(id)}" autocomplete="off" spellcheck="false"><button type="button" class="btn sm" id="relGo">보기</button></div>${dl}`;
+  const R = id ? relData(id) : null;
+  if (R && R.known) relLast = R.me;
+  if (R && relFor !== R.me) { relFor = R.me; relSel = ''; }
+  const tops = Object.values(TBL).map((t) => ({ id: t.id, n: Object.keys(t.specs).length })).sort((a, b) => b.n - a.n || a.id.localeCompare(b.id)).slice(0, 14);
+  const topsHtml = tops.length ? `<div class="reltops"><span class="muted small">많이 쓰는 테이블</span>${tops.map((t) => `<button type="button" class="chip" data-relgo="${esc(link('trel', t.id))}" title="${esc(tblNm(t.id))} — 사양서 ${t.n}건">${esc(t.id)}</button>`).join('')}</div>` : '';
+  const head = (kpis) => `
+  ${toolCrumb('테이블 지도')}
+  <div class="card dhero tmhero" style="--mc:var(--k-tbl)"><h1>테이블 관계도</h1>${tmSwitch('rel')}
+    <div class="ov ai-lines"><span>한 테이블을 가운데 두고 이어진 테이블을 봅니다.</span><span class="muted small">사전 관계는 AI 정리로 넣은 테이블 사전의 관계입니다.</span><span class="muted small">같은 쿼리 · 같은 사양서는 함께 쓰는 관계입니다. DB 키와는 다를 수 있습니다.</span></div>
+    ${pick}${kpis || ''}</div>`;
+  const bindCommon = () => {
+    bindTmSwitch();
+    const goIn = () => { const v = $('relIn').value.trim().toUpperCase(); if (v) go(link('trel', v)); };
+    $('relGo').onclick = goIn;
+    $('relIn').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) goIn(); };
+    $('relIn').onchange = () => { const v = $('relIn').value.trim().toUpperCase(); if (v && all.includes(v) && v !== (R && R.me)) go(link('trel', v)); };
+    document.querySelectorAll('[data-relgo]').forEach((b) => (b.onclick = () => go(b.dataset.relgo)));
+  };
+  if (!R) { $('app').innerHTML = head() + `<div class="card" style="margin-top:14px"><div class="cb">${topsHtml || '<div class="empty" style="padding:24px">이 범위의 사양서가 쓰는 테이블이 없습니다.</div>'}</div></div>`; bindCommon(); $('relIn').focus(); return; }
+  if (!R.known) { $('app').innerHTML = head() + `<div class="card" style="margin-top:14px"><div class="cb"><div class="empty" style="padding:18px">${esc(id)} 를 찾지 못했습니다.<div class="muted small" style="margin-top:6px">${esc(scopeLabel())} 범위의 사양서 · 테이블 사전에 없습니다.</div><div class="muted small">아래 테이블을 고르거나 위 칸에 다시 넣어 주세요.</div></div>${topsHtml}</div></div>`; bindCommon(); return; }
+  const { me, list } = R;
+  const cnt = { dict: list.filter((x) => x.dict.length).length, sql: list.filter((x) => x.sql.length).length, spec: list.filter((x) => x.spec.length).length };
+  if (relK && !cnt[relK]) relK = '';
+  const L2 = relK ? list.filter((x) => x[relK].length) : list;
+  const cap = relN || 80, vis = L2.slice(0, cap);
+  const kp = (v, l, k) => `<div class="kpi click${relK === k ? ' on' : ''}" data-relk="${k}" title="${k ? esc(REL_KN[k]) + '만 보기' : '모두 보기'}"><div class="v">${v}</div><div class="l">${l}</div></div>`;
+  const kpis = `<div class="kpis">${kp(list.length, '이어진 테이블', '')}${cnt.dict ? kp(cnt.dict, '사전 관계', 'dict') : ''}${cnt.sql ? kp(cnt.sql, '같은 쿼리', 'sql') : ''}${cnt.spec ? kp(cnt.spec, '같은 사양서', 'spec') : ''}</div>`;
+  $('app').innerHTML = head(kpis) + `
+  <div class="card" style="margin-top:14px"><div class="cb">
+    <div class="filterline">${segHtml('relk', relK, [['', '모두'], ...['dict', 'sql', 'spec'].filter((k) => cnt[k]).map((k) => [k, REL_KN[k]])])}
+      ${L2.length > 12 ? segHtml('reln', String(relN), [['12', '12개'], ['24', '24개'], ['0', L2.length > 80 ? '앞 80개' : '모두']]) : ''}
+      <span class="tmlg rellg"><span><i class="ld"></i>사전 관계</span><span><i class="lq"></i>같은 쿼리</span><span><i class="ls"></i>같은 사양서</span><span>굵을수록 많이 함께 씀</span></span></div>
+    ${vis.length ? `<div class="relgrid"><div class="relsvgw">${relSvg(me, vis)}${L2.length > vis.length ? `<div class="muted small" style="margin-top:6px">그림에는 앞 ${vis.length}개만 보입니다. 나머지는 오른쪽 목록에 있습니다.</div>` : ''}</div><div class="card relside" id="relSide">${relSideHtml(me, list, vis)}</div></div>`
+      : `<div class="empty" style="padding:24px">${esc(me)} 와 이어진 테이블이 없습니다.<div class="muted small" style="margin-top:6px">이 테이블만 쓰는 사양서이거나 쿼리 파일이 없습니다.</div></div>`}</div></div>`;
+  bindCommon();
+  bindListRows(() => renderTrel(me), { relk: (v) => (relK = v), reln: (v) => (relN = +v || 0) });
+  const svg = document.querySelector('.relsvg');
+  const mark = () => {
+    if (!svg) return;
+    svg.querySelectorAll('.rn').forEach((g) => g.classList.toggle('sel', vis[+g.dataset.ri].id === relSel));
+    svg.querySelectorAll('.e').forEach((p) => p.classList.toggle('sel', vis[+p.dataset.ri].id === relSel));
+    svg.classList.toggle('hassel', !!relSel && vis.some((v) => v.id === relSel));
+  };
+  const bindSide = () => {
+    const side = $('relSide'); if (!side) return;
+    side.querySelectorAll('[data-relsel]').forEach((el) => (el.onclick = (e) => { if (e.target.closest('a.sqlopen,.tbl,button') && !el.matches('a')) return; relSel = el.dataset.relsel; side.innerHTML = relSideHtml(me, list, vis); bindSide(); mark(); }));
+    side.querySelectorAll('[data-relgo]').forEach((b) => (b.onclick = () => go(b.dataset.relgo)));
+  };
+  const pickN = (i) => { relSel = relSel === vis[i].id ? '' : vis[i].id; $('relSide').innerHTML = relSideHtml(me, list, vis); bindSide(); mark(); };
+  if (svg) {
+    svg.querySelectorAll('.rn').forEach((g) => {
+      const i = +g.dataset.ri;
+      g.onclick = () => pickN(i);
+      g.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickN(i); } };
+      g.onmouseenter = () => { svg.classList.add('dim'); g.classList.add('hl'); svg.querySelectorAll(`.e[data-ri="${i}"]`).forEach((p) => p.classList.add('hl')); };
+      g.onmouseleave = () => { svg.classList.remove('dim'); svg.querySelectorAll('.hl').forEach((x) => x.classList.remove('hl')); };
+    });
+    const c = svg.querySelector('.rc');
+    c.onclick = () => go(link('t', me));
+    c.onkeydown = (e) => { if (e.key === 'Enter') go(link('t', me)); };
+  }
+  bindSide(); mark();
 }
 /* 화면에 들어온 목업만 불러온다 (목업이 많아도 가볍게) */
 let LAZY_IO = null;
@@ -4128,7 +4344,7 @@ const MAN = [
     go: [MG('읽기 품질 리포트 보기', '#/settings')] },
   { g: '찾기', id: 'home', t: '홈 화면', img: 'home',
     lead: '검색창 · 숫자 띠 · 도구 바로 가기 · 최근 확정 사양서가 한 화면에 모여 있습니다.',
-    sum: ['큰 검색창 + 범위(프로젝트) 콤보', '검색 카드 아래 숫자 띠 — 누르면 그 모음으로(사양서 → 전체 목록 · 테이블 · 화면 컬럼 매핑 · 쿼리 파일 · 목업)', '근거 후보가 있으면 「근거 후보 N건 — 확인 대기」 띠', '살펴보기 도구 타일 8개: 영향도 · 진척 · 일관성 · 목업 · 결정 · 근거 · 작성 간트 · AI 정리', '왼쪽 최근 확정 · 개정 10건 · 오른쪽 모듈별 + 많이 쓴 테이블', '즐겨찾기 · 최근 본 = 오른쪽 아래 ★ · 시계 단추 · 매뉴얼 = 상단 오른쪽 책 아이콘'],
+    sum: ['큰 검색창 + 범위(프로젝트) 콤보', '검색 카드 아래 숫자 띠 — 누르면 그 모음으로(사양서 → 전체 목록 · 테이블 · 화면 컬럼 매핑 · 쿼리 파일 · 목업)', '근거 후보가 있으면 「근거 후보 N건 — 확인 대기」 띠', '살펴보기 도구 타일 9개: 영향도 · 진척 · 일관성 · 목업 · 테이블 지도 · 결정 · 근거 · 작성 간트 · AI 정리', '왼쪽 최근 확정 · 개정 10건 · 오른쪽 모듈별 + 많이 쓴 테이블', '즐겨찾기 · 최근 본 = 오른쪽 아래 ★ · 시계 단추 · 매뉴얼 = 상단 오른쪽 책 아이콘'],
     steps: ['범위 콤보에서 <b>프로젝트</b>를 고릅니다.<span class="sub">모든 화면 · 도구가 이 범위 안에서만 셉니다.</span>', '검색창에 말을 넣고 <span class="mkbd">Enter</span>.', '도구 타일 · 모듈 칸 · 숫자를 누르면 그 화면으로 갑니다.'],
     go: [MG('홈으로', '#/')] },
   { g: '찾기', id: 'search', t: '검색 · 조합 검색', img: 'search',
@@ -4218,6 +4434,12 @@ const MAN = [
     sum: ['테이블 모음: 쓰는 사양서 · 저장 · 읽기만 · 화면 컬럼 · 쿼리 · 사전 있음', '컬럼 모음: 테이블.컬럼 · 화면 라벨 · 쓰는 사양서', '쿼리 모음: 파일 · 사양서 · 쓰는 테이블(CRUD) · 확인용', '모듈 · 찾기 칸으로 좁혀 보기 · 최신 판 기준'],
     steps: ['홈 숫자 띠에서 <b>테이블</b>을 누릅니다.', '「사전 없음」을 고르면 AI 정리로 넣을 테이블이 보입니다.', '줄을 누르면 테이블 화면 · 컬럼 영향도로 갑니다.<span class="sub">쿼리 모음은 파일 이름을 누르면 쿼리가 열립니다.</span>'],
     go: [MG('테이블 모음 열기', '#/tables'), MG('컬럼 모음 열기', '#/columns'), MG('쿼리 모음 열기', '#/queries')] },
+  { g: '살펴보기 도구', id: 'tmap', t: '테이블 지도 · 관계도', img: '',
+    lead: '모듈마다 쓰는 테이블을 <b>한 표</b>로 보고, 한 테이블과 <b>이어진 테이블</b>을 그림으로 봅니다.',
+    sum: ['<b>모듈 × 테이블 지도</b>: 줄 = 테이블 · 열 = 모듈 · 칸 숫자 = 그 모듈 사양서 수', '진할수록 많이 씀 · 테두리 = 저장(C · U · D) · 아래 글자 = CRUD', '「여러 모듈이 저장」 = 고칠 때 함께 확인할 테이블', '<b>관계도</b>: 가운데 테이블 + 이어진 테이블', '선 색: 초록 = 사전 관계 · 보라 = 같은 쿼리 · 회색 점선 = 같은 사양서 · 굵을수록 많이 함께 씀', '최신 판 · 지금 범위 기준 · 다시 동기화 필요 없음'],
+    steps: ['홈의 <b>테이블 지도</b> 타일을 누릅니다.<span class="sub">테이블 모음 · 테이블 화면의 「관계도」 단추로도 옵니다.</span>', '지도에서 칸을 누르면 그 모듈에서 그 테이블을 쓰는 사양서가 펼쳐집니다.<span class="sub">모듈 머리를 누르면 그 모듈이 쓰는 테이블만 보입니다.</span>', '위 「관계도」로 바꾸고 가운데 둘 테이블을 넣습니다.', '이어진 테이블을 누르면 오른쪽에 사전 관계 · 같은 쿼리 · 같은 사양서가 보입니다.<span class="sub">「이 테이블을 가운데로」를 누르면 그 테이블 기준으로 다시 그립니다.</span>'],
+    tip: '같은 쿼리 · 같은 사양서는 함께 쓰는 관계입니다. DB 키(FK)와는 다를 수 있습니다. 진짜 관계는 AI 정리로 테이블 사전을 넣으면 보입니다.',
+    go: [MG('모듈 × 테이블 지도 열기', '#/tmap'), MG('관계도 열기', '#/trel/')] },
   { g: '살펴보기 도구', id: 'memos', t: '결정 · 미확정 메모', img: 'memos',
     lead: '대화 메모에서 <b>결정한 것과 확인할 것</b>을 모읍니다.',
     sum: ['<span class="chip ok">결정</span> <span class="chip warn">확인</span> 두 가지', '날짜 = 그 줄이 속한 <code>## 날짜</code>', '「마지막 날짜만」으로 지금 상태만'],
@@ -4525,6 +4747,8 @@ async function hydrate(root) {
  * 버전을 올리지 않고 css · js 만 고쳐도 ?v= 는 바꾼다(버전.1 · 버전.2 …) — 같은 주소면 옛 파일이 그대로 쓰인다.
  * 버전 = 날짜(yyyymmdd).번호(3자리) — 날짜가 바뀌면 번호는 001 부터 다시 센다. */
 const PATCH = [
+  { v: '20261211.003', at: '2026-12-11 17:00', sum: '테이블 지도 — 모듈 × 테이블 · 관계도',
+    items: ['홈 도구 타일 「테이블 지도」 추가', '모듈 × 테이블 지도 — 줄 = 테이블 · 열 = 모듈 · 칸 = 사양서 수와 CRUD', '칸을 누르면 그 모듈에서 그 테이블을 쓰는 사양서가 펼쳐짐', '「여러 모듈이 쓰는 테이블」 · 「여러 모듈이 저장하는 테이블」로 거르기', '관계도 — 가운데 테이블과 이어진 테이블을 그림으로', '사전 관계 · 같은 쿼리 · 같은 사양서를 선 색으로 나눔', '이어진 테이블을 누르면 근거(쿼리 파일 · 사양서 · CRUD)가 오른쪽에', '테이블 모음 · 테이블 화면에 「관계도」 단추', '다시 동기화할 필요 없음'] },
   { v: '20261211.002', at: '2026-12-11 14:00', sum: '테이블 · 컬럼 · 쿼리 모음 · 검색 결과 묶어 보기',
     items: ['검색 결과에 「묶어 보기」 줄 추가', '찾은 사양서가 쓰는 테이블 · 화면 컬럼 · 목업 · 쿼리를 따로 모아 봄', '검색어가 걸린 테이블 · 컬럼 · 쿼리를 먼저 보임', '홈 숫자 띠의 테이블 · 화면 컬럼 매핑 · 쿼리 파일을 누르면 그 모음으로 감', '테이블 모음 — 사전 있음 · 없음 · 사전에만으로 거르기', '쿼리 모음 — 쿼리 글 안까지 찾기', '다시 동기화할 필요 없음'] },
   { v: '20261211.001', at: '2026-12-11 10:00', sum: '작성 간트 — 화면 맞춤을 꽉 차게',

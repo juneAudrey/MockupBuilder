@@ -1128,3 +1128,78 @@ table.t a.rvcol{cursor:pointer}table.t a.rvcol:hover{text-decoration:underline}
 table.t.lst th.num,table.t.lst td.num{text-align:right;white-space:nowrap;width:70px;font-variant-numeric:tabular-nums}
 table.t.lst tr.go{cursor:pointer}
 table.t.lst tr.go:hover td{background:color-mix(in srgb,var(--brand) 6%,transparent)}
+/* 테이블 지도 — 모듈 × 테이블 · 관계도 (20261211.003) */
+.tools{grid-template-columns:repeat(9,minmax(0,1fr))}
+@media (max-width:1500px){.tools{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media (max-width:1100px){.tools{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:720px){.tools{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi.click.on{background:var(--brand-soft)}
+.tmlg{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:calc(12px*var(--fz));color:var(--ink3);margin:2px 0 10px}
+.tmlg i{display:inline-block;width:18px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:5px;border:1px solid var(--line)}
+.tmwrap{max-height:calc(100vh - 240px);min-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+table.tmap{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;font-size:calc(13px*var(--fz))}
+table.tmap th,table.tmap td{padding:5px 8px;border-bottom:1px solid var(--line);border-right:1px solid color-mix(in srgb,var(--line) 55%,transparent);text-align:center;white-space:nowrap;vertical-align:middle}
+table.tmap thead th{position:sticky;top:0;z-index:3;background:var(--surface2);font-weight:600}
+table.tmap thead th.tmh{cursor:pointer;min-width:64px}
+table.tmap thead th.tmh:hover{background:var(--surface3)}
+table.tmap .c0{position:sticky;left:0;z-index:2;background:var(--surface);text-align:left;min-width:230px;max-width:300px;white-space:normal}
+table.tmap thead .c0{z-index:4;background:var(--surface2)}
+table.tmap td.tmc{min-width:64px;line-height:1.15}
+table.tmap td.tmc.on{background:color-mix(in srgb,var(--k-tbl) var(--a),var(--surface));cursor:pointer}
+table.tmap td.tmc.on:hover,table.tmap td.tmc.on:focus{outline:2px solid var(--k-tbl);outline-offset:-2px}
+table.tmap td.tmc.w{box-shadow:inset 0 0 0 2px var(--k-logic)}
+table.tmap td.tmc.sel{outline:3px solid var(--brand);outline-offset:-3px}
+table.tmap td.tmc b{font-size:calc(13.5px*var(--fz))}
+table.tmap .foc{box-shadow:inset 0 3px 0 var(--brand)}
+table.tmap thead th.foc{background:var(--brand-soft)}
+table.tmap td.tmc.w.foc{box-shadow:inset 0 0 0 2px var(--k-logic),inset 0 3px 0 var(--brand)}
+.tmcrud{display:block;font:600 calc(10px*var(--fz)) var(--mono);color:var(--ink3);letter-spacing:.5px}
+table.tmap tr.tmdet td{background:var(--surface2);text-align:left;white-space:normal;padding:10px 12px}
+.tmdin{position:sticky;left:12px;max-width:min(820px,calc(100vw - 120px))}
+.tmdh{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-bottom:6px}
+.tmdh .r{margin-left:auto;display:flex;gap:6px}
+.tmhero .acts .seg{background:var(--surface)}
+.relpick{display:flex;gap:8px;align-items:center;margin-top:12px;max-width:560px}
+.relpick input{flex:1;min-width:0;font-family:var(--mono)}
+.reltops{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.reltops .chip{cursor:pointer;font-family:var(--mono)}
+.reltops .chip:hover{border-color:var(--k-tbl);color:var(--k-tbl)}
+.rellg{margin:0 0 0 auto}
+.rellg i{height:0;border:0;border-top:3px solid;border-radius:0;width:22px;vertical-align:middle}
+.rellg i.ld{border-top-color:var(--k-tbl)} .rellg i.lq{border-top-color:var(--k-sql)} .rellg i.ls{border-top:3px dashed var(--ink3)}
+.relgrid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;margin-top:6px;align-items:start}
+@media (max-width:1100px){.relgrid{grid-template-columns:minmax(0,1fr)}}
+.relsvgw{overflow-x:auto;min-width:0}
+.relsvg{display:block;width:100%;min-width:640px;height:auto}
+.relsvg .e{fill:none;stroke-linecap:round;opacity:.8;transition:opacity .15s}
+.relsvg .e.dict{stroke:var(--k-tbl)} .relsvg .e.sql{stroke:var(--k-sql)} .relsvg .e.spec{stroke:var(--ink3);stroke-dasharray:6 5}
+.relsvg .rn{cursor:pointer;transition:opacity .15s;outline:none}
+.relsvg .rn rect{fill:var(--surface);stroke:var(--line2);stroke-width:1.2}
+.relsvg .rn rect.k{stroke:none}
+.relsvg .rn.dict rect.k{fill:var(--k-tbl)} .relsvg .rn.sql rect.k{fill:var(--k-sql)} .relsvg .rn.spec rect.k{fill:var(--ink3)}
+.relsvg .rn:hover rect:not(.k),.relsvg .rn:focus-visible rect:not(.k){stroke:var(--brand);stroke-width:2}
+.relsvg .rn.sel rect:not(.k){stroke:var(--brand);stroke-width:2.6;fill:var(--brand-soft)}
+.relsvg .rn text{pointer-events:none}
+.relsvg .rn .i{font:700 12px var(--mono);fill:var(--ink)}
+.relsvg .rn .n{font-size:11px;fill:var(--ink2)}
+.relsvg .rn .b{font-size:10.5px;fill:var(--ink3)}
+.relsvg .rc{cursor:pointer;outline:none}
+.relsvg .rc rect{fill:color-mix(in srgb,var(--k-tbl) 14%,var(--surface));stroke:var(--k-tbl);stroke-width:2.2}
+.relsvg .rc:hover rect,.relsvg .rc:focus-visible rect{stroke-width:3}
+.relsvg .rc text{pointer-events:none}
+.relsvg .rc .i{font:800 14px var(--mono);fill:var(--k-tbl)}
+.relsvg .rc .n{font-size:11.5px;fill:var(--ink2)}
+.relsvg.hassel .e{opacity:.18} .relsvg.hassel .e.sel{opacity:1}
+.relsvg.dim .e{opacity:.12} .relsvg.dim .rn{opacity:.4} .relsvg.dim .e.hl{opacity:1} .relsvg.dim .rn.hl,.relsvg.dim .rn.sel{opacity:1}
+.relside{box-shadow:none}
+.relside .ch .r{margin-left:auto;cursor:pointer}
+.relacts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.relsec{margin-top:10px}
+.relsec>b{font-size:calc(12.5px*var(--fz))}
+.relsec .list li{flex-wrap:wrap}
+.k-dict{color:var(--k-tbl)} .k-sql{color:var(--k-sql)} .k-spec{color:var(--ink3)}
+.relcr{display:inline-flex;gap:4px;align-items:center}
+.rells{max-height:560px;overflow:auto}
+.rells tr.go[data-relsel]{cursor:pointer}
+.rells tr.off td{opacity:.55}
+.relid.k-dict{border-left:3px solid var(--k-tbl);padding-left:5px} .relid.k-sql{border-left:3px solid var(--k-sql);padding-left:5px} .relid.k-spec{border-left:3px dashed var(--ink3);padding-left:5px}
