@@ -1203,3 +1203,18 @@ table.tmap tr.tmdet td{background:var(--surface2);text-align:left;white-space:no
 .rells tr.go[data-relsel]{cursor:pointer}
 .rells tr.off td{opacity:.55}
 .relid.k-dict{border-left:3px solid var(--k-tbl);padding-left:5px} .relid.k-sql{border-left:3px solid var(--k-sql);padding-left:5px} .relid.k-spec{border-left:3px dashed var(--ink3);padding-left:5px}
+
+/* ---- 표준 · 사이트 테이블 사전 (20261211.004) ---- */
+.tdmode { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 10px 0 4px; }
+.tdmode .lab { font-size: 12px; font-weight: 600; color: var(--muted, #667); }
+.tdmode .muted.small { flex-basis: 100%; }
+.chip.tdo { margin-left: 6px; }
+.chip.tdo.std { background: #eef2ff; color: #3446b0; border-color: #c9d2ff; }
+.chip.tdo.site { background: #fff4e5; color: #9a5a00; border-color: #ffd9a3; }
+.chip.tdo.both { background: #eaf7ef; color: #1f7a45; border-color: #b9e3c8; }
+.tdob { display: inline-block; font-size: 11px; line-height: 1.5; padding: 0 6px; border-radius: 9px; border: 1px solid; white-space: nowrap; cursor: help; }
+.tdob.std { background: #eef2ff; color: #3446b0; border-color: #c9d2ff; }
+.tdob.add { background: #fff4e5; color: #9a5a00; border-color: #ffd9a3; }
+.tdob.chg { background: #fdecec; color: #b42318; border-color: #f6c1bd; }
+.tdstdv { margin-top: 2px; line-height: 1.35; }
+.tdnote { margin: 8px 0 2px; padding: 8px 10px; border-radius: 8px; background: #f7f8fb; border: 1px dashed #d5d9e3; }

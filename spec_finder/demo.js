@@ -214,6 +214,24 @@
       B_BIZ_PARTNER: T('B_BIZ_PARTNER', { name: '거래처', module: '공통', kind: '마스터', desc: '고객 · 공급처 마스터.', keys: ['BP_CD'], src: '테이블정의서_공통.xlsx' }, [
         ['BP_CD', '거래처코드', 'VARCHAR(10)', 'Y', 'PK', ''], ['BP_NM', '거래처명', 'NVARCHAR(100)', 'Y', '', ''], ['BP_TYPE', '거래처구분', 'VARCHAR(2)', 'Y', '공통코드 B9003', '고객 · 공급처 · 둘 다']]),
     };
-    return { stores: { 'demo|예시상사': { version: 1, tables, history: [{ id: 'hdemo1', at: '2026-12-08T10:20:00.000Z', file: '테이블정의서_영업.xlsx, 테이블정의서_공통.xlsx', src: '', n: { add: 3, chg: 0 }, tables: Object.keys(tables), changes: [] }] } } };
+    // 표준 테이블 사전 — 솔루션 표준 모양. 사이트(예시상사)는 S_SO_HDR 에 고객발주번호를 추가하고 비고 길이를 바꿨다
+    const std = {
+      S_SO_HDR: T('S_SO_HDR', { name: '수주 헤더', module: '영업', kind: '트랜잭션', desc: '수주 머리 정보(표준).', keys: ['SO_NO'], src: '표준_테이블정의서.xlsx' }, [
+        ['SO_NO', '수주번호', 'VARCHAR(18)', 'Y', 'PK', '자동 채번'], ['SO_TYPE', '수주형태', 'VARCHAR(4)', 'Y', '공통코드 S0001', ''], ['SO_DT', '수주일', 'DATETIME', 'Y', '', ''],
+        ['SOLD_TO_PARTY', '주문처', 'VARCHAR(10)', 'Y', '→ B_BIZ_PARTNER.BP_CD', ''], ['SALES_GRP', '영업그룹', 'VARCHAR(4)', 'Y', '→ B_SALES_GRP.SALES_GRP', ''],
+        ['CUR', '화폐', 'VARCHAR(3)', 'Y', '공통코드 B0004', ''], ['EXPORT_FLG', '수출여부', 'CHAR(1)', 'N', '', 'Y = 수출'], ['REMARK', '비고', 'NVARCHAR(100)', 'N', '', '']],
+        [{ to: 'S_SO_DTL', dir: 'out', on: 'SO_NO', card: '1:N' }]),
+      S_SO_DTL: T('S_SO_DTL', { name: '수주 상세', module: '영업', kind: '트랜잭션', desc: '수주 품목 한 줄(표준).', keys: ['SO_NO', 'SO_SEQ'], src: '표준_테이블정의서.xlsx' }, [
+        ['SO_NO', '수주번호', 'VARCHAR(18)', 'Y', 'PK · → S_SO_HDR.SO_NO', ''], ['SO_SEQ', '수주순번', 'INT', 'Y', 'PK', ''], ['ITEM_CD', '품목', 'VARCHAR(18)', 'Y', '→ B_ITEM.ITEM_CD', ''],
+        ['SO_QTY', '수주수량', 'NUMERIC(18,4)', 'Y', '', ''], ['DLVY_DT', '납기일', 'DATETIME', 'Y', '', ''], ['SO_PRC', '단가', 'NUMERIC(18,4)', 'N', '', ''], ['BONUS_QTY', '덤수량', 'NUMERIC(18,4)', 'N', '', '']],
+        [{ to: 'S_SO_HDR', dir: 'in', on: 'SO_NO', card: 'N:1' }]),
+      S_DN_DTL: T('S_DN_DTL', { name: '출하 상세', module: '영업', kind: '트랜잭션', desc: '출하 품목 한 줄.', keys: ['DN_NO', 'DN_SEQ'], src: '표준_테이블정의서.xlsx' }, [
+        ['DN_NO', '출하번호', 'VARCHAR(18)', 'Y', 'PK', ''], ['DN_SEQ', '출하순번', 'INT', 'Y', 'PK', ''], ['SO_NO', '수주번호', 'VARCHAR(18)', 'N', '→ S_SO_DTL.SO_NO', ''], ['GI_QTY', '출고수량', 'NUMERIC(18,4)', 'Y', '', '']],
+        [{ to: 'S_SO_DTL', dir: 'in', on: 'SO_NO · SO_SEQ', card: 'N:1' }]),
+    };
+    return { stores: {
+      'demo|예시상사': { version: 1, tables, history: [{ id: 'hdemo1', at: '2026-12-08T10:20:00.000Z', file: '테이블정의서_영업.xlsx, 테이블정의서_공통.xlsx', src: '', n: { add: 3, chg: 0 }, tables: Object.keys(tables), changes: [] }] },
+      'std:demo|예시상사': { version: 1, tables: std, history: [{ id: 'hdstd1', at: '2026-12-01T09:00:00.000Z', file: '표준_테이블정의서.xlsx', src: '', n: { add: 3, chg: 0 }, tables: Object.keys(std), changes: [] }] },
+    } };
   }
 })();

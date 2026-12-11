@@ -581,6 +581,9 @@
    *   _테이블/원문/<날짜>_<자료>.txt — 붙여 넣은 AI 결과 그대로
    * 사양서 파일은 건드리지 않는다. */
   SF.TD_DIR = '_테이블'; SF.TD_FILE = '테이블사전.json'; SF.TD_SRC = '원문';
+  /* 표준 테이블 사전 — 솔루션 표준 테이블 정보. 모든 프로젝트가 같이 쓴다.
+   *   연결한 폴더 맨 위 _테이블/표준테이블사전.json (모양은 테이블사전.json 과 같음) · 색인에는 stores['std:<자리>'] 로 담는다. */
+  SF.TD_STD_FILE = '표준테이블사전.json'; SF.TD_STD = 'std:';
   SF.nDate = (s) => nDate(s); // 아래 const nDate — 부를 때는 이미 있음
   SF.hash = hash;
   const EV_LBL = [
@@ -857,19 +860,20 @@
   };
   let tdQ = Promise.resolve();
   /* raw = { name, text } — 붙여 넣은 원문(있으면 _테이블/원문/<name> 에 먼저 쓴다) */
-  SF.tdUpdate = (homeRef, fn, raw) => {
+  SF.tdUpdate = (homeRef, fn, raw, file) => {
+    const FN = file || SF.TD_FILE;
     const run = async () => {
       const d = await evDir(homeRef, true, SF.TD_DIR);
       let j = SF.tdClean({});
-      const t = await readIn(d, [SF.TD_FILE]);
-      if (t != null && t.trim()) { try { j = SF.tdClean(JSON.parse(t)); } catch (e) { throw new Error(`${SF.TD_FILE} 를 읽지 못했습니다(JSON 형식 오류) — 파일을 확인해 주세요`); } }
+      const t = await readIn(d, [FN]);
+      if (t != null && t.trim()) { try { j = SF.tdClean(JSON.parse(t)); } catch (e) { throw new Error(`${FN} 를 읽지 못했습니다(JSON 형식 오류) — 파일을 확인해 주세요`); } }
       let rawPath = '';
       if (raw && raw.name && raw.text) {
         const name = String(raw.name).replace(/[\\/:*?"<>|]/g, '_');
         await writeIn(d, [SF.TD_SRC, name], raw.text); rawPath = homeRef + '/' + SF.TD_DIR + '/' + SF.TD_SRC + '/' + name;
       }
       fn(j, rawPath);
-      await writeIn(d, [SF.TD_FILE], JSON.stringify(j, null, 1));
+      await writeIn(d, [FN], JSON.stringify(j, null, 1));
       return j;
     };
     const p = tdQ.then(run, run); tdQ = p.catch(() => {}); return p;
@@ -1017,9 +1021,15 @@
         for (const f of ctx.tdFound) {
           const h = mine.find((x) => x.rel === f.rel);
           const t = await readIn(f.dh, [SF.TD_FILE]);
-          if (t == null || !t.trim()) continue;
-          try { td.stores[h.ref] = SF.tdClean(JSON.parse(t)); h.td = Object.keys(td.stores[h.ref].tables).length; }
-          catch (e) { warnings.push(`[테이블] ${h.label}: ${SF.TD_FILE} 읽기 실패 — ${e.message || e}`); }
+          if (t != null && t.trim()) {
+            try { td.stores[h.ref] = SF.tdClean(JSON.parse(t)); h.td = Object.keys(td.stores[h.ref].tables).length; }
+            catch (e) { warnings.push(`[테이블] ${h.label}: ${SF.TD_FILE} 읽기 실패 — ${e.message || e}`); }
+          }
+          const ts = await readIn(f.dh, [SF.TD_STD_FILE]);
+          if (ts != null && ts.trim()) {
+            try { td.stores[SF.TD_STD + h.ref] = SF.tdClean(JSON.parse(ts)); h.tdStd = Object.keys(td.stores[SF.TD_STD + h.ref].tables).length; }
+            catch (e) { warnings.push(`[표준 테이블] ${h.label}: ${SF.TD_STD_FILE} 읽기 실패 — ${e.message || e}`); }
+          }
         }
         ev.homes.push(...mine);
       } catch (e) { warnings.push(`${root.name}: 근거 자료 읽다가 멈춤 — ${e.message || e}`); }

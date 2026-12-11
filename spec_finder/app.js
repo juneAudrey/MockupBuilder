@@ -147,7 +147,7 @@ function prepare(index) {
   buildRelations();
   rebuild();
   try { buildEvidence(); } catch (e) { console.warn('근거 계산 실패', e); EV = { items: [], bySpec: {}, homes: [], srcs: [] }; }
-  try { buildTdict(); } catch (e) { console.warn('테이블 사전 계산 실패', e); TD = { byP: {}, all: {}, last: '' }; }
+  try { buildTdict(); } catch (e) { console.warn('테이블 사전 계산 실패', e); TD = { byP: {}, all: {}, std: {}, eff: {}, last: '' }; }
 }
 
 /* ---------------- 같은 프로그램 · 다른 사양서 ----------------
@@ -1647,7 +1647,7 @@ function renderTable(id) {
   const olds = (OLDT[id] || []).filter((x, k, a) => a.findIndex((y) => y.i === x.i && y.no === x.no) === k)
     .filter((x) => { const L1 = BYKEY[S[x.i].latest]; return !(t && L1 && t.specs[L1.i] !== undefined); });
   const oldCard = olds.length ? `<div class="card" style="margin-top:14px"><div class="ch">옛 판 · 사본에만 나옴 <span class="muted">최신 판에는 이 테이블이 없음</span></div><div class="cb"><ul class="list">${olds.map((x) => { const o = S[x.i], L1 = BYKEY[o.latest]; return `<li>${modTag(o.module)}<a onclick="go('${link('s', o.key)}')">${esc(o.name)}</a><span class="chip stale" style="height:20px">${x.no ? esc(revName(x.no)) + '에만' : o.stale === 'old' ? '최신 판 아님' : '다른 폴더 사본'}</span><span class="muted small">${esc(wName(o))}</span>${L1 && L1 !== o ? `<span class="r"><a onclick="go('${link('s', L1.key)}')">최신 판으로 →</a></span>` : ''}</li>`; }).join('')}</ul></div></div>` : '';
-  if (!t && !d) { $('app').innerHTML = `<div class="card empty">${esc(id)} 를 쓰는 최신 판 사양서가 ${esc(scopeLabel())} 안에 없습니다.</div>${oldCard}`; return; }
+  if (!t && !d) { const hid = tdHiddenTxt(id); $('app').innerHTML = `<div class="card empty">${esc(id)} 를 쓰는 최신 판 사양서가 ${esc(scopeLabel())} 안에 없습니다.${hid ? `<div class="small" style="margin-top:8px">${esc(hid)}</div><div style="display:inline-block;text-align:left">${tdModeHtml()}</div>` : ''}</div>${oldCard}`; bindTdMode(); return; }
   const sp = t ? Object.entries(t.specs).map(([i, c]) => ({ s: S[i], c })).sort((a, b) => a.s.module.localeCompare(b.s.module) || a.s.name.localeCompare(b.s.name)) : [];
   const cols = t ? Object.keys(t.cols).sort() : [];
   const writers = sp.filter((x) => /[CUD]/.test(x.c)), readers = sp.filter((x) => !/[CUD]/.test(x.c));
@@ -1657,22 +1657,25 @@ function renderTable(id) {
   // 사양서 컬럼 글 → 컬럼 ID 별 쓰는 사양서 · 라벨
   const idUse = new Map();
   cols.forEach((c) => tdIds(c).forEach((k) => { if (!idUse.has(k)) idUse.set(k, { specs: new Set(), labels: [] }); const u = idUse.get(k); t.cols[c].forEach((z) => { u.specs.add(z.s); u.labels.push(z.label); }); }));
-  const hasC = tdHasCols(d), used = new Set(idUse.keys());
+  const hasC = tdHasCols(d), used = new Set(idUse.keys()), std = tdHasStd() && !!d;
+  const nAdd = hasC && std ? d.order.filter((c) => /^site/.test(d.cols[c]._o || '')).length : 0, nChg = hasC && std ? d.order.filter((c) => d.cols[c]._o === 'chg').length : 0;
+  if ((tdF === 'sadd' && !nAdd) || (tdF === 'schg' && !nChg)) tdF = 'all';
   const miss = hasC ? [...used].filter((k) => !d.cols[k]).sort() : [];
   const nUsed = hasC ? d.order.filter((c) => used.has(c)).length : 0;
   const tip = (c) => { const ks = tdIds(c), xs = d ? ks.map((k) => d.cols[k]).filter(Boolean) : []; return (xs.length ? '\n\n사전: ' + xs.map(tdColTip).join('\n사전: ') : '') + (ks.some((k) => miss.includes(k)) ? '\n\n⚠ 테이블 사전에 없는 컬럼입니다' : ''); };
   $('app').innerHTML = `
   <div class="crumb"><a onclick="go('#/')">홈</a>›<span>테이블</span>›<span>${esc(scopeLabel())}</span></div>
   <div class="card dhero" style="--mc:var(--k-tbl)"><h1><span class="mono">${esc(id)}</span> <span class="muted" style="font-size:16px;font-weight:500">${esc(nm)}</span>${fromD ? ' <span class="muted small" title="사양서에 테이블 이름이 없어 테이블 사전의 이름을 보여 줍니다">· 사전 이름</span>' : ''}</h1>
-    ${d ? `<div class="chips">${d.module ? `<span class="chip">${esc(d.module)}</span>` : ''}${d.kind ? `<span class="chip">${esc(d.kind)}</span>` : ''}${(d.keys || []).length ? `<span class="chip id" title="기본 키">키 ${esc(d.keys.join(', '))}</span>` : ''}<span class="chip ok" title="AI 정리로 넣은 테이블 정보가 있습니다">사전 있음</span></div>
+    ${d ? `<div class="chips">${d.module ? `<span class="chip">${esc(d.module)}</span>` : ''}${d.kind ? `<span class="chip">${esc(d.kind)}</span>` : ''}${(d.keys || []).length ? `<span class="chip id" title="기본 키">키 ${esc(d.keys.join(', '))}</span>` : ''}<span class="chip ok" title="AI 정리로 넣은 테이블 정보가 있습니다">사전 있음</span>${tdOChip(d)}</div>
+      ${tdModeHtml()}${tdTNote(d)}
       ${d.desc ? `<div class="ov">${sent(esc(d.desc))}</div>` : ''}<div class="td-src">${[d.src ? `출처: ${esc(d.src)}` : '', d.at ? `넣은 날 ${esc(d.at)}` : ''].filter(Boolean).join(' · ')}</div>`
-      : '<div class="ov ai-lines"><span class="muted small">이 테이블은 테이블 사전에 없습니다.</span><span class="muted small">AI 정리로 넣으면 컬럼 이름 · 타입 · 관계가 보입니다.</span></div>'}
+      : `<div class="ov ai-lines"><span class="muted small">이 테이블은 테이블 사전에 없습니다.</span><span class="muted small">AI 정리로 넣으면 컬럼 이름 · 타입 · 관계가 보입니다.</span>${tdHiddenTxt(id) ? `<span class="small">${esc(tdHiddenTxt(id))}</span>` : ''}</div>${tdHiddenTxt(id) ? tdModeHtml() : ''}`}
     <div class="acts"><button class="btn" onclick="go('#/ai/tbl')">AI 로 정보 넣기</button><button class="btn" onclick="go('${link('trel', id)}')" title="이 테이블과 이어진 테이블을 그림으로">관계도</button><button class="btn" onclick="impGoT('${esc(id)}.')">영향도</button></div>
     <div class="kpis"><div class="kpi"><div class="v">${sp.length}</div><div class="l">사양서</div></div><div class="kpi"><div class="v">${writers.length}</div><div class="l">저장하는 화면</div></div><div class="kpi"><div class="v">${readers.length}</div><div class="l">읽기만</div></div><div class="kpi"><div class="v">${cols.length}</div><div class="l">화면에 나온 컬럼</div></div>${hasC ? `<div class="kpi click" data-tdk="all"><div class="v">${d.order.length}</div><div class="l">사전 컬럼</div></div><div class="kpi click" data-tdk="used"><div class="v">${nUsed}</div><div class="l">사양서에서 쓰는 컬럼</div></div><div class="kpi click" data-tdk="miss"><div class="v" style="${miss.length ? 'color:var(--bad)' : ''}">${miss.length}</div><div class="l">사전에 없는 컬럼</div></div>` : ''}</div></div>
   ${t ? `<div class="grid2"><div class="card"><div class="ch">값을 저장하는 화면 <span class="muted">C · U · D</span></div><div class="cb"><ul class="list">${writers.map(li).join('') || '<li class="muted">사양서 중에는 없음 — 표준 화면이 저장</li>'}</ul></div></div>
     <div class="card"><div class="ch">값을 보여 주는 화면 <span class="muted">R</span></div><div class="cb"><ul class="list">${readers.map(li).join('') || '<li class="muted">없음</li>'}</ul></div></div></div>` : `<div class="card" style="margin-top:14px"><div class="cb muted small">${esc(scopeLabel())} 의 최신 판 사양서는 이 테이블을 쓰지 않습니다.</div></div>`}
   ${hasC ? `<div class="card" style="margin-top:14px" id="tdCard"><div class="ch">컬럼 사전 <span class="muted">${d.order.length}개 · AI 정리로 넣은 정보 · 컬럼을 누르면 영향도</span></div><div class="cb">
-    <div class="td-flt">${[['all', '전체'], ['used', '사양서에서 씀'], ['unused', '안 씀'], ['miss', '사전에 없음'], ['key', '키 · 코드 · 참조']].map(([k, l]) => `<button type="button" data-tdf="${k}" class="${tdF === k ? 'on' : ''}">${l}</button>`).join('')}<input id="tdQ" placeholder="컬럼 · 이름 · 설명에서 찾기" value="${esc(tdQs)}" autocomplete="off" spellcheck="false"></div>
+    <div class="td-flt">${[['all', '전체'], ['used', '사양서에서 씀'], ['unused', '안 씀'], ['miss', '사전에 없음'], ['key', '키 · 코드 · 참조'], ...(nAdd ? [['sadd', `사이트 추가 ${nAdd}`]] : []), ...(nChg ? [['schg', `사이트 변경 ${nChg}`]] : [])].map(([k, l]) => `<button type="button" data-tdf="${k}" class="${tdF === k ? 'on' : ''}">${l}</button>`).join('')}<input id="tdQ" placeholder="컬럼 · 이름 · 설명에서 찾기" value="${esc(tdQs)}" autocomplete="off" spellcheck="false"></div>
     <div id="tdRows"></div></div></div>` : ''}
   ${d && (d.rels || []).length || (d && Object.values(tdBook()).some((o) => o.id !== id && (o.rels || []).some((r) => r.to === id))) ? `<div class="card" style="margin-top:14px"><div class="ch">관계 <span class="muted">테이블 사전</span></div><div class="cb"><div class="td-rel">${tdRelHtml(id, d)}</div></div></div>` : ''}
   ${t ? `<div class="card" style="margin-top:14px"><div class="ch">컬럼 × 화면 <span class="muted">칸 = 그 화면의 라벨 · 컬럼을 누르면 그 컬럼의 영향도(화면 · 쿼리 · 로직)</span></div><div class="cb">
@@ -1685,23 +1688,33 @@ function renderTable(id) {
     $('tcGo').onclick = tcGo;
     $('tcQ').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) tcGo(); };
   }
-  if (!hasC) return;
+  if (!hasC) { bindTdMode(); return; }
   const rows = () => {
     const nSpec = (k) => (idUse.has(k) ? idUse.get(k).specs.size : 0);
     const all = [...d.order.map((c) => ({ c, x: d.cols[c], n: nSpec(c) })), ...miss.map((c) => ({ c, x: null, n: nSpec(c), miss: true }))];
     const q = tdNz(tdQs);
-    const list = all.filter((r) => (tdF === 'all' || (tdF === 'used' && r.n) || (tdF === 'unused' && !r.n && !r.miss) || (tdF === 'miss' && r.miss) || (tdF === 'key' && r.x && ((d.keys || []).includes(r.c) || r.x.ref)))
+    const list = all.filter((r) => (tdF === 'all' || (tdF === 'used' && r.n) || (tdF === 'unused' && !r.n && !r.miss) || (tdF === 'miss' && r.miss) || (tdF === 'key' && r.x && ((d.keys || []).includes(r.c) || r.x.ref)) || (tdF === 'sadd' && r.x && /^site/.test(r.x._o || '')) || (tdF === 'schg' && r.x && r.x._o === 'chg'))
       && (!q || tdNz([r.c, r.x && r.x.name, r.x && r.x.desc, r.x && r.x.ref].join(' ')).includes(q)));
-    $('tdRows').innerHTML = list.length ? `<div class="tscroll"><table class="t td-dict"><tr><th>컬럼</th><th>이름</th><th>타입</th><th style="width:44px">필수</th><th>코드 · 참조</th><th>설명</th><th style="width:70px">사양서</th></tr>
-      ${list.slice(0, 600).map((r) => r.miss ? `<tr class="miss"><td><a class="mono" onclick="go('${link('c', id, r.c)}')">${esc(r.c)}</a></td><td colspan="5"><span class="chip del">사전에 없음</span>${(() => { const sg = tdSimilar(d, r.c, idUse.has(r.c) ? idUse.get(r.c).labels : []); return sg ? ` <span class="small">비슷한 컬럼 <a class="mono" onclick="go('${link('c', id, sg)}')">${esc(sg)}</a> ${esc((d.cols[sg] || {}).name || '')}</span>` : ''; })()}</td><td>${r.n}곳</td></tr>`
-        : `<tr class="${r.n ? '' : 'unused'}"><td><a onclick="go('${link('c', id, r.c)}')" title="컬럼 영향도"><code>${esc(r.c)}</code></a>${(d.keys || []).includes(r.c) ? '<span class="td-kb">키</span>' : ''}</td><td>${esc(r.x.name || '')}</td><td class="mono small">${esc(r.x.type || '')}</td><td>${r.x.req === 'Y' ? 'Y' : ''}</td><td class="small">${esc(r.x.ref || '')}</td><td class="small">${esc(r.x.desc || '')}</td><td>${r.n ? r.n + '곳' : '<span class="muted">—</span>'}</td></tr>`).join('')}</table></div>${list.length > 600 ? `<div class="muted small" style="margin-top:6px">앞 600개만 보입니다.</div>` : ''}`
+    $('tdRows').innerHTML = list.length ? `<div class="tscroll"><table class="t td-dict"><tr><th>컬럼</th><th>이름</th><th>타입</th><th style="width:44px">필수</th><th>코드 · 참조</th><th>설명</th>${std ? '<th style="width:92px" title="표준 · 사이트 추가 · 사이트 변경">출처</th>' : ''}<th style="width:70px">사양서</th></tr>
+      ${list.slice(0, 600).map((r) => r.miss ? `<tr class="miss"><td><a class="mono" onclick="go('${link('c', id, r.c)}')">${esc(r.c)}</a></td><td colspan="${std ? 6 : 5}"><span class="chip del">사전에 없음</span>${(() => { const sg = tdSimilar(d, r.c, idUse.has(r.c) ? idUse.get(r.c).labels : []); return sg ? ` <span class="small">비슷한 컬럼 <a class="mono" onclick="go('${link('c', id, sg)}')">${esc(sg)}</a> ${esc((d.cols[sg] || {}).name || '')}</span>` : ''; })()}</td><td>${r.n}곳</td></tr>`
+        : `<tr class="${r.n ? '' : 'unused'}"><td><a onclick="go('${link('c', id, r.c)}')" title="컬럼 영향도"><code>${esc(r.c)}</code></a>${(d.keys || []).includes(r.c) ? '<span class="td-kb">키</span>' : ''}</td><td>${esc(r.x.name || '')}</td><td class="mono small">${esc(r.x.type || '')}</td><td>${r.x.req === 'Y' ? 'Y' : ''}</td><td class="small">${esc(r.x.ref || '')}</td><td class="small">${esc(r.x.desc || '')}</td>${std ? `<td>${tdCBadge(r.x)}${r.x._o === 'chg' ? `<div class="muted small tdstdv">${(r.x._df || []).map((f) => { const sv = tdNv(r.x[f]) === tdNv(r.x._b[f]); return `${sv ? '사이트' : '표준'} ${esc(TD_FW[f] || f)}: ${esc(trim(String((sv ? r.x._s : r.x._b)[f]), 40))}`; }).join('<br>')}</div>` : ''}</td>` : ''}<td>${r.n ? r.n + '곳' : '<span class="muted">—</span>'}</td></tr>`).join('')}</table></div>${list.length > 600 ? `<div class="muted small" style="margin-top:6px">앞 600개만 보입니다.</div>` : ''}`
       : '<div class="muted small">고른 조건에 맞는 컬럼이 없습니다.</div>';
   };
   rows();
+  bindTdMode();
   const setF = (k) => { tdF = k; document.querySelectorAll('[data-tdf]').forEach((b) => b.classList.toggle('on', b.dataset.tdf === k)); rows(); };
   document.querySelectorAll('[data-tdf]').forEach((b) => (b.onclick = () => setF(b.dataset.tdf)));
   document.querySelectorAll('[data-tdk]').forEach((b) => (b.onclick = () => { setF(b.dataset.tdk); $('tdCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); }));
   $('tdQ').oninput = (e) => { tdQs = e.target.value.trim(); rows(); };
+}
+/* 표준 + 사이트 테이블 알림 — 지금 보기에서 숨은 컬럼 · 표준과 다른 머리 칸 */
+function tdTNote(d) {
+  if (!d || !tdHasStd() || d._o !== 'both') return '';
+  const ls2 = [];
+  if (d._nStd) ls2.push(`표준에만 있는 컬럼 ${d._nStd}개는 지금 보기에서 숨겨져 있습니다. 「병합」으로 보면 함께 보입니다.`);
+  if (d._nSite) ls2.push(`사이트에만 있는 컬럼 ${d._nSite}개는 지금 보기에서 숨겨져 있습니다. 「병합」으로 보면 함께 보입니다.`);
+  if (d._hd.length) ls2.push(`표준과 다른 칸: ${d._hd.map((f) => `${TD_FW[f]}(표준 「${trim(String(d._b[f]), 30)}」 · 사이트 「${trim(String(d._a[f]), 30)}」)`).join(' · ')}`);
+  return ls2.length ? `<div class="tdnote ai-lines">${ls2.map((x) => `<span class="small">${esc(x)}</span>`).join('')}</div>` : '';
 }
 /* 관계 — 이 테이블이 적은 관계 + 다른 테이블이 이 테이블을 가리킨 관계 */
 function tdRelHtml(id, d) {
@@ -1964,7 +1977,7 @@ function renderCheck() {
   if (!CHK[chkTab]) chkTab = 'A';
   const list = D[chkTab].filter((x) => !chkQ || has(x.k, chkQ) || x.items.some((i) => has(i.name, chkQ) || has(i.v, chkQ) || i.specs.some((s) => has(s.name, chkQ))));
   const shown = (i) => (chkTab === 'A' || chkTab === 'D' ? i.name : i.v);
-  const noTd = CHK[chkTab].td && !Object.keys(TD.all).length;
+  const noTd = CHK[chkTab].td && !Object.keys(tdBook(null)).length;
   const kTxt = (x) => (chkTab === 'A' || chkTab === 'D' || chkTab === 'E' ? x.k : x.items[0].name);
   $('app').innerHTML = `
   ${toolCrumb('일관성 검사')}
@@ -2497,7 +2510,7 @@ function renderGallery() {
 }
 /* ---------------- 테이블 · 컬럼 · 쿼리 모음 ----------------
  * 홈 숫자 띠의 테이블 · 화면 컬럼 매핑 · 쿼리 파일을 누르면 온다. 범위(프로젝트) 안 최신 판 기준. */
-let tbQ = '', tbMod = '', tbD = '', tbSort = 'n';
+let tbQ = '', tbMod = '', tbD = '', tbSort = 'n', tbO = '';
 let clQ = '', clMod = '', clSort = 'n';
 let qyQ = '', qyMod = '', qyK = '';
 const LIST_LIM = 800;
@@ -2519,9 +2532,10 @@ function renderTables() {
   });
   const allMods = [...new Set(rows.flatMap((r) => r.mods))].sort();
   if (tbMod && !allMods.includes(tbMod)) tbMod = '';
-  const nD = rows.filter((r) => r.d).length, nOnly = rows.filter((r) => !r.t).length;
+  const nD = rows.filter((r) => r.d).length, nOnly = rows.filter((r) => !r.t).length, std = tdHasStd();
   if (!nD) tbD = '';
-  const shown = rows.filter((r) => (!tbMod || r.mods.includes(tbMod))
+  if (!std) tbO = '';
+  const shown = rows.filter((r) => (!tbMod || r.mods.includes(tbMod)) && (!tbO || (r.d && r.d._o === tbO))
       && (!tbD || (tbD === 'has' ? r.d : tbD === 'no' ? !r.d : !r.t))
       && (!tbQ || has(r.id, tbQ) || has(r.nm, tbQ) || (r.d && has(r.d.desc, tbQ))))
     .sort(tbSort === 'id' ? (a, b) => a.id.localeCompare(b.id) : tbSort === 'w' ? (a, b) => b.w - a.w || b.sp.length - a.sp.length || a.id.localeCompare(b.id) : (a, b) => b.sp.length - a.sp.length || a.id.localeCompare(b.id));
@@ -2534,15 +2548,17 @@ function renderTables() {
     <div class="filterline"><input id="tbQ" placeholder="목록에서 찾기 — 테이블ID · 이름 · 사전 설명" value="${esc(tbQ)}" autocomplete="off" spellcheck="false">
       ${modSeg('tbm', tbMod, allMods)}
       ${nD ? segHtml('tbd', tbD, [['', '전체'], ['has', '사전 있음'], ['no', '사전 없음', 'AI 정리로 테이블 정보를 넣을 테이블'], ...(nOnly ? [['only', '사전에만', '테이블 사전에는 있지만 사양서는 쓰지 않는 테이블']] : [])]) : ''}
-      ${segHtml('tbs', tbSort, [['n', '사양서 많은 순'], ['w', '저장 화면 많은 순'], ['id', '이름 순']])}</div>
+      ${std ? segHtml('tbo', tbO, [['', '모든 출처'], ['std', '표준', TD_OT.std], ['site', '사이트', TD_OT.site], ['both', '표준 + 사이트', TD_OT.both]]) : ''}
+      ${segHtml('tbs', tbSort, [['n', '사양서 많은 순'], ['w', '저장 화면 많은 순'], ['id', '이름 순']])}</div>${tdModeHtml()}
     <div class="muted small" style="margin-bottom:8px">${shown.length}개</div>
-    ${shown.length ? `<div class="tscroll"><table class="t lst"><tr><th style="width:250px">테이블</th><th>모듈</th><th class="num">사양서</th><th class="num">저장</th><th class="num">읽기만</th><th class="num">화면 컬럼</th><th class="num">쿼리</th><th>사전</th></tr>
+    ${shown.length ? `<div class="tscroll"><table class="t lst"><tr><th style="width:250px">테이블</th><th>모듈</th><th class="num">사양서</th><th class="num">저장</th><th class="num">읽기만</th><th class="num">화면 컬럼</th><th class="num">쿼리</th><th>사전</th>${std ? '<th>출처</th>' : ''}</tr>
       ${shown.slice(0, LIST_LIM).map((r) => `<tr class="go" data-to="${esc(link('t', r.id))}"><td>${tblHtml(r.id)}${r.nm ? `<div class="muted small rvnm">${esc(r.nm)}</div>` : ''}</td>
         <td class="nw">${r.mods.slice(0, 4).map(modTag).join(' ')}${r.mods.length > 4 ? ` <span class="muted small">+${r.mods.length - 4}</span>` : ''}</td>
         <td class="num"><b>${r.sp.length || '—'}</b></td><td class="num">${r.w || '—'}</td><td class="num">${r.sp.length - r.w || '—'}</td><td class="num">${r.nc || '—'}</td><td class="num">${r.nq || '—'}</td>
-        <td class="nw">${r.d ? `<span class="chip ok" style="height:20px">있음</span>${tdHasCols(r.d) ? ` <span class="muted small">컬럼 ${r.d.order.length}</span>` : ''}` : '<span class="muted small">없음</span>'}</td></tr>`).join('')}</table></div>${listMore(shown.length)}`
+        <td class="nw">${r.d ? `<span class="chip ok" style="height:20px">있음</span>${tdHasCols(r.d) ? ` <span class="muted small">컬럼 ${r.d.order.length}</span>` : ''}` : '<span class="muted small">없음</span>'}</td>${std ? `<td class="nw">${r.d ? tdOChip(r.d) : ''}</td>` : ''}</tr>`).join('')}</table></div>${listMore(shown.length)}`
       : '<div class="empty" style="padding:24px">맞는 테이블이 없습니다.</div>'}</div></div>`;
-  bindListRows(renderTables, { tbm: (v) => (tbMod = v), tbd: (v) => (tbD = v), tbs: (v) => (tbSort = v) });
+  bindListRows(renderTables, { tbm: (v) => (tbMod = v), tbd: (v) => (tbD = v), tbs: (v) => (tbSort = v), tbo: (v) => (tbO = v) });
+  bindTdMode();
   bindListQ('tbQ', (v) => (tbQ = v), renderTables);
 }
 function renderColumns() {
@@ -3235,7 +3251,7 @@ window.evDelManual = async (n) => {
  * 보일 때는 고객 프로젝트(묶음이면 묶음)마다 합친다. 사양서 파일은 고치지 않는다.
  * 같은 테이블을 다시 넣으면 빈 칸이 아닌 값만 바꾼다(결과에 없는 컬럼은 지우지 않음).
  * ====================================================================== */
-let TD = { byP: {}, all: {}, last: '' }, TD_RAW = {};
+let TD = { byP: {}, all: {}, std: {}, eff: {}, last: '' }, TD_RAW = {};
 const tdData = () => (IDX && IDX.tdict) || null;
 const TD_TF = ['name', 'module', 'kind', 'desc', 'src']; // 테이블 머리 칸
 const TD_CF = ['name', 'type', 'req', 'ref', 'desc']; // 컬럼 칸
@@ -3259,12 +3275,13 @@ function tdMerge(book, t) {
 }
 const tdStoreAt = (j) => String(((j && j.history) || [])[0] ? j.history[0].at || '' : '');
 function buildTdict() {
-  TD = { byP: {}, all: {}, last: '' };
+  TD = { byP: {}, all: {}, std: {}, eff: {}, last: '', stdLast: '' };
   const D = tdData(), homes = (evData() && evData().homes) || [];
   if (D) {
     D.stores = D.stores || {};
     // 오래된 자리부터 합친다 — 같은 칸은 나중에 넣은 값이 이긴다
     Object.entries(D.stores).map(([ref, j]) => ({ ref, j, at: tdStoreAt(j) })).sort((a, b) => a.at.localeCompare(b.at)).forEach(({ ref, j, at }) => {
+      if (ref.startsWith(TD_STD)) { Object.values((j && j.tables) || {}).forEach((t) => tdMerge(TD.std, t)); if (at > TD.stdLast) TD.stdLast = at; return; }
       const h = homes.find((x) => x.ref === ref), p = h ? evP(h.project) : '';
       const bp = TD.byP[p] || (TD.byP[p] = {});
       Object.values((j && j.tables) || {}).forEach((t) => { tdMerge(bp, t); tdMerge(TD.all, t); });
@@ -3274,7 +3291,100 @@ function buildTdict() {
   S.forEach((s) => delete s._xt); // 검색 글에 사전 이름이 들어가므로 다시 만든다
 }
 /* 사전 고르기 — p 를 주면 그 프로젝트(묶음) · 안 주면 지금 범위(전체 프로젝트면 모두 합친 것) */
-function tdBook(p) { if (p === undefined) p = scope && scope[0] === 'p' ? scope.slice(2) : null; return p == null ? TD.all : TD.byP[p] || {}; }
+/* ---- 표준 · 사이트 테이블 사전 ----
+ * 표준 = 솔루션 표준 테이블 정보(연결한 폴더 맨 위 _테이블/표준테이블사전.json) · 모든 프로젝트가 같이 쓴다 · stores['std:<자리>']
+ * 사이트 = 고객 프로젝트마다 넣은 테이블 정보(_테이블/테이블사전.json) · 표준에서 추가 · 변경한 테이블 · 컬럼
+ * 보기(TDM.m): auto = 사이트에 넣은 테이블은 사이트 정보 · 없으면 표준(기본) · std = 표준만 · site = 사이트만 · merge = 둘을 합침(겹치는 칸은 TDM.p 쪽)
+ * 화면 · 검색 · 영향도 · 일관성 검사 · 관계도는 모두 tdBook() 으로 읽는다 — 보기를 바꾸면 한꺼번에 바뀐다. 원본 사전은 고치지 않는다. */
+const TD_STD = 'std:';
+const TDM_M = { auto: '자동', std: '표준', site: '사이트', merge: '병합' };
+const TDM_TIP = { auto: '사이트 정보를 넣은 테이블은 사이트 정보 · 넣지 않은 테이블은 표준 정보', std: '표준 테이블 정보만 봅니다', site: '이 프로젝트에 넣은 사이트 테이블 정보만 봅니다', merge: '표준과 사이트를 합쳐 봅니다 — 둘 다 값이 있는 칸은 고른 쪽 값을 보입니다' };
+let TDM = (() => { try { const o = JSON.parse(ls.get('sf.tdmode') || '{}'); return { m: TDM_M[o.m] ? o.m : 'auto', p: o.p === 'std' ? 'std' : 'site' }; } catch (e) { return { m: 'auto', p: 'site' }; } })();
+const tdHasStd = () => !!(TD.std && Object.keys(TD.std).length);
+const tdNv = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toUpperCase();
+/* 컬럼 출처 — a = 사이트 컬럼 · b = 표준 컬럼 */
+function tdColO(a, b) {
+  if (a && !b) return { o: 'site' };
+  if (b && !a) return { o: 'std' };
+  const df = TD_CF.filter((f) => a[f] && b[f] && tdNv(a[f]) !== tdNv(b[f]));
+  return df.length ? { o: 'chg', df } : { o: 'same' };
+}
+/* 보이는 테이블 하나 — a = 사이트 · b = 표준 */
+function tdEffOne(a, b) {
+  const m = TDM.m;
+  const src = m === 'std' ? (b ? 'std' : '') : m === 'site' ? (a ? 'site' : '') : m === 'auto' ? (a ? 'site' : 'std') : (a && b ? 'merge' : a ? 'site' : 'std');
+  if (!src) return null;
+  const first = src === 'merge' ? (TDM.p === 'std' ? b : a) : src === 'site' ? a : b;
+  const second = src === 'merge' ? (first === a ? b : a) : null;
+  const o = { id: first.id, cols: {}, order: [], rels: [], keys: [] };
+  TD_TF.concat('at', 'by').forEach((f) => { const v = first[f] || (second && second[f]); if (v) o[f] = v; });
+  o.keys = [...((first.keys && first.keys.length ? first.keys : second && second.keys) || [])];
+  const order = [...(first.order || [])];
+  if (second) (second.order || []).forEach((c) => { if (!order.includes(c)) order.push(c); });
+  order.forEach((cid) => {
+    const x = (first.cols || {})[cid], y = second ? (second.cols || {})[cid] : null;
+    if (!x && !y) return;
+    const c = { id: cid };
+    TD_CF.forEach((f) => { const v = (x && x[f]) || (y && y[f]); if (v) c[f] = v; });
+    const sa = a && a.cols ? a.cols[cid] : null, sb = b && b.cols ? b.cols[cid] : null, og = tdColO(sa, sb);
+    c._o = og.o === 'site' && !b ? 'siteT' : og.o;
+    if (og.df) { c._df = og.df; c._s = sa; c._b = sb; }
+    o.cols[cid] = c; o.order.push(cid);
+  });
+  [...(first.rels || []), ...((second && second.rels) || [])].forEach((r) => { if (r && r.to && !o.rels.some((y) => tdRelK(y) === tdRelK(r))) o.rels.push({ ...r }); });
+  o._o = a && b ? 'both' : a ? 'site' : 'std';
+  o._v = src;
+  o._hd = a && b ? ['name', 'module', 'kind', 'desc'].filter((f) => a[f] && b[f] && tdNv(a[f]) !== tdNv(b[f])) : [];
+  o._a = a || null; o._b = b || null;
+  o._nStd = b ? (b.order || []).filter((c) => !o.cols[c]).length : 0;   // 표준에 있지만 지금 안 보이는 컬럼
+  o._nSite = a ? (a.order || []).filter((c) => !o.cols[c]).length : 0; // 사이트에 있지만 지금 안 보이는 컬럼
+  return o;
+}
+const tdSite = (p) => (p == null ? TD.all : TD.byP[p] || {});
+/* 사전 고르기 — p 를 주면 그 프로젝트(묶음) · 안 주면 지금 범위(전체 프로젝트면 모든 사이트를 합친 것) · 표준과 보기(TDM)를 얹은 결과 */
+function tdBook(p) {
+  if (p === undefined) p = scope && scope[0] === 'p' ? scope.slice(2) : null;
+  if (!TD.eff) TD.eff = {};
+  const k = p == null ? '\u0001' : 'p:' + p;
+  if (TD.eff[k]) return TD.eff[k];
+  const site = tdSite(p), std = TD.std || {}, out = {};
+  new Set([...Object.keys(site), ...Object.keys(std)]).forEach((id) => { const t = tdEffOne(site[id], std[id]); if (t) out[id] = t; });
+  return (TD.eff[k] = out);
+}
+window.tdSetMode = (m, p) => {
+  if (m && TDM_M[m]) TDM.m = m;
+  if (p === 'std' || p === 'site') TDM.p = p;
+  ls.set('sf.tdmode', JSON.stringify(TDM));
+  TD.eff = {}; S.forEach((s) => delete s._xt);
+  const y = window.scrollY; render(); window.scrollTo(0, y);
+};
+/* 보기 고르기 — 표준 사전이 있을 때만 보인다 */
+function tdModeHtml() {
+  if (!tdHasStd()) return '';
+  return `<div class="tdmode"><span class="lab" title="표준 = 솔루션 표준 테이블 정보&#10;사이트 = 이 프로젝트에 넣은 테이블 정보">테이블 정보 보기</span>${segHtml('tdm', TDM.m, Object.entries(TDM_M).map(([k, l]) => [k, l, TDM_TIP[k]]))}${TDM.m === 'merge' ? `<span class="lab">겹치는 칸</span>${segHtml('tdp', TDM.p, [['site', '사이트 먼저', '표준과 사이트 둘 다 값이 있으면 사이트 값'], ['std', '표준 먼저', '표준과 사이트 둘 다 값이 있으면 표준 값']])}` : ''}<span class="muted small">${esc(TDM_TIP[TDM.m])}</span></div>`;
+}
+function bindTdMode(root) {
+  (root || document).querySelectorAll('.tdmode [data-tdm]').forEach((b) => (b.onclick = () => tdSetMode(b.dataset.tdm)));
+  (root || document).querySelectorAll('.tdmode [data-tdp]').forEach((b) => (b.onclick = () => tdSetMode('', b.dataset.tdp)));
+}
+const TD_OL = { std: '표준', site: '사이트', both: '표준 + 사이트' };
+const TD_OT = { std: '표준 테이블 정보만 있습니다', site: '사이트 테이블입니다 — 표준에 없습니다', both: '표준에 있고 이 프로젝트의 사이트 정보도 넣은 테이블입니다' };
+const tdOChip = (d) => (d && tdHasStd() ? `<span class="chip tdo ${d._o}" title="${esc(TD_OT[d._o] + (d._o === 'both' ? `\n지금 보기: ${d._v === 'merge' ? '병합' : d._v === 'site' ? '사이트' : '표준'}` : ''))}">${TD_OL[d._o]}</span>` : '');
+const TD_CL = { std: ['표준', 'std', '표준에만 있는 컬럼'], same: ['표준', 'std', '표준과 사이트가 같은 컬럼'], site: ['사이트 추가', 'add', '사이트에서 추가한 컬럼 — 표준에 없음'], siteT: ['사이트', 'add', '사이트 테이블의 컬럼'], chg: ['사이트 변경', 'chg', '사이트에서 바꾼 컬럼'] };
+function tdCBadge(c) {
+  if (!c || !c._o || !tdHasStd()) return '';
+  const [l, k, tip] = TD_CL[c._o] || TD_CL.std;
+  const det = c._o === 'chg' ? '\n' + (c._df || []).map((f) => `${TD_FW[f] || f}: 표준 ${c._b[f]} → 사이트 ${c._s[f]}`).join('\n') : '';
+  return `<span class="tdob ${k}" title="${esc(tip + det)}">${l}</span>`;
+}
+/* 지금 보기에서 숨은 테이블 — 다른 쪽 사전에는 있을 때 알림 */
+function tdHiddenTxt(id) {
+  const k = tdUp(id), inStd = !!(TD.std || {})[k], inSite = !!tdSite(scope && scope[0] === 'p' ? scope.slice(2) : null)[k];
+  if (tdBook()[k]) return '';
+  if (TDM.m === 'std' && inSite) return '사이트 테이블 정보에는 있습니다. 보기를 「자동」이나 「사이트」로 바꾸면 보입니다.';
+  if (TDM.m === 'site' && inStd) return '표준 테이블 정보에는 있습니다. 보기를 「자동」이나 「표준」으로 바꾸면 보입니다.';
+  return '';
+}
 const tdT = (id, p) => tdBook(p)[tdUp(id)] || null;
 const tdHasCols = (t) => !!(t && t.order && t.order.length);
 const tdName = (id, p) => { const t = tdT(id, p); return (t && t.name) || ''; };
@@ -3421,7 +3531,7 @@ const AIK = {
     files: [['테이블 정의서', '.xlsx'], ['DDL 스크립트', '.sql'], ['ERD · DB 문서', '.pdf'], ['사양서', '.xlsx']] },
 };
 let aiKind = ls.get('sf.aikind') === 'tbl' ? 'tbl' : 'ev', aiTxt = '', aiCopied = false, aiDone = null;
-const aiOpt = { all: false, fill: true };
+const aiOpt = { all: false, fill: true, skipStd: true };
 let TDP = null; // 읽은 테이블 결과 { items, errs, text }
 let tdTgtSel = ls.get('sf.tdtgt') || '';
 function aiDetect(v) {
@@ -3434,13 +3544,26 @@ function aiDetect(v) {
 const tdTargets = () => (evData() ? evTargets().filter((t) => !t.group) : []);
 const tdPKey = (t) => (t.key[0] === 'g' ? t.key.slice(2) : evP(t.key.slice(2)));
 function tdPickTgt() {
+  if (tdTgtSel === 'std' && evData()) return tdStdTgt();
   const ts = tdTargets();
   let t = ts.find((x) => x.key === tdTgtSel);
   if (!t) { const sp = scope && scope[0] === 'p' ? scope.slice(2) : ''; t = (sp && ts.find((x) => tdPKey(x) === sp)) || ts[0] || null; tdTgtSel = t ? t.key : ''; }
   return t;
 }
-function tdHomeOf(t) { if (!t) return null; const st = (tdData() || {}).stores || {}; return t.homes.find((h) => st[h.ref]) || t.homes[0] || null; }
+/* 표준 테이블 저장할 곳 — 연결한 폴더 맨 위(자리 kind root) · 여럿이면 이미 표준 사전이 있는 곳 → 고른 곳 → 첫 번째 */
+let tdStdSel = ls.get('sf.tdstdhome') || '';
+const tdStdHomes = () => { const hs = (EV.homes || []).filter((h) => h.kind === 'root'); return hs.length ? hs : (EV.homes || []).filter((h) => !h.rel).slice(0, 1); };
+function tdStdHome() {
+  const hs = tdStdHomes(), st = (tdData() || {}).stores || {};
+  const h = hs.find((x) => x.ref === tdStdSel) || hs.find((x) => st[TD_STD + x.ref]) || hs[0];
+  return h ? { ...h, ref: TD_STD + h.ref, real: h.ref, std: true } : null;
+}
+const tdStdTgt = () => ({ key: 'std', std: true, title: '표준 테이블', pool: L, homes: [], members: [], n: 0 });
+const tdTgtBook = (tg) => (!tg ? {} : tg.std ? TD.std || {} : TD.byP[tdPKey(tg)] || {});
+const tdReal = (ref) => (String(ref).startsWith(TD_STD) ? { ref: String(ref).slice(TD_STD.length), file: SF.TD_STD_FILE } : { ref, file: SF.TD_FILE });
+function tdHomeOf(t) { if (!t) return null; if (t.std) return tdStdHome(); const st = (tdData() || {}).stores || {}; return t.homes.find((h) => st[h.ref]) || t.homes[0] || null; }
 const tdHomeTxt = (h) => (h ? `${h.rootName || ''}${h.rel ? '/' + h.rel : ''}/${SF.TD_DIR}` : '');
+const tdFileOf = (h) => (h && h.std ? SF.TD_STD_FILE : SF.TD_FILE);
 /* 대상 사양서가 쓰는 테이블 — 테이블 표 · 화면 컬럼 · 쿼리 */
 function tdPoolTables(tg) {
   const m = new Map();
@@ -3463,20 +3586,22 @@ function tdGaps(e, d) {
   return g;
 }
 function tdPromptParts(tg) {
-  const book = tg ? TD.byP[tdPKey(tg)] || {} : {};
+  const book = tdTgtBook(tg);
   const all = tdPoolTables(tg);
   const done = aiOpt.fill ? all.filter((e) => book[e.id]) : [];
-  const find = all.filter((e) => !done.includes(e));
+  // 사이트에 넣을 때: 표준에 이미 있는 테이블은 사이트에서 바뀐 것만 (사이트에 아직 안 넣은 것)
+  const stdK = tg && !tg.std && aiOpt.skipStd && tdHasStd() ? all.filter((e) => !book[e.id] && TD.std[e.id]) : [];
+  const find = all.filter((e) => !done.includes(e) && !stdK.includes(e));
   const gaps = done.map((e) => ({ e, g: tdGaps(e, book[e.id]) })).filter((x) => x.g.length);
-  return { all, done, find, gaps };
+  return { all, done, find, gaps, stdK };
 }
 function tdPrompt(tg) {
-  const { find, gaps } = tdPromptParts(tg);
-  const who = tg.key[0] === 'g' ? `${pName(tg.grp)} (${tg.members.map(pName).join(' + ')})` : tg.title;
+  const { find, gaps, stdK } = tdPromptParts(tg);
+  const who = tg.std ? '표준 테이블' : tg.key[0] === 'g' ? `${pName(tg.grp)} (${tg.members.map(pName).join(' + ')})` : tg.title;
   const line = (e) => `- ${e.id} · ${e.name || '(이름 없음)'}${e.cols.size ? ` · ${[...e.cols].slice(0, 30).join(', ')}${e.cols.size > 30 ? ` 외 ${e.cols.size - 30}` : ''}` : ''}`;
   return `너는 ERP 구축 프로젝트의 DB 자료로 「테이블 사전」을 만드는 도우미다.
 이 메시지에 첨부한 파일(테이블 정의서 · DDL · ERD · DB 문서 · 사양서)을 모두 읽는다.
-${aiOpt.all ? '첨부 자료에 나오는 테이블을 모두 정리한다.' : '아래 「찾을 테이블」을 먼저 정리한다.\n그다음 첨부 자료에 있는 다른 테이블도 정리한다.'}
+${tg.std ? '이번 결과는 「표준 테이블 사전」에 넣는다.\n솔루션 표준 테이블 · 컬럼만 정리한다.\n프로젝트에서 추가하거나 바꾼 사이트 테이블 · 사이트 컬럼은 넣지 않는다.\n' : `이번 결과는 「${who}」의 사이트 테이블 사전에 넣는다.\n이 프로젝트에서 쓰는 모양 그대로 정리한다.\n사이트에서 추가하거나 바꾼 테이블 · 컬럼도 모두 넣는다.\n`}${aiOpt.all ? '첨부 자료에 나오는 테이블을 모두 정리한다.' : '아래 「찾을 테이블」을 먼저 정리한다.\n그다음 첨부 자료에 있는 다른 테이블도 정리한다.'}
 「출력 형식」 그대로만 답한다.
 
 [규칙]
@@ -3500,7 +3625,7 @@ ${aiOpt.all ? '첨부 자료에 나오는 테이블을 모두 정리한다.' : '
    부모 테이블: ← 테이블 | 잇는 컬럼 | N:1
 5. 「이미 넣은 테이블」은 적힌 빈 칸만 채운다.
    이미 있는 값은 다시 쓰지 않아도 된다.
-6. 답 전체를 코드 블록 하나(\`\`\`) 안에 쓴다. 앞뒤에 설명을 쓰지 않는다.
+${stdK.length ? '   「표준에 이미 있는 테이블」은 사이트에서 추가하거나 바꾼 컬럼이 있을 때만 쓴다.\n   쓸 때는 그 테이블의 컬럼을 빠짐없이 모두 쓴다.\n' : ''}6. 답 전체를 코드 블록 하나(\`\`\`) 안에 쓴다. 앞뒤에 설명을 쓰지 않는다.
    첫 줄은 「@@테이블 v1」, 끝 줄은 「@@끝」.
    답이 길어 끊기면, 이어 쓸 때도 첫 줄 「@@테이블 v1」 부터 쓴다.
 
@@ -3529,6 +3654,9 @@ ${find.map(line).join('\n') || '- (없음)'}
 `}${gaps.length ? `
 [이미 넣은 테이블] ${gaps.length}개 — 빈 칸만
 ${gaps.map((x) => `- ${x.e.id} · 빈 칸: ${x.g.join(' · ')}`).join('\n')}
+` : ''}${stdK.length ? `
+[표준에 이미 있는 테이블] ${stdK.length}개 — 사이트에서 추가 · 변경한 것이 있을 때만
+${stdK.map((e) => `- ${e.id} · ${(TD.std[e.id] && TD.std[e.id].name) || e.name || '(이름 없음)'}`).join('\n')}
 ` : ''}`;
 }
 /* 결과 읽기 → TDP(미리 보기) */
@@ -3597,14 +3725,14 @@ async function tdSaveNow() {
       const j = D.stores[h.ref] = SF.tdClean(D.stores[h.ref] || {});
       r = tdApply(j, pick, meta); TD_RAW[id] = TDP.text;
     } else {
-      const j = await SF.tdUpdate(h.ref, (jj, rawPath) => { r = tdApply(jj, pick, { ...meta, src: rawPath }); }, { name: file, text: TDP.text });
+      const j = await SF.tdUpdate(h.real || h.ref, (jj, rawPath) => { r = tdApply(jj, pick, { ...meta, src: rawPath }); }, { name: (h.std ? '표준_' : '') + file, text: TDP.text }, tdFileOf(h));
       D.stores[h.ref] = j;
       tdPersist();
     }
     h.td = Object.keys(D.stores[h.ref].tables).length;
     buildTdict();
     TDP = null; aiTxt = '';
-    aiDone = { k: 'tbl', h: `테이블 ${r.nNew + r.nChg}개를 저장했습니다.`, l: [`새로 ${r.nNew} · 바뀜 ${r.nChg}`, '테이블 화면 · 영향도 · 검색 · 일관성 검사에 바로 보입니다.', DEMO ? '예시 데이터라 화면에만 반영했습니다.' : `파일: ${tdHomeTxt(h)}/${SF.TD_FILE}`] };
+    aiDone = { k: 'tbl', h: `${h.std ? '표준 ' : ''}테이블 ${r.nNew + r.nChg}개를 저장했습니다.`, l: [`새로 ${r.nNew} · 바뀜 ${r.nChg}`, ...(h.std ? ['사이트 정보가 없는 테이블은 모든 프로젝트에서 이 정보를 씁니다.'] : []), '테이블 화면 · 영향도 · 검색 · 일관성 검사에 바로 보입니다.', DEMO ? '예시 데이터라 화면에만 반영했습니다.' : `파일: ${tdHomeTxt(h)}/${tdFileOf(h)}`] };
     toast(`테이블 ${r.nNew + r.nChg}개를 저장했습니다.${DEMO ? '\n예시 데이터라 화면에만 반영했습니다.' : ''}`);
     renderAi();
   } catch (e) { toast(e.message || String(e)); if (btn) { btn.disabled = false; btn.textContent = `저장 ${pick.length}건`; } }
@@ -3614,7 +3742,7 @@ window.tdRaw = async (ref, id) => {
   const j = ((tdData() || {}).stores || {})[ref], x = j && (j.history || []).find((y) => y.id === id);
   if (!x) return;
   let t = TD_RAW[id] || null;
-  if (t == null && !DEMO && x.src) { try { t = await SF.tdReadRaw(ref, x.src); } catch (e) { t = null; } }
+  if (t == null && !DEMO && x.src) { try { t = await SF.tdReadRaw(tdReal(ref).ref, x.src); } catch (e) { t = null; } }
   openModal(`붙여 넣은 원문 — ${x.file}`, t != null ? `<pre class="ai-pre">${esc(t)}</pre>` : `<div class="empty">원문을 읽지 못했습니다.<br><span class="small">폴더 읽기 허용을 확인해 주세요.</span></div>`,
     t != null ? '<button class="btn" id="tdRawCp">복사</button>' : '');
   if ($('tdRawCp')) $('tdRawCp').onclick = () => aiCopyText(t, '원문을 복사했습니다.');
@@ -3626,7 +3754,7 @@ window.tdUndo = async (ref, id) => {
   const fn = (j) => { const x = (j.history || [])[0]; if (!x || x.id !== id) throw new Error('그사이 다른 저장이 있었습니다.\n화면을 새로 열고 다시 해 주세요.'); tdRevert(j, x.changes || []); j.history.shift(); };
   try {
     if (DEMO) fn(j0);
-    else { D.stores[ref] = await SF.tdUpdate(ref, fn); tdPersist(); }
+    else { D.stores[ref] = await SF.tdUpdate(tdReal(ref).ref, fn, null, tdReal(ref).file); tdPersist(); }
     const h = EV.homes.find((y) => y.ref === ref); if (h) h.td = Object.keys(D.stores[ref].tables).length;
     buildTdict(); aiDone = null;
     toast(`되돌렸습니다.${DEMO ? '\n예시 데이터라 화면에만 반영했습니다.' : ''}`);
@@ -3650,14 +3778,15 @@ function aiDetHtml(v) {
 /* 넣은 기록 — 대상 프로젝트(묶음)의 테이블 저장 · 근거 자료 */
 function aiHistHtml(tg) {
   if (!tg) return '<li class="muted">저장할 곳을 고르면 보입니다.</li>';
-  const P = evTgtScope(tg.key), st = (tdData() || {}).stores || {};
+  const P = tg.std ? '' : evTgtScope(tg.key), st = (tdData() || {}).stores || {};
   const th = [];
   Object.entries(st).forEach(([ref, j]) => {
+    if (tg.std) { if (ref.startsWith(TD_STD)) (j.history || []).slice(0, 6).forEach((x, k) => th.push({ ref, x, last: k === 0 })); return; }
     const h = EV.homes.find((x) => x.ref === ref); if (!h || evP(h.project) !== P) return;
     (j.history || []).slice(0, 6).forEach((x, k) => th.push({ ref, x, last: k === 0 }));
   });
   th.sort((a, b) => String(b.x.at).localeCompare(String(a.x.at)));
-  const es = EV.srcs.map((x, i) => ({ x, i })).filter(({ x }) => evTgtScope(evSrcTgt(x)) === P).sort((a, b) => (b.x.date || '').localeCompare(a.x.date || '')).slice(0, 5);
+  const es = tg.std ? [] : EV.srcs.map((x, i) => ({ x, i })).filter(({ x }) => evTgtScope(evSrcTgt(x)) === P).sort((a, b) => (b.x.date || '').localeCompare(a.x.date || '')).slice(0, 5);
   const md = (iso) => String(iso || '').slice(5, 10) || '—';
   const r = [
     ...th.slice(0, 6).map(({ ref, x, last }) => `<li><span class="chip">테이블</span><span title="${esc(x.file)}">${esc(trim(x.file, 28))} · ${(x.tables || []).length}개</span><span class="r">${md(x.at)} · <a onclick="tdRaw(${esc(JSON.stringify(ref))}, '${esc(x.id)}')">원문</a>${last ? ` · <a onclick="tdUndo(${esc(JSON.stringify(ref))}, '${esc(x.id)}')" title="이 저장 전으로 돌립니다">되돌리기</a>` : ''}</span></li>`),
@@ -3666,11 +3795,12 @@ function aiHistHtml(tg) {
   return r.join('') || '<li class="muted">아직 넣은 것이 없습니다.</li>';
 }
 function aiTgtOpts(ts, sel, tbl) {
+  const stdOpt = tbl ? `<optgroup label="모든 프로젝트 공통"><option value="std"${sel && sel.std ? ' selected' : ''}>표준 테이블 · 솔루션 기본${tdHasStd() ? ` · 테이블 ${Object.keys(TD.std).length}` : ''}</option></optgroup>` : '';
   const opt = (t, sub) => {
     const nT = tbl ? Object.keys(TD.byP[tdPKey(t)] || {}).length : 0;
     return `<option value="${esc(t.key)}"${sel && t.key === sel.key ? ' selected' : ''}>${sub ? '　└ ' : ''}${esc(t.title)}${t.key[0] === 'g' ? ` (${t.members.map(pName).join(' + ')})` : ''} · 사양서 ${t.pool.length}${tbl ? (nT ? ` · 테이블 ${nT}` : '') : t.n ? ` · 자료 ${t.n}건` : ''}</option>`;
   };
-  return [...new Set(ts.map((t) => t.grp))].map((g) => (g
+  return stdOpt + [...new Set(ts.map((t) => t.grp))].map((g) => (g
     ? `<optgroup label="묶음 ${esc(pName(g))}">${ts.filter((t) => t.grp === g).map((t) => opt(t, t.key[0] === 'r')).join('')}</optgroup>`
     : `<optgroup label="프로젝트">${ts.filter((t) => !t.grp).map((t) => opt(t, false)).join('')}</optgroup>`)).join('');
 }
@@ -3683,9 +3813,10 @@ function renderAi(k) {
   }
   const K = AIK[aiKind], tbl = aiKind === 'tbl', noTd = tbl && !tdData();
   const ts = tbl ? tdTargets() : evTargets(), tg = aiTgt();
-  const P = tg ? evTgtScope(tg.key) : '';
-  const nTbl = Object.keys(TD.byP[P] || {}).length, nEv = EV.srcs.filter((x) => P && evTgtScope(evSrcTgt(x)) === P).length;
-  const lastAt = Object.entries((tdData() || {}).stores || {}).reduce((m, [ref, j]) => { const h = EV.homes.find((x) => x.ref === ref); const a = h && evP(h.project) === P ? tdStoreAt(j) : ''; return a > m ? a : m; }, '');
+  const isStd = !!(tbl && tg && tg.std);
+  const P = tg && !tg.std ? evTgtScope(tg.key) : '';
+  const nTbl = Object.keys(isStd ? TD.std || {} : TD.byP[P] || {}).length, nEv = EV.srcs.filter((x) => P && evTgtScope(evSrcTgt(x)) === P).length;
+  const lastAt = isStd ? TD.stdLast || '' : Object.entries((tdData() || {}).stores || {}).reduce((m, [ref, j]) => { if (ref.startsWith(TD_STD)) return m; const h = EV.homes.find((x) => x.ref === ref); const a = h && evP(h.project) === P ? tdStoreAt(j) : ''; return a > m ? a : m; }, '');
   const hasPrev = tbl ? !!(TDP && (TDP.items.length || TDP.errs.length)) : EVP.length > 0;
   const cur = !tg ? 1 : hasPrev || aiDone ? 5 : aiTxt.trim() ? 4 : aiCopied ? 3 : 2;
   const sc = (i) => (i < cur ? ' done' : i === cur ? ' cur' : '');
@@ -3699,7 +3830,7 @@ function renderAi(k) {
   <div class="card dhero" style="--mc:var(--brand2)"><h1>AI 정리</h1>
     <div class="ov ai-lines"><span>AI 에 맡길 일을 한곳에 모았습니다.</span><span>프롬프트를 복사해 자료와 함께 AI 에 보냅니다.</span><span>나온 결과를 붙여 넣으면 사양서와 이어 저장합니다.</span>
       <span class="muted small">자료 파일은 AI 대화창으로만 갑니다.</span><span class="muted small">이 사이트는 붙여 넣은 결과만 이 PC 에 저장합니다.</span>${DEMO ? '<span class="muted small">예시 데이터는 화면에만 반영합니다.</span>' : ''}</div>
-    <div class="kpis"><div class="kpi"><div class="v">${Object.keys(AIK).length}</div><div class="l">쓸 수 있는 종류</div></div><div class="kpi click" onclick="go('#/ai/tbl')"><div class="v">${nTbl}</div><div class="l">넣은 테이블</div></div><div class="kpi click" onclick="go('#/ai/ev')"><div class="v">${nEv}</div><div class="l">근거 자료</div></div><div class="kpi"><div class="v">${lastAt ? lastAt.slice(5, 10) : '—'}</div><div class="l">테이블을 마지막으로 넣은 날</div></div></div></div>
+    <div class="kpis"><div class="kpi"><div class="v">${Object.keys(AIK).length}</div><div class="l">쓸 수 있는 종류</div></div><div class="kpi click" onclick="go('#/ai/tbl')"><div class="v">${nTbl}</div><div class="l">${isStd ? '넣은 표준 테이블' : '넣은 테이블'}</div></div><div class="kpi click" onclick="go('#/ai/ev')"><div class="v">${nEv}</div><div class="l">근거 자료</div></div><div class="kpi"><div class="v">${lastAt ? lastAt.slice(5, 10) : '—'}</div><div class="l">테이블을 마지막으로 넣은 날</div></div></div></div>
   <div class="ai-side">
     <div class="card"><div class="cb"><div class="ai-steps">
       <div class="ai-step${sc(1)}"><div class="ai-num">1</div><div>
@@ -3708,13 +3839,14 @@ function renderAi(k) {
           <span class="ai-kd ai-lines"><span>종류는 계속 늘릴 수 있습니다.</span><span>같은 단계를 그대로 씁니다.</span></span><span class="ai-kf">예: 공통코드 · 메시지 · 용어 사전</span></button></div>
         <div class="muted small" style="margin-top:8px">결과를 붙여 넣으면 종류는 저절로 맞춰집니다.</div>
         <div class="ai-tgt"><b>저장할 곳</b>${ts.length ? `<select id="aiTgt" aria-label="저장할 곳">${aiTgtOpts(ts, tg, tbl)}</select>` : '<span class="muted small">사양서가 있는 프로젝트가 없습니다.</span>'}</div>
-        <div class="ai-lines muted small" style="margin-top:6px">${tbl ? `<span>테이블 정보는 고객 프로젝트마다 따로 둡니다.</span><span>묶은 프로젝트는 사전 하나를 함께 씁니다.</span>${hTd ? `<span>파일 위치: <code>${esc(tdHomeTxt(hTd))}</code></span>` : ''}`
+        ${isStd && tdStdHomes().length > 1 ? `<div class="ai-tgt"><b>표준을 둘 폴더</b><select id="aiStdHome" aria-label="표준을 둘 폴더">${tdStdHomes().map((h) => `<option value="${esc(h.ref)}"${hTd && hTd.real === h.ref ? ' selected' : ''}>${esc(h.rootName || h.label)}${h.tdStd ? ` · 표준 ${h.tdStd}` : ''}</option>`).join('')}</select></div>` : ''}
+        <div class="ai-lines muted small" style="margin-top:6px">${isStd ? `<span>표준 테이블은 모든 프로젝트가 함께 씁니다.</span><span>프로젝트에 사이트 정보를 넣은 테이블은 사이트 정보를 먼저 씁니다.</span><span>표준이 바뀔 때마다 다시 넣으면 바뀐 칸만 고칩니다.</span>${hTd ? `<span>파일 위치: <code>${esc(tdHomeTxt(hTd))}/${esc(SF.TD_STD_FILE)}</code></span>` : ''}` : tbl ? `<span>사이트 테이블 정보는 고객 프로젝트마다 따로 둡니다.</span><span>묶은 프로젝트는 사전 하나를 함께 씁니다.</span>${tdHasStd() ? '<span>넣은 테이블은 그 프로젝트에서 표준 대신 쓰입니다.</span>' : ''}${hTd ? `<span>파일 위치: <code>${esc(tdHomeTxt(hTd))}/${esc(SF.TD_FILE)}</code></span>` : ''}`
           : `${tg && tg.key[0] === 'g' ? '<span>묶은 프로젝트의 사양서 모두에 근거를 잇습니다.</span>' : tg && tg.group ? '<span>이 프로젝트 사양서에만 근거를 잇습니다.</span>' : ''}${hEv ? `<span>파일 위치: <code>${esc(evHomeTxt(hEv))}</code></span>` : ''}`}</div>
         ${noTd ? '<div class="ai-err"><b>동기화를 한 번 해 주세요.</b><span class="muted small">테이블 정보는 새 색인에서 쓸 수 있습니다.</span></div>' : ''}
       </div></div>
       <div class="ai-step${sc(2)}"><div class="ai-num">2</div><div>
         <div class="ai-sh">프롬프트 복사</div>
-        ${tbl && parts ? `<div class="ai-opts"><label class="ai-opt${aiOpt.all ? '' : ' on'}"><input type="radio" name="aiAll" value="0"${aiOpt.all ? '' : ' checked'}> 사양서에 나온 테이블 먼저 (<b>${parts.find.length}개</b>)</label><label class="ai-opt${aiOpt.all ? ' on' : ''}"><input type="radio" name="aiAll" value="1"${aiOpt.all ? ' checked' : ''}> 첨부 자료의 테이블 모두</label><label class="ai-opt${aiOpt.fill ? ' on' : ''}"><input type="checkbox" id="aiFill"${aiOpt.fill ? ' checked' : ''}> 이미 넣은 테이블은 빈 칸만 (${parts.all.filter((e) => (TD.byP[tdPKey(tg)] || {})[e.id]).length}개)</label></div>` : ''}
+        ${tbl && parts ? `<div class="ai-opts"><label class="ai-opt${aiOpt.all ? '' : ' on'}"><input type="radio" name="aiAll" value="0"${aiOpt.all ? '' : ' checked'}> 사양서에 나온 테이블 먼저 (<b>${parts.find.length}개</b>)</label><label class="ai-opt${aiOpt.all ? ' on' : ''}"><input type="radio" name="aiAll" value="1"${aiOpt.all ? ' checked' : ''}> 첨부 자료의 테이블 모두</label><label class="ai-opt${aiOpt.fill ? ' on' : ''}"><input type="checkbox" id="aiFill"${aiOpt.fill ? ' checked' : ''}> 이미 넣은 테이블은 빈 칸만 (${parts.all.filter((e) => tdTgtBook(tg)[e.id]).length}개)</label>${!tg.std && tdHasStd() ? `<label class="ai-opt${aiOpt.skipStd ? ' on' : ''}" title="표준 테이블 사전에 이미 있는 테이블은 사이트에서 추가 · 변경한 것이 있을 때만 AI 가 씁니다"><input type="checkbox" id="aiSkipStd"${aiOpt.skipStd ? ' checked' : ''}> 표준에 있는 테이블은 바뀐 것만 (${parts.stdK.length || parts.all.filter((e) => !tdTgtBook(tg)[e.id] && TD.std[e.id]).length}개)</label>` : ''}</div>` : ''}
         <div class="ai-row"><button class="btn pri" id="aiCopy" type="button"${prompt ? '' : ' disabled'}><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/></svg>프롬프트 복사</button><button class="btn sm ghost" id="aiPeek" type="button"${prompt ? '' : ' disabled'}>미리 보기</button></div>
         <div class="muted small" style="margin-top:6px">${prompt ? `${tbl ? '테이블 목록' : `「${esc(tg.title)}」 사양서 ${tg.pool.length}개 목록`}과 결과 형식이 들어 있습니다. (약 ${prompt.length.toLocaleString()}자)` : '저장할 곳을 먼저 고르세요.'}</div>
       </div></div>
@@ -3736,7 +3868,8 @@ function renderAi(k) {
       </div></div>
     </div></div></div>
     <div class="ai-aside">
-      <div class="card"><div class="ch">넣은 기록 <span class="muted">${tg ? esc(pName(P)) : ''}</span></div><div class="cb"><ul class="list ai-hist">${aiHistHtml(tg)}</ul>
+      ${tbl && tdHasStd() ? `<div class="card"><div class="ch">표준 · 사이트 <span class="muted">모든 화면에 함께 적용</span></div><div class="cb">${tdModeHtml()}</div></div>` : ''}
+      <div class="card"><div class="ch">넣은 기록 <span class="muted">${tg ? esc(tg.std && tbl ? '표준 테이블' : pName(P)) : ''}</span></div><div class="cb"><ul class="list ai-hist">${aiHistHtml(tg)}</ul>
         <div class="muted small" style="margin-top:6px">되돌리기는 마지막 저장 한 번만 됩니다.</div></div></div>
       <div class="card"><div class="ch">이 화면으로 오는 길</div><div class="cb"><ul class="ai-pts small">
         <li>홈 · 살펴보기 「AI 정리」</li><li>테이블 화면 「AI 로 정보 넣기」</li><li>사양서 근거 탭 「AI 로 정리」</li><li>폴더 · 설정의 근거 자료 카드</li></ul>
@@ -3758,6 +3891,9 @@ function renderAi(k) {
   };
   document.querySelectorAll('input[name="aiAll"]').forEach((r) => (r.onchange = () => { aiOpt.all = r.value === '1'; aiCopied = false; reAi(); }));
   if ($('aiFill')) $('aiFill').onchange = (e) => { aiOpt.fill = e.target.checked; aiCopied = false; reAi(); };
+  if ($('aiSkipStd')) $('aiSkipStd').onchange = (e) => { aiOpt.skipStd = e.target.checked; aiCopied = false; reAi(); };
+  if ($('aiStdHome')) $('aiStdHome').onchange = (e) => { tdStdSel = e.target.value; ls.set('sf.tdstdhome', tdStdSel); TDP = null; aiDone = null; reAi(); };
+  bindTdMode();
   if ($('aiCopy')) $('aiCopy').onclick = () => {
     const t = tg && aiPrompt(tg); if (!t) return toast('저장할 곳을 고르세요.');
     aiCopyText(t, `프롬프트를 복사했습니다.\nAI 대화창에 붙여 넣고 자료를 첨부해 보내세요.`);
@@ -4440,6 +4576,12 @@ const MAN = [
     steps: ['홈의 <b>테이블 지도</b> 타일을 누릅니다.<span class="sub">테이블 모음 · 테이블 화면의 「관계도」 단추로도 옵니다.</span>', '지도에서 칸을 누르면 그 모듈에서 그 테이블을 쓰는 사양서가 펼쳐집니다.<span class="sub">모듈 머리를 누르면 그 모듈이 쓰는 테이블만 보입니다.</span>', '위 「관계도」로 바꾸고 가운데 둘 테이블을 넣습니다.', '이어진 테이블을 누르면 오른쪽에 사전 관계 · 같은 쿼리 · 같은 사양서가 보입니다.<span class="sub">「이 테이블을 가운데로」를 누르면 그 테이블 기준으로 다시 그립니다.</span>'],
     tip: '같은 쿼리 · 같은 사양서는 함께 쓰는 관계입니다. DB 키(FK)와는 다를 수 있습니다. 진짜 관계는 AI 정리로 테이블 사전을 넣으면 보입니다.',
     go: [MG('모듈 × 테이블 지도 열기', '#/tmap'), MG('관계도 열기', '#/trel/')] },
+  { g: '살펴보기 도구', id: 'tdstd', t: '표준 · 사이트 테이블 정보', img: '',
+    lead: '솔루션 <b>표준 테이블</b> 정보를 한 번 넣으면 모든 프로젝트가 기본으로 씁니다. 프로젝트에 <b>사이트 테이블</b> 정보를 넣으면 그 테이블은 사이트 정보를 씁니다.',
+    sum: ['<b>표준</b> = 연결한 폴더 맨 위 <code>_테이블/표준테이블사전.json</code> · 모든 프로젝트 공통', '<b>사이트</b> = 프로젝트마다 <code>_테이블/테이블사전.json</code> · 표준에서 추가 · 변경한 테이블 · 컬럼', '보기 <b>자동</b>(기본): 사이트 정보를 넣은 테이블은 사이트 · 나머지는 표준', '보기 <b>표준</b> · <b>사이트</b>: 한쪽만 봄', '보기 <b>병합</b>: 둘을 합침 · 겹치는 칸은 「사이트 먼저」 또는 「표준 먼저」', '컬럼 출처 표시: 표준 · 사이트 추가 · 사이트 변경(표준 값은 마우스를 올리면 보임)', '보기를 바꾸면 테이블 화면 · 검색 · 영향도 · 일관성 검사 · 관계도가 함께 바뀜'],
+    steps: ['<b>AI 정리</b> → 테이블 정보 → 저장할 곳에서 <b>표준 테이블</b>을 고릅니다.', '프롬프트를 복사해 표준 테이블 정의서와 함께 AI 에 보냅니다.<span class="sub">표준이 바뀔 때마다 다시 넣으면 바뀐 칸만 고칩니다.</span>', '프로젝트 사이트 정보는 저장할 곳에서 그 프로젝트를 골라 넣습니다.<span class="sub">「표준에 있는 테이블은 바뀐 것만」을 켜 두면 AI 가 표준과 같은 테이블은 건너뜁니다.</span>', '테이블 화면 · 테이블 모음 · AI 정리 오른쪽의 <b>테이블 정보 보기</b>에서 자동 · 표준 · 사이트 · 병합을 고릅니다.'],
+    tip: '보기는 이 PC 에 기억됩니다. 넣은 사전 파일은 보기를 바꿔도 그대로입니다. 표준 사전이 없으면 보기 고르기는 나오지 않습니다.',
+    go: [MG('표준 테이블 넣기', '#/ai/tbl'), MG('테이블 모음 열기', '#/tables')] },
   { g: '살펴보기 도구', id: 'memos', t: '결정 · 미확정 메모', img: 'memos',
     lead: '대화 메모에서 <b>결정한 것과 확인할 것</b>을 모읍니다.',
     sum: ['<span class="chip ok">결정</span> <span class="chip warn">확인</span> 두 가지', '날짜 = 그 줄이 속한 <code>## 날짜</code>', '「마지막 날짜만」으로 지금 상태만'],
@@ -4665,7 +4807,7 @@ async function renderSettings(sec) {
   document.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = async () => { if (!confirm('이 폴더 연결을 끊을까요? (파일은 그대로입니다)')) return; await SF.removeRoot(b.dataset.rm); renderSettings(); }));
   bindEvSettings();
   if (sec === 'ev' && $('evset')) $('evset').scrollIntoView({ block: 'start' });
-  $('wipe').onclick = async () => { if (!confirm('이 브라우저의 색인과 폴더 연결을 모두 지울까요?')) return; await SF.del('index'); await SF.del('xcache'); await SF.del('evpatch'); await SF.del('tdpatch'); EVP = []; TDP = null; TD = { byP: {}, all: {}, last: '' }; SF.roots = []; await SF.saveRoots(); IDX = null; S = []; PROJ = {}; TBL = {}; updateSyncBtn(); go('#/'); };
+  $('wipe').onclick = async () => { if (!confirm('이 브라우저의 색인과 폴더 연결을 모두 지울까요?')) return; await SF.del('index'); await SF.del('xcache'); await SF.del('evpatch'); await SF.del('tdpatch'); EVP = []; TDP = null; TD = { byP: {}, all: {}, std: {}, eff: {}, last: '' }; SF.roots = []; await SF.saveRoots(); IDX = null; S = []; PROJ = {}; TBL = {}; updateSyncBtn(); go('#/'); };
 }
 const fmtTime = (iso) => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? iso : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
@@ -4747,6 +4889,8 @@ async function hydrate(root) {
  * 버전을 올리지 않고 css · js 만 고쳐도 ?v= 는 바꾼다(버전.1 · 버전.2 …) — 같은 주소면 옛 파일이 그대로 쓰인다.
  * 버전 = 날짜(yyyymmdd).번호(3자리) — 날짜가 바뀌면 번호는 001 부터 다시 센다. */
 const PATCH = [
+  { v: '20261211.004', at: '2026-12-11 19:00', sum: '표준 테이블 사전 — 표준 · 사이트 · 병합 보기',
+    items: ['AI 정리 테이블 정보의 저장할 곳에 「표준 테이블」 추가 — 모든 프로젝트 공통', '표준 사전 파일 = 연결한 폴더 맨 위 _테이블/표준테이블사전.json', '사이트 정보를 넣지 않은 테이블은 모든 프로젝트에서 표준 정보를 씀', '테이블 정보 보기 — 자동 · 표준 · 사이트 · 병합', '병합 때 겹치는 칸은 「사이트 먼저」 · 「표준 먼저」 중에서 고름', '테이블 화면 컬럼 사전에 출처 칸 — 표준 · 사이트 추가 · 사이트 변경', '「사이트 추가」 · 「사이트 변경」으로 거르기', '테이블 모음에 출처 칸과 거르기', '사이트 정보를 넣을 때 「표준에 있는 테이블은 바뀐 것만」 선택', '표준 사전을 읽으려면 동기화를 한 번 해 주세요'] },
   { v: '20261211.003', at: '2026-12-11 17:00', sum: '테이블 지도 — 모듈 × 테이블 · 관계도',
     items: ['홈 도구 타일 「테이블 지도」 추가', '모듈 × 테이블 지도 — 줄 = 테이블 · 열 = 모듈 · 칸 = 사양서 수와 CRUD', '칸을 누르면 그 모듈에서 그 테이블을 쓰는 사양서가 펼쳐짐', '「여러 모듈이 쓰는 테이블」 · 「여러 모듈이 저장하는 테이블」로 거르기', '관계도 — 가운데 테이블과 이어진 테이블을 그림으로', '사전 관계 · 같은 쿼리 · 같은 사양서를 선 색으로 나눔', '이어진 테이블을 누르면 근거(쿼리 파일 · 사양서 · CRUD)가 오른쪽에', '테이블 모음 · 테이블 화면에 「관계도」 단추', '다시 동기화할 필요 없음'] },
   { v: '20261211.002', at: '2026-12-11 14:00', sum: '테이블 · 컬럼 · 쿼리 모음 · 검색 결과 묶어 보기',
