@@ -3063,6 +3063,13 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
         const info = P.gridColumnInfo(gridId, gridTitle, col);
         if (info) infoMap[P.gridColumnInfoKey(gridId, col)] = info;
       });
+      // 내장 검색 팝업(comboSearchModal) 컬럼 정보도 실시간 컬럼 기준으로 갱신한다.
+      const csmMap = hostKind === 'tab' ? _uiTabCsmMap : _viewerCsmMap;
+      Object.keys(csmMap).forEach(k => { if (csmMap[k] && csmMap[k].owner === 'grid' && csmMap[k].gridId === gridId) delete csmMap[k]; });
+      liveCols.forEach(col => {
+        const ci = P.searchModalInfo('grid', gridId, gridTitle, col);
+        if (ci) csmMap[ci.key] = ci;
+      });
       const old = gridElm.querySelector('.dz-grid-cols-wrap');
       if (old) old.replaceWith(fresh); else gridElm.appendChild(fresh);
       bindNavElements(fresh, hostKind);
@@ -3332,6 +3339,7 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
       _infoBadgesBoundModal = null;    // 컴포넌트 정보 배지 바인딩 상태도 함께 초기화
       { const ivBox = el('vwInitBox'); if (ivBox) ivBox.style.display = 'none'; } // 다른 화면 정보가 남아있지 않도록 숨김
       hideInfoBox('modal');
+      hideCsmBox();
       const raw = _viewerRaw || {};
       // 리포트(Rp): REPORT_JSON 좌표/스타일로 재구성한 "레이아웃 추정 미리보기".
       // 실제 ActiveReportsJS 뷰어(CDN)는 라이선스/네트워크 이슈로 제거하고, 이 방식만 사용한다.
@@ -3411,6 +3419,7 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
       // 이미 마크업에 직접 심어 준다. bindInitBadges 는 클릭 핸들러 바인딩용이라 모드에 상관없이 항상 채워둔다.
       _viewerInitMap = rj ? initMapForNode : {};
       _viewerInfoMap = infoMapForNode;
+      _viewerCsmMap = rj ? P.computeSearchModalMap(rj) : {};
       if (bodyHtml) {
         // 검증 메시지 토글 기본 상태(_vwShowValMsg=false)를 최초 렌더부터 반영 — 껐다 켤 때 깜빡이지 않게
         const wrapCls = (mode === 'json' ? 'daaf-preview dz-root' : 'daaf-preview') + (_vwShowValMsg ? '' : ' dz-hide-valmsg');
@@ -3440,6 +3449,7 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
           // 마크업에 심어뒀으므로 바인딩만 하면 된다.
           if (mode === 'html') { try { applyInitValueOverlay(iframe, _viewerInitMap); } catch (e) { /* 무시 */ } }
           if (mode === 'html') { try { applyInfoOverlay(iframe, _viewerInfoMap); } catch (e) { /* 무시 */ } }
+          if (mode === 'html') { try { applyCsmOverlay(iframe, _viewerCsmMap); } catch (e) { /* 무시 */ } }
           try { applyValidationMsgOverlay(iframe); } catch (e) { /* 무시 */ }
           try { preventDesignNavigation(iframe); } catch (e) { /* 무시 */ }
           try { bindDesignTabs(iframe); } catch (e) { /* 무시 */ }
@@ -4295,6 +4305,174 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
+  /* ---------- 내장 검색 팝업(comboSearchModal) 보기 ----------
+   * 콤보 컬럼/컴포넌트 설정에 comboSearchModal:true 가 켜져 있으면 런타임이 검색 모달을 띄운다. 이 모달은 별도 UI
+   * 프로그램이 아니라 프레임워크가 설정으로 그리는 공통 팝업이라 DB 에 UI 노드가 없다 — 그래서 설정
+   * (options.headers / searchMemberPath / dropdownTemplate / idColumn·textColumn / 연결 WF)으로 재현해 [디자인]/[코드]
+   * 두 모드로 보여준다. 대상은 설정만으로 가변적으로 정해지므로 컬럼/컴포넌트를 가리지 않고 같은 규칙을 적용한다.
+   * 배지("팝업")는 parser.js 가 컬럼 표/컴포넌트 라벨 옆에 심고(data-csm-id), 클릭 처리는 여기서 한다.
+   */
+  let _viewerCsmMap = {};   // 현재 뷰어(모달) 화면의 csm key → 검색 팝업 정보(P.computeSearchModalMap)
+  let _uiTabCsmMap = {};    // 현재 UI 탭 화면의 같은 정보
+
+  // html(RESOURCE_HTML) 모드: 폼 컴포넌트 라벨 옆에 "팝업" 배지를 붙인다(json 모드는 buildDesignHtml 이 직접 심음).
+  // 그리드 컬럼 배지는 컬럼 표(parser.js)가 이미 그리므로 건너뛴다.
+  function applyCsmOverlay(iframe, csmMap) {
+    if (!csmMap || !Object.keys(csmMap).length) return;
+    let doc = null;
+    try { doc = iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document); }
+    catch (e) { return; }
+    if (!doc || !doc.body) return;
+    Object.keys(csmMap).forEach(k => {
+      const info = csmMap[k];
+      if (!info || info.owner !== 'comp') return;
+      const elm = resolveOverlayTarget(doc, info.id);
+      if (!elm || elm.getAttribute('data-dz-csm') === '1') return;
+      elm.setAttribute('data-dz-csm', '1');
+      const slot = getOrCreateLabelBadgeSlot(doc, elm, info.id);
+      if (!slot) return;
+      const badge = doc.createElement('span');
+      badge.className = 'dz-link-tag dz-csm-tag';
+      badge.textContent = '팝업';
+      badge.title = '내장 검색 팝업 보기 (클릭) — 별도 UI 프로그램이 아니라 컴포넌트 설정으로 그려지는 공통 팝업';
+      badge.setAttribute('data-csm-id', k);
+      badge.style.cssText = 'background:#be185d;color:#fff;cursor:pointer';
+      slot.appendChild(badge);
+    });
+  }
+
+  // root 아래의 아직 바인딩되지 않은 "팝업" 배지에 클릭 핸들러를 건다(정보 배지 바인딩과 같은 시점에 호출).
+  function bindCsmBadgeElements(root, hostKind) {
+    root.querySelectorAll('[data-csm-id]').forEach(elm => {
+      if (elm.getAttribute('data-dz-csm-bound') === '1') return;
+      elm.setAttribute('data-dz-csm-bound', '1');
+      elm.style.cursor = 'pointer';
+      elm.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const id = elm.getAttribute('data-csm-id');
+        const map = hostKind === 'tab' ? _uiTabCsmMap : _viewerCsmMap;
+        const info = map && map[id];
+        if (!info) return;
+        showSearchModal(info, hostKind);
+      });
+    });
+  }
+
+  function ensureCsmStyle() {
+    if (document.getElementById('csmStyle')) return;
+    const st = document.createElement('style');
+    st.id = 'csmStyle';
+    st.textContent = [
+      '#csmBox{position:fixed;left:50%;top:7vh;transform:translateX(-50%);width:780px;max-width:94vw;max-height:86vh;display:flex;flex-direction:column;',
+      'background:#fff;color:#1e293b;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 12px 40px rgba(15,23,42,.35);z-index:100000;font-size:12.5px}',
+      '#csmBox .csm-head{flex:none;display:flex;align-items:center;gap:10px;padding:10px 14px;background:#be185d;color:#fff;border-radius:10px 10px 0 0}',
+      '#csmBox .csm-head b{flex:1 1 auto;font-size:13.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '#csmBox .csm-tabs{display:inline-flex;gap:4px}',
+      '#csmBox .csm-tab{border:1px solid rgba(255,255,255,.55);background:transparent;color:#fff;border-radius:6px;padding:3px 10px;cursor:pointer;font-size:12px}',
+      '#csmBox .csm-tab.on{background:#fff;color:#be185d;font-weight:700}',
+      '#csmBox .csm-x{border:1px solid rgba(255,255,255,.55);background:transparent;color:#fff;border-radius:6px;padding:3px 7px;cursor:pointer;line-height:1}',
+      '#csmBox .csm-x:hover{background:#fff;color:#be185d}',
+      '#csmBox .csm-body{flex:1 1 auto;overflow:auto;padding:12px 14px}',
+      '#csmBox .csm-note{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:6px;padding:7px 10px;margin-bottom:10px;line-height:1.5}',
+      '#csmBox .csm-mock{border:1px solid #94a3b8;border-radius:8px;overflow:hidden;margin-bottom:12px}',
+      '#csmBox .csm-mock-title{background:#334155;color:#fff;padding:7px 12px;font-weight:700}',
+      '#csmBox .csm-mock-search{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#f8fafc;border-bottom:1px solid #e2e8f0}',
+      '#csmBox .csm-mock-search input{flex:1 1 auto;border:1px solid #cbd5e1;border-radius:4px;padding:5px 8px;background:#fff}',
+      '#csmBox .csm-mock-search button{border:1px solid #1d4ed8;background:#2563eb;color:#fff;border-radius:4px;padding:5px 14px}',
+      '#csmBox table.csm-grid{border-collapse:collapse;width:100%}',
+      '#csmBox table.csm-grid th{background:#f1f5f9;border:1px solid #cbd5e1;padding:6px 8px;text-align:left;white-space:nowrap}',
+      '#csmBox table.csm-grid th small{display:block;font-weight:400;font-size:10px;color:#94a3b8;margin-top:2px}',
+      '#csmBox table.csm-grid td{border:1px solid #e2e8f0;padding:14px 8px;color:#94a3b8;text-align:center}',
+      '#csmBox .csm-card{border:1px solid #e2e8f0;border-radius:8px;padding:8px 12px;margin-bottom:10px;background:#fff}',
+      '#csmBox .csm-card h4{margin:0 0 6px;font-size:12px;color:#475569}',
+      '#csmBox .csm-kv{display:flex;gap:10px;padding:2px 0}',
+      '#csmBox .csm-kv>span{flex:none;width:130px;color:#64748b}',
+      '#csmBox .csm-kv b{flex:1 1 auto;font-weight:600;word-break:break-all}',
+      '#csmBox code{background:#f1f5f9;border-radius:4px;padding:1px 5px;font-family:Consolas,monospace;font-size:11.5px}',
+      '#csmBox pre{margin:0;background:#0f172a;color:#e2e8f0;border-radius:6px;padding:10px 12px;overflow:auto;max-height:42vh;font-family:Consolas,monospace;font-size:11.5px;line-height:1.5;white-space:pre-wrap;word-break:break-all}',
+      '#csmBox .csm-sec{display:flex;align-items:center;gap:8px;margin:10px 0 4px;font-weight:700;color:#334155}',
+      '#csmBox .csm-sec button{border:1px solid #cbd5e1;background:#f8fafc;border-radius:5px;padding:1px 8px;cursor:pointer;font-size:11px;color:#475569}',
+      '#csmBox .csm-wf{display:inline-block;font-size:10px;font-weight:800;color:#fff;background:#12a150;border-radius:4px;padding:0 6px;cursor:pointer;margin-left:4px}'
+    ].join('\n');
+    document.head.appendChild(st);
+  }
+
+  function hideCsmBox() {
+    const b = document.getElementById('csmBox');
+    if (b) b.style.display = 'none';
+  }
+
+  function showSearchModal(info, hostKind, mode) {
+    hostKind = hostKind === 'tab' ? 'tab' : 'modal';
+    ensureCsmStyle();
+    let box = document.getElementById('csmBox');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'csmBox';
+      document.body.appendChild(box);
+    }
+    box.style.display = 'flex';
+    mode = mode === 'code' ? 'code' : 'design';
+    const E = escHtmlLite;
+    const where = info.owner === 'grid'
+      ? ('그리드 컬럼 · ' + (info.gridTitle ? info.gridTitle + ' (' + info.gridId + ')' : info.gridId))
+      : '폼 컴포넌트';
+    const navKey = info.serviceUid ? ('WF:u' + info.serviceUid) : (info.serviceId ? ('WF:s' + info.serviceId) : '');
+    const wfHtml = navKey
+      ? (E(info.serviceName || info.serviceId || ('uid=' + info.serviceUid)) + ' <code>' + E(info.serviceId || '') + '</code>'
+        + (info.serviceUid ? ' <span class="mut">uid ' + E(info.serviceUid) + '</span>' : '')
+        + '<span class="csm-wf" data-navkey="' + E(navKey) + '" title="WF 로 이동 (클릭)">WF</span>')
+      : '<span class="mut">(없음)</span>';
+    const kv = (k, v) => '<div class="csm-kv"><span>' + E(k) + '</span><b>' + v + '</b></div>';
+    const codeOrNone = (v) => v ? '<code>' + E(v) + '</code>' : '<span class="mut">(없음)</span>';
+    let body = '';
+    if (mode === 'design') {
+      const th = info.headers.length
+        ? info.headers.map(h => '<th>' + E(h.label || h.field) + (h.field && h.field !== h.label ? '<small>' + E(h.field) + '</small>' : '') + '</th>').join('')
+        : '<th>(열 구성 정보 없음)</th>';
+      body += '<div class="csm-note">이 팝업은 <b>별도 UI 프로그램이 아니라</b> ' + (info.owner === 'grid' ? '그리드 컬럼' : '컴포넌트')
+        + ' 설정(<code>comboSearchModal</code>)으로 프레임워크가 그려 주는 공통 팝업이라 DB 에 UI 노드가 없습니다. '
+        + '아래는 설정으로 재현한 모습이며 실제 화면과 세부 모양은 다를 수 있습니다.</div>'
+        + '<div class="csm-mock"><div class="csm-mock-title">' + E(info.label) + ' 검색</div>'
+        + '<div class="csm-mock-search"><span>검색어</span><input type="text" disabled placeholder="'
+        + E(info.searchMemberPath ? ('검색 필드: ' + info.searchMemberPath) : '검색어 입력') + '"><button type="button" disabled>조회</button></div>'
+        + '<table class="csm-grid"><thead><tr>' + th + '</tr></thead><tbody><tr><td colspan="' + Math.max(1, info.headers.length) + '">조회 결과 영역</td></tr></tbody></table></div>'
+        + '<div class="csm-card"><h4>설정 요약</h4>'
+        + kv('위치', E(where) + ' · <code>' + E(info.id) + '</code>' + (info.hidden ? ' <span class="mut">(숨김)</span>' : ''))
+        + kv('유형', E([info.dataType, info.comboType && ('comboType: ' + info.comboType)].filter(Boolean).join(' · ') || '-'))
+        + kv('조회 WF', wfHtml)
+        + kv('선택값(ID) 컬럼', codeOrNone(info.idColumn))
+        + kv('표시값(Text) 컬럼', codeOrNone(info.textColumn))
+        + kv('검색 대상 필드', codeOrNone(info.searchMemberPath))
+        + kv('검색어 파라미터', codeOrNone(info.searchParamName))
+        + '</div>';
+      if (info.beforeComboCall) {
+        body += '<div class="csm-card"><h4>조회 직전 조건 전달 (beforeComboCall)</h4><pre>' + E(info.beforeComboCall.trim()) + '</pre></div>';
+      }
+    } else {
+      const cfg = JSON.stringify(info.config, null, 2);
+      body += '<div class="csm-sec">설정 원문 (컬럼/컴포넌트 JSON, options 는 펼쳐서 표시)<button type="button" data-csm-copy="cfg">복사</button></div><pre id="csmCfg">' + E(cfg) + '</pre>';
+      if (info.dropdownTemplate) body += '<div class="csm-sec">dropdownTemplate (결과 행 템플릿)<button type="button" data-csm-copy="tpl">복사</button></div><pre id="csmTpl">' + E(info.dropdownTemplate) + '</pre>';
+      if (info.beforeComboCall) body += '<div class="csm-sec">beforeComboCall<button type="button" data-csm-copy="bef">복사</button></div><pre id="csmBef">' + E(info.beforeComboCall) + '</pre>';
+      if (info.afterComboCall) body += '<div class="csm-sec">afterComboCall</div><pre>' + E(info.afterComboCall) + '</pre>';
+    }
+    box.innerHTML = '<div class="csm-head"><b>🔍 내장 검색 팝업 — ' + E(info.label) + ' <span style="font-weight:400;opacity:.85">(' + E(info.id) + ')</span></b>'
+      + '<span class="csm-tabs"><button type="button" class="csm-tab' + (mode === 'design' ? ' on' : '') + '" data-csm-mode="design">디자인</button>'
+      + '<button type="button" class="csm-tab' + (mode === 'code' ? ' on' : '') + '" data-csm-mode="code">코드</button></span>'
+      + '<button type="button" class="csm-x" title="닫기" aria-label="닫기"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></button></div>'
+      + '<div class="csm-body">' + body + '</div>';
+    box.querySelector('.csm-x').addEventListener('click', hideCsmBox);
+    box.querySelectorAll('[data-csm-mode]').forEach(b => b.addEventListener('click', () => showSearchModal(info, hostKind, b.getAttribute('data-csm-mode'))));
+    box.querySelectorAll('[data-csm-copy]').forEach(b => b.addEventListener('click', () => {
+      const id = { cfg: 'csmCfg', tpl: 'csmTpl', bef: 'csmBef' }[b.getAttribute('data-csm-copy')];
+      const pre = id && document.getElementById(id);
+      if (pre) copyToClipboard(pre.textContent, b);
+    }));
+    // WF 배지 → 그래프로 이동(기존 디자인 배지와 같은 처리). 이동하면 이 창은 닫는다.
+    bindNavElements(box, hostKind);
+    box.querySelectorAll('[data-navkey]').forEach(n => n.addEventListener('click', () => setTimeout(hideCsmBox, 0)));
+  }
+
   /* ---------- 컴포넌트 정보("I" 배지) ----------
    * 디자인 미리보기의 입력 컴포넌트마다 "I" 배지를 붙이고, 누르면 그 컴포넌트의 종합정보 패널을 띄운다.
    * 패널 틀/동작(위치, 접기/펼치기, 같은 배지 재클릭 시 닫기)은 IV(초기값) 패널과 같다. 두 패널은 같은
@@ -4354,6 +4532,7 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
   // root(문서 또는 새로 끼워 넣은 요소) 아래의 아직 바인딩되지 않은 "I" 배지에만 핸들러를 건다.
   function bindInfoBadgeElements(root, hostKind) {
     const doc = root.ownerDocument || root;
+    bindCsmBadgeElements(root, hostKind); // 내장 검색 팝업 배지도 같은 시점에 바인딩
     root.querySelectorAll('[data-info-id]').forEach(elm => {
       if (elm.getAttribute('data-dz-info-bound') === '1') return;
       elm.setAttribute('data-dz-info-bound', '1');
@@ -4900,6 +5079,7 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
     _infoBadgesBoundTab = null;
     { const ivBox = el('uiTabInitBox'); if (ivBox) ivBox.style.display = 'none'; } // 다른 화면 정보가 남아있지 않도록 숨김
     hideInfoBox('tab');
+    hideCsmBox();
     const raw = (n && n.raw) || {};
     if (emptyEl) emptyEl.style.display = 'none';
     const toolbar = el('uiTabDesignToolbar');
@@ -4955,6 +5135,7 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
     _uiTabInlineReportMap = (rj && P.computeInlineReportMap) ? P.computeInlineReportMap(rj) : {};
     _uiTabInitMap = rj ? initMapForNode : {};
     _uiTabInfoMap = infoMapForNode;
+    _uiTabCsmMap = rj ? P.computeSearchModalMap(rj) : {};
     if (bodyHtml) {
       // 검증 메시지는 탭에는 토글 UI가 없으므로 항상 숨김 상태로 고정한다(모달의 기본값과 동일).
       const wrapCls = (mode === 'json' ? 'daaf-preview dz-root' : 'daaf-preview') + ' dz-hide-valmsg';
@@ -4976,6 +5157,7 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
         try { applyHtmlLinkOverlay(iframe, _uiTabLinkMap, _uiTabGridIds, _uiTabGridButtonMap, _uiTabGridColsMap, _uiTabGridColumnPopupMap, _uiTabDict.single); } catch (e) { /* 무시 */ }
         if (mode === 'html') { try { applyInitValueOverlay(iframe, _uiTabInitMap); } catch (e) { /* 무시 */ } }
         if (mode === 'html') { try { applyInfoOverlay(iframe, _uiTabInfoMap); } catch (e) { /* 무시 */ } }
+        if (mode === 'html') { try { applyCsmOverlay(iframe, _uiTabCsmMap); } catch (e) { /* 무시 */ } }
         try { applyValidationMsgOverlay(iframe); } catch (e) { /* 무시 */ }
         try { preventDesignNavigation(iframe); } catch (e) { /* 무시 */ }
         try { bindDesignTabs(iframe, 'tab'); } catch (e) { /* 무시 */ }
@@ -5383,6 +5565,7 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
 
   function closeViewer() {
     el('viewerModal').style.display = 'none'; el('vwDesignView').srcdoc = '';
+    hideCsmBox();
     const t = el('vwLinkToast'); if (t) t.style.display = 'none';
   }
 

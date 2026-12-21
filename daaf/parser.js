@@ -800,6 +800,7 @@
           required,
           editable,
           hidden: c.visible === false,
+          csmKey: searchModalInfo('grid', go.gridId, go.title, c) ? searchModalKey(go.gridId, c) : null,
           dataType: String(c.dataType || 'text').toLowerCase(),
           links
         };
@@ -845,7 +846,9 @@
         '<span class="dz-link-tag ' + link.cls + '" data-navkey="' + esc(link.navKey) + '" title="' + esc(link.title) + '" style="display:inline-block;margin:0;font-size:9px;font-weight:800;color:#fff;background:' + (badgeColorOf[link.cls] || '#12a150') + ';border-radius:4px;padding:0 5px;cursor:pointer">' + esc(link.badge) + '</span>'
       ).join('')
         // 콤보/공통코드 컬럼의 "I"(컴포넌트 정보) 배지 — 폼 컴포넌트의 I 배지와 같은 패널을 연다(app.js bindInfoBadges).
-        + (c.infoKey ? '<span class="dz-link-tag dz-info-tag" data-info-id="' + esc(c.infoKey) + '" title="컬럼 정보 보기 (클릭)" style="display:inline-block;margin:0;font-size:9px;font-weight:800;color:#fff;background:#0f766e;border-radius:4px;padding:0 5px;cursor:pointer">I</span>' : '');
+        + (c.infoKey ? '<span class="dz-link-tag dz-info-tag" data-info-id="' + esc(c.infoKey) + '" title="컬럼 정보 보기 (클릭)" style="display:inline-block;margin:0;font-size:9px;font-weight:800;color:#fff;background:#0f766e;border-radius:4px;padding:0 5px;cursor:pointer">I</span>' : '')
+        // 내장 검색 팝업(comboSearchModal) 컬럼 — 클릭하면 설정으로 재현한 검색 모달을 디자인/코드 모드로 보여준다(app.js).
+        + (c.csmKey ? '<span class="dz-link-tag dz-csm-tag" data-csm-id="' + esc(c.csmKey) + '" title="내장 검색 팝업 보기 (클릭) — 별도 UI 프로그램이 아니라 컬럼 설정으로 그려지는 공통 팝업" style="display:inline-block;margin:0;font-size:9px;font-weight:800;color:#fff;background:#be185d;border-radius:4px;padding:0 5px;cursor:pointer">팝업</span>' : '');
       return '<th style="' + thBase(c.width) + 'padding:0;background:#eef2ff;height:24px">'
         + '<div style="display:flex;align-items:center;justify-content:center;gap:3px;height:24px;width:100%;box-sizing:border-box">' + badgesHtml + '</div></th>';
     }).join('');
@@ -956,9 +959,14 @@
         ? ('<span class="dz-link-tag dz-info-tag" data-info-id="' + esc(pv.id) + '" title="컴포넌트 정보 보기 (클릭)">I</span>')
         : '';
 
+      // 내장 검색 팝업(comboSearchModal) 배지 — 클릭하면 app.js 가 설정으로 재현한 검색 모달을 보여준다.
+      const csmTag = (pv.id && isTruthyFlag(pv.comboSearchModal))
+        ? ('<span class="dz-link-tag dz-csm-tag" data-csm-id="' + esc(searchModalKey('', pv)) + '" title="내장 검색 팝업 보기 (클릭) — 별도 UI 프로그램이 아니라 컴포넌트 설정으로 그려지는 공통 팝업" style="background:#be185d;color:#fff;cursor:pointer">팝업</span>')
+        : '';
+
       // 뱃지(숨김/연결/초기값/정보)는 컨트롤 박스 안이 아니라 "라벨 텍스트 오른쪽"에 붙인다(요청사항:
       // 컴포넌트 안에 넣은 뱃지가 마음에 안 든다 — 그리드 제외 모든 컴포넌트는 라벨 우측으로).
-      const badgesInner = (hiddenBadge || linkTag || initTag || infoTag) ? (hiddenBadge + linkTag + initTag + infoTag) : '';
+      const badgesInner = (hiddenBadge || linkTag || initTag || infoTag || csmTag) ? (hiddenBadge + linkTag + initTag + infoTag + csmTag) : '';
       const badgeSlot = badgesInner ? ('<span class="dz-label-badges">' + badgesInner + '</span>') : '';
       const field = (inner) => '<div class="dz-field' + linkCls + hiddenCls + '"' + dataAttr + '>'
         + (label ? ('<label>' + esc(label) + req + badgeSlot + '</label>')
@@ -1962,6 +1970,89 @@
     return out;
   }
 
+  /* ---------- 내장 검색 팝업(comboSearchModal) ----------
+   * 콤보 컬럼/컴포넌트 설정에 comboSearchModal:true 가 켜져 있으면, 런타임이 "검색 모달"(별도 UI 프로그램이 아니라
+   * 프레임워크가 컬럼 설정으로 그려 주는 공통 팝업)을 띄운다. 이 모달은 DB 에 UI 노드로 존재하지 않으므로,
+   * 설정(options.headers / searchMemberPath / dropdownTemplate / idColumn·textColumn / 연결 WF)으로 재현해
+   * 디자인/코드 모드로 보여준다. 대상은 설정만으로 가변적으로 정해지므로 컬럼/컴포넌트를 가리지 않고 일반화했다.
+   */
+  function isTruthyFlag(v) { return v === true || v === 'true' || v === 'Y' || v === 'y' || v === 1 || v === '1'; }
+  function parseLooseJson(v) {
+    if (v && typeof v === 'object') return v;
+    if (typeof v !== 'string' || !v.trim()) return null;
+    try { const o = JSON.parse(v); return (o && typeof o === 'object') ? o : null; } catch (e) { return null; }
+  }
+  function searchModalKey(gridId, obj) {
+    return 'csm:' + (gridId || '') + ':' + ((obj && (obj.name || obj.data || obj.id)) || '');
+  }
+  // owner: 그리드 컬럼이면 'grid', 폼 컴포넌트면 'comp'. 대상이 아니면 null.
+  function searchModalInfo(owner, gridId, gridTitle, o) {
+    if (!o || typeof o !== 'object' || !isTruthyFlag(o.comboSearchModal)) return null;
+    const id = o.name || o.data || o.id || '';
+    if (!id) return null;
+    const opts = parseLooseJson(o.options) || {};
+    const headersObj = (opts.headers && typeof opts.headers === 'object') ? opts.headers : null;
+    let headers = [];
+    if (headersObj) {
+      headers = Object.keys(headersObj).map(k => ({ field: k, label: headersObj[k] == null ? '' : String(headersObj[k]) }));
+    } else if (typeof o.dropdownTemplate === 'string') {
+      // headers 가 없으면 드롭다운 템플릿의 {필드} 자리표시자로 열 구성을 추정한다.
+      const seen = new Set(); let m; const re = /\{(\w+)\}/g;
+      while ((m = re.exec(o.dropdownTemplate)) !== null) { if (!seen.has(m[1])) { seen.add(m[1]); headers.push({ field: m[1], label: m[1] }); } }
+    }
+    const config = Object.assign({}, o);
+    if (parseLooseJson(o.options)) config.options = parseLooseJson(o.options);
+    const svcUid = o.serviceUid != null && o.serviceUid !== '' ? String(o.serviceUid) : null;
+    return {
+      key: searchModalKey(gridId, o),
+      owner: owner === 'grid' ? 'grid' : 'comp',
+      gridId: gridId || '',
+      gridTitle: gridTitle || '',
+      id,
+      label: o.title || o.formLabel || o.label || id,
+      dataType: o.dataType || '',
+      comboType: o.comboType || '',
+      hidden: o.visible === false || o.isDisplay === false,
+      serviceId: o.serviceId || '',
+      serviceUid: svcUid,
+      serviceName: o.serviceName || '',
+      idColumn: o.idColumn || '',
+      textColumn: o.textColumn || '',
+      searchMemberPath: opts.searchMemberPath || '',
+      searchParamName: opts.searchParamName || '',
+      headers,
+      dropdownTemplate: typeof o.dropdownTemplate === 'string' ? o.dropdownTemplate : '',
+      beforeComboCall: typeof o.beforeComboCall === 'string' ? o.beforeComboCall : '',
+      afterComboCall: typeof o.afterComboCall === 'string' ? o.afterComboCall : '',
+      config
+    };
+  }
+  // 화면 전체에서 내장 검색 팝업 대상(그리드 컬럼 + 폼 컴포넌트)을 모아 { key: info } 로 돌려준다.
+  function computeSearchModalMap(resourceJson) {
+    const map = {};
+    let obj;
+    try { obj = JSON.parse(resourceJson); } catch (e) { return map; }
+    (function scan(o) {
+      if (!o || typeof o !== 'object') return;
+      if (Array.isArray(o)) { o.forEach(scan); return; }
+      if (o.type === 'grid') {
+        const go = (o.propertyValue && o.propertyValue.gridOptions) || {};
+        (Array.isArray(go.columns) ? go.columns : []).forEach(col => {
+          const info = searchModalInfo('grid', go.gridId, go.title, col);
+          if (info) map[info.key] = info;
+        });
+      } else if (o.type === 'component') {
+        const pv = o.propertyValue || {};
+        if (pv.id) {
+          const info = searchModalInfo('comp', '', '', pv);
+          if (info) map[info.key] = info;
+        }
+      }
+      Object.keys(o).forEach(k => scan(o[k]));
+    })(obj);
+    return map;
+  }
+
   // 그리드 컬럼 하나의 정보("I" 배지 대상이면 정보 객체, 아니면 null). 대상: 콤보 컬럼(serviceId/serviceUid)
   // 이거나 공통코드(MAJOR_CD)를 쓰는 컬럼. 배포 스냅샷(RESOURCE_JSON)과 실시간 컬럼(mapLiveGridColumns)
   // 양쪽에 같은 규칙을 쓰므로, 배지(computeGridColumnDefs)와 패널 정보가 항상 일치한다.
@@ -2584,5 +2675,5 @@
     return { cases };
   }
 
-  return { collectWidgets, buildWidgetPreviewHtml, computeComponentInfoMap, gridColumnInfo, gridColumnInfoKey, extractEntityFieldMap, extractServiceRefs, extractTables, extractScriptPopupTriggers, extractStructuralButtonTriggers, resolveScriptPopupTargets, resolveScriptWfTargets, indexScriptFunctions, extractQueries, extractTriggers, extractGridButtonTriggers, extractGridToolbarButtonTriggers, computeGridToolbarLinks, computeGridToolbarButtonList, extractCodes, extractReportRefs, looksLikeReportId, buildDesignHtml, buildReportPreviewHtml, collectAllWfSteps, extractLangMap, computeLinkMap, computeInlineReportMap, computeInitValueMap, computeGridServiceMap, collectGridIds, collectGridOptionsMap, computeGridColumnDefs, computeGridColumnPopups, mapLiveGridColumns, renderGridColumnsTableFromDefs, buildGridColumnsTableHtml, parseUi, parseRp, parseWf, textOf };
+  return { collectWidgets, buildWidgetPreviewHtml, computeComponentInfoMap, gridColumnInfo, gridColumnInfoKey, computeSearchModalMap, searchModalInfo, searchModalKey, extractEntityFieldMap, extractServiceRefs, extractTables, extractScriptPopupTriggers, extractStructuralButtonTriggers, resolveScriptPopupTargets, resolveScriptWfTargets, indexScriptFunctions, extractQueries, extractTriggers, extractGridButtonTriggers, extractGridToolbarButtonTriggers, computeGridToolbarLinks, computeGridToolbarButtonList, extractCodes, extractReportRefs, looksLikeReportId, buildDesignHtml, buildReportPreviewHtml, collectAllWfSteps, extractLangMap, computeLinkMap, computeInlineReportMap, computeInitValueMap, computeGridServiceMap, collectGridIds, collectGridOptionsMap, computeGridColumnDefs, computeGridColumnPopups, mapLiveGridColumns, renderGridColumnsTableFromDefs, buildGridColumnsTableHtml, parseUi, parseRp, parseWf, textOf };
 });
