@@ -717,7 +717,8 @@
   // 그래서 실시간 행에 값이 없는 바인딩 속성만 같은 이름(name/data)의 스냅샷 컬럼에서 보충한다
   // (제목/순서/표시여부/폭 등 실시간으로 바뀌는 값은 그대로 실시간 값이 이긴다).
   const LIVE_COL_FALLBACK_KEYS = ['serviceId', 'serviceUid', 'serviceName', 'idColumn', 'textColumn', 'comboType',
-    'isMuliColumn', 'comboCriteria', 'beforeComboCall', 'afterComboCall', 'options', 'dropdownTemplate', 'searchTp'];
+    'isMuliColumn', 'comboCriteria', 'beforeComboCall', 'afterComboCall', 'options', 'dropdownTemplate', 'searchTp',
+    'comboSearchModal'];
   const LIVE_COL_EXPLICIT = new Set(['NAME', 'DATA', 'TITLE', 'ALIGN', 'WIDTH', 'VISIBLE', 'SORT_ORDER', 'DATA_TYPE',
     'EDIT_TYPE', 'REQUIRED', 'CELL_TEMPLATE', 'ADDITIONAL_OPTIONS']);
   const snakeToCamel = (k) => String(k).toLowerCase().replace(/_([a-z0-9])/g, (m, c) => c.toUpperCase());
