@@ -162,15 +162,9 @@
     return Object.keys(out).map(k => out[k]);
   }
 
-  // 프로그램ID 가 리포트 명명규칙으로 보이는지 — 첫 추정일 뿐이다(app.js 가 DB 에서 못 찾으면 UI↔Rp 로 다시 찾는다).
-  // 2026-12-08 DEV 실측: 예전 규칙(/RP[A-Z]*\d{2,}$/)은 실제 리포트(z_rp_deploy_info 112건)를 하나도 못 맞히고,
-  // UI 212건(MMGRPUI0001 = 구매입고 팝업 · ERPM120001 …)을 리포트로 오판해 팝업 연결이 끊겼다(없는 Rp 노드).
-  // 실제 리포트 이름: FI_GL · CO_BU_AAR · MM_PO · SD_BILL_TS(모듈_이름) · FIDAMUI0011_PRINT_REPORT · SDDNMUI0070-REPORT · ...RP0001
+  // 프로그램ID 가 리포트 명명규칙( ...RP + 숫자 )으로 보이는지
   function looksLikeReportId(pgmId) {
-    if (!pgmId) return false;
-    const s = String(pgmId);
-    // 모듈_이름 규칙은 업무 모듈 접두만(UI_ · AV_ · DD_ 같은 시험 화면을 리포트로 보지 않게).
-    return /[_-]REPORT$/i.test(s) || /^(CO|FI|MM|SD|PS|PP|IM|QM|HR|AC|BC|PM)_[A-Z0-9_]+$/.test(s) || /[A-Z]RP\d{3,}$/.test(s);
+    return !!pgmId && /RP[A-Z]*\d{2,}$/i.test(pgmId);
   }
 
   // RESOURCE_WF 안에서 참조 테이블명 추출 (leaf)
@@ -693,7 +687,7 @@
 
   // 그리드 컬럼(z_grid_columns/z_grid_options 상당) 정의를 실제 화면처럼 렌더링하기 위해 정리한다.
   // pv.gridOptions.columns[] 는 해당 테이블들의 컬럼 구조를 그대로 반영한 배열이므로(별도 DB 조회
-  // 불필요), VISIBLE=1(=visible!==false) 컬럼만 SORT_ORDER 순으로 골라 제목/정렬/필수여부/
+  // 불필요), 숨김(visible:false) 컬럼까지 포함한 전체 컬럼을 SORT_ORDER 순으로 골라 제목/정렬/필수여부/
   // 편집가능여부(EDIT_TYPE)/데이터타입(DATA_TYPE)을 뽑아낸다.
   // 컬럼 자체가 콤보(selectAuto/select)로 WF 조회를 갖는 경우(예: 품목/단위 콤보 컬럼) compLink()의
   // 1번 분기(serviceUid/serviceId)와 동일한 규칙으로 WF 배지를, popupByTitle 로 전달된 그리드 컬럼
@@ -760,8 +754,10 @@
 
   function computeGridColumnDefs(go, lookupNode, popupByTitle, dict) {
     const cols = (go && Array.isArray(go.columns)) ? go.columns : [];
+    // 화면에서 숨겨진 컬럼(visible:false — Tracking No./프로젝트 등 조건부로만 보이는 컬럼 포함)도 모두 포함한다.
+    // 실제 화면에서는 안 보이는 컬럼이라, 표에서는 hidden:true 로 표시해 "숨김" 태그와 흐린 스타일로 구분한다.
     return cols
-      .filter(c => c && c.visible !== false)
+      .filter(c => !!c)
       .slice()
       .sort((a, b) => (parseInt(a && a.sortOrder, 10) || 0) - (parseInt(b && b.sortOrder, 10) || 0))
       .map(c => {
@@ -797,6 +793,7 @@
           width: c.width,
           required,
           editable,
+          hidden: c.visible === false,
           dataType: String(c.dataType || 'text').toLowerCase(),
           links
         };
@@ -830,8 +827,12 @@
       // — 제목만 봐서는 실제 데이터 필드를 특정하기 어려운 경우(동명이의 제목 등)를 보완한다.
       const nameLine = (c.name && c.name !== c.title)
         ? '<div style="font-weight:400;font-size:9.5px;color:#94a3b8;margin-top:2px">' + esc(c.name) + '</div>' : '';
-      return '<th style="' + thBase(c.width) + 'background:#f1f5f9;color:#334155;font-weight:700;padding:6px 8px;text-align:' + esc(c.align) + '">'
-        + esc(c.title) + (c.required ? '<span style="color:#ef4444;margin-left:2px">*</span>' : '') + nameLine + '</th>';
+      // 숨김 컬럼: 실제 화면에는 안 보이는 컬럼이므로 흐린 배경/기울임 + "숨김" 태그로 구분한다.
+      const hiddenTag = c.hidden
+        ? '<span title="실제 화면에서는 숨김(visible:false) 컬럼입니다" style="display:inline-block;margin-left:4px;font-size:9px;font-weight:700;font-style:normal;color:#fff;background:#94a3b8;border-radius:4px;padding:0 4px;vertical-align:middle">숨김</span>' : '';
+      const hiddenStyle = c.hidden ? 'background:#f8fafc;color:#94a3b8;font-style:italic;' : 'background:#f1f5f9;color:#334155;';
+      return '<th' + (c.hidden ? ' data-col-hidden="1"' : '') + ' style="' + thBase(c.width) + hiddenStyle + 'font-weight:700;padding:6px 8px;text-align:' + esc(c.align) + '">'
+        + esc(c.title) + (c.required ? '<span style="color:#ef4444;margin-left:2px">*</span>' : '') + hiddenTag + nameLine + '</th>';
     }).join('');
     const badgeRow = cols.map(c => {
       const badgesHtml = (c.links || []).map(link =>
@@ -2471,111 +2472,5 @@
     return out;
   }
 
-  // ---- 위젯(widgetContainer) 미리보기 ----
-  // 위젯은 RESOURCE_HTML 에 빈 자리(<div data-template-container-id>)만 있고, 실제 내용은 런타임에
-  // 위젯 WF 결과를 propertyValue.bodyTemplate(jQuery tmpl 문법)으로 그려 넣는다. 디자인 미리보기에선
-  // 데이터가 없으니 그 자리가 텅 비어 "화면 일부가 사라진" 것처럼 보였다(예: BCPRICM001 제품별 현황 카드,
-  // BCALLICM006 라이선스 제품 목록). 위젯 목록과 템플릿을 모아 예시 모양으로 그려 준다.
-  function collectWidgets(resourceJson) {
-    const out = [];
-    let obj;
-    try { obj = typeof resourceJson === 'string' ? JSON.parse(resourceJson) : resourceJson; } catch (e) { return out; }
-    (function scan(o) {
-      if (!o || typeof o !== 'object') return;
-      if (Array.isArray(o)) { o.forEach(scan); return; }
-      if (o.type === 'widgetContainer') {
-        const pv = o.propertyValue || {};
-        if (pv.id) {
-          out.push({
-            id: String(pv.id), title: pv.title || '', widgetType: (o.viewerAttr && o.viewerAttr.widgetType) || '',
-            serviceId: pv.serviceId || null, serviceUid: pv.serviceUid != null ? String(pv.serviceUid) : null,
-            serviceName: pv.serviceName || '', bodyTemplate: typeof pv.bodyTemplate === 'string' ? pv.bodyTemplate : '',
-            headerTemplate: typeof pv.headerTemplate === 'string' ? pv.headerTemplate : ''
-          });
-        }
-      }
-      Object.keys(o).forEach(k => scan(o[k]));
-    })(obj);
-    return out;
-  }
-
-  // jQuery tmpl 템플릿을 "데이터 없이" 예시 모양으로 그린다.
-  // - ${expr} / {{= expr}} / {{html expr}} → 글자 자리는 {이름}, 태그 속성 안에서는 이름 그대로(폭은 60)
-  // - {{each x}}…{{/each}} → 한 번만 그린다
-  // - 맨 바깥 {{if}}…{{else}}…{{/if}} 묶음 → 갈래마다 따로 한 벌씩(조건을 작은 글씨로 함께) 그린다
-  // - 안쪽 {{if}} → 첫 갈래만 그린다(값이 있는 경우의 모양)
-  // 반환: { cases: [{ cond, html }] }  — 템플릿이 없으면 cases 는 빈 배열
-  function buildWidgetPreviewHtml(template) {
-    const src = String(template || '');
-    if (!src.trim()) return { cases: [] };
-    const re = /\{\{(\/?)(if|else|each|html|=|tmpl|wrap)?\s*([\s\S]*?)\}\}|\$\{([\s\S]*?)\}/g;
-    const root = { kind: 'root', children: [] };
-    const stack = [root];
-    const top = () => stack[stack.length - 1];
-    const curList = () => { const t = top(); return t.kind === 'if' ? t.branches[t.branches.length - 1].children : t.children; };
-    let last = 0, m;
-    while ((m = re.exec(src))) {
-      if (m.index > last) curList().push({ kind: 'text', text: src.slice(last, m.index) });
-      last = re.lastIndex;
-      if (m[4] != null) { curList().push({ kind: 'var', expr: m[4].trim() }); continue; }
-      const close = m[1] === '/', tag = m[2] || '', arg = (m[3] || '').trim();
-      if (close) {
-        if ((tag === 'if' || tag === 'each') && stack.length > 1 && top().kind === tag) stack.pop();
-        continue;
-      }
-      if (tag === 'if') { const n = { kind: 'if', branches: [{ cond: arg, children: [] }] }; curList().push(n); stack.push(n); }
-      else if (tag === 'else') { if (top().kind === 'if') top().branches.push({ cond: arg || '', children: [], isElse: true }); }
-      else if (tag === 'each') { const n = { kind: 'each', expr: arg, children: [] }; curList().push(n); stack.push(n); }
-      else if (tag === 'html' || tag === '=') curList().push({ kind: 'var', expr: arg });
-      // tmpl/wrap 등 중첩 템플릿 호출은 미리보기에서 생략
-    }
-    if (last < src.length) curList().push({ kind: 'text', text: src.slice(last) });
-
-    const varName = (expr) => String(expr || '').replace(/^\$value\./, '').replace(/^\$data\./, '').replace(/\(.*$/, '').trim();
-    function render(list, acc) {
-      list.forEach(n => {
-        if (n.kind === 'text') { acc.s += n.text; return; }
-        if (n.kind === 'var') {
-          const nm = varName(n.expr);
-          const lt = acc.s.lastIndexOf('<'), gt = acc.s.lastIndexOf('>');
-          if (lt > gt) { // 태그(속성) 안
-            acc.s += /width\s*:\s*$/i.test(acc.s) ? '60' : nm.replace(/[^\w-]/g, '');
-          } else {
-            acc.s += '<span class="dz-tpl-var">{' + esc(nm) + '}</span>';
-          }
-          return;
-        }
-        if (n.kind === 'each') { render(n.children, acc); return; }
-        if (n.kind === 'if') {
-          // "비어 있을 때"만 보이는 갈래({{if list.length == 0}}-{{/if}}, {{if !x}})는 예시 값이 있는 모양과
-          // 함께 그리면 헷갈리므로, else 없이 그 조건 하나뿐이면 건너뛴다.
-          const c0 = String(n.branches[0].cond || '');
-          if (n.branches.length === 1 && (/\.length\s*(==|===|<=|<)\s*[01]\b/.test(c0) || /^!/.test(c0))) return;
-          render(n.branches[0].children, acc);
-          return;
-        }
-      });
-    }
-    // 맨 바깥에 "의미 있는 내용"이 하나의 if 묶음뿐이면 갈래별로 나눠 보여 준다.
-    const meaningful = root.children.filter(n => !(n.kind === 'text' && !n.text.trim()));
-    const cases = [];
-    if (meaningful.length === 1 && meaningful[0].kind === 'if' && meaningful[0].branches.length > 1) {
-      meaningful[0].branches.forEach((b) => {
-        const acc = { s: '' };
-        render(b.children, acc);
-        cases.push({ cond: b.isElse ? (b.cond ? 'else if ' + b.cond : '그 외') : b.cond, html: acc.s });
-      });
-    } else {
-      const acc = { s: '' };
-      render(root.children, acc);
-      cases.push({ cond: '', html: acc.s });
-    }
-    // 미리보기 iframe 은 스크립트가 막혀 있지만, 혹시 모를 스크립트·이벤트 속성은 걷어 낸다.
-    cases.forEach(c => {
-      c.html = c.html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, '');
-    });
-    return { cases };
-  }
-
-  return { collectWidgets, buildWidgetPreviewHtml, computeComponentInfoMap, gridColumnInfo, gridColumnInfoKey, extractEntityFieldMap, extractServiceRefs, extractTables, extractScriptPopupTriggers, extractStructuralButtonTriggers, resolveScriptPopupTargets, resolveScriptWfTargets, indexScriptFunctions, extractQueries, extractTriggers, extractGridButtonTriggers, extractGridToolbarButtonTriggers, computeGridToolbarLinks, computeGridToolbarButtonList, extractCodes, extractReportRefs, looksLikeReportId, buildDesignHtml, buildReportPreviewHtml, collectAllWfSteps, extractLangMap, computeLinkMap, computeInlineReportMap, computeInitValueMap, computeGridServiceMap, collectGridIds, collectGridOptionsMap, computeGridColumnDefs, computeGridColumnPopups, mapLiveGridColumns, renderGridColumnsTableFromDefs, buildGridColumnsTableHtml, parseUi, parseRp, parseWf, textOf };
+  return { computeComponentInfoMap, gridColumnInfo, gridColumnInfoKey, extractEntityFieldMap, extractServiceRefs, extractTables, extractScriptPopupTriggers, extractStructuralButtonTriggers, resolveScriptPopupTargets, resolveScriptWfTargets, indexScriptFunctions, extractQueries, extractTriggers, extractGridButtonTriggers, extractGridToolbarButtonTriggers, computeGridToolbarLinks, computeGridToolbarButtonList, extractCodes, extractReportRefs, looksLikeReportId, buildDesignHtml, buildReportPreviewHtml, collectAllWfSteps, extractLangMap, computeLinkMap, computeInlineReportMap, computeInitValueMap, computeGridServiceMap, collectGridIds, collectGridOptionsMap, computeGridColumnDefs, computeGridColumnPopups, mapLiveGridColumns, renderGridColumnsTableFromDefs, buildGridColumnsTableHtml, parseUi, parseRp, parseWf, textOf };
 });
