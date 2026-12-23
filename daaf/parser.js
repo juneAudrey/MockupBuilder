@@ -709,6 +709,255 @@
   // computeGridColumnDefs() 가 배포 스냅샷이든 실시간 값이든 구분 없이 그대로 재사용할 수 있게 한다.
   // ADDITIONAL_OPTIONS(JSON 문자열)엔 serviceId/serviceUid/comboType 처럼 전용 컬럼이 없는 필드가
   // 들어있을 수 있어 먼저 펼쳐두고, 그 위에 확실한 DB 컬럼값으로 덮어써서 최신값이 항상 이기게 한다.
+  // ---------------------------------------------------------------------------------------------
+  // 샘플복사 — 흐름도/상세 팝업의 쿼리를 "DB 툴에 그대로 붙여 실행해 볼 수 있는" 샘플 SQL 로 변환한다.
+  //  · :변수  → 최상단에 선언(MSSQL declare / MySQL SET / Oracle VAR+EXEC) 하고 본문은 DB 표기로 치환
+  //  · DaaF 예약어: ${nolock} ${owner} ${dual} ${s_top N}…${e_top N} 를 DB 별로 치환
+  //  · { `조건 ? "AND …" : ""` } 동적 조건: 한 줄을 통째로 차지하면 조건 줄을 주석으로 풀어 둔다
+  //    (켜 두면 빈 값 때문에 0건이 될 수 있어서). 줄 중간에 끼어 있거나 해석이 안 되면 /* … */ 주석으로 남긴다.
+  //    어느 쪽이든 그 안의 :변수는 선언한다.
+  // 문자열 리터럴('…', "…"), 주석(-- …, /* … */), ::캐스트 안의 콜론은 변수로 보지 않는다.
+  // 규칙 기반 변환이라 DB 문법 자체가 다른 부분(재귀 CTE, MERGE 등)은 건드리지 않는다.
+  // ---------------------------------------------------------------------------------------------
+  function convertSqlSample(sql, db) {
+    db = String(db || '').toLowerCase();
+    if (db !== 'mssql' && db !== 'mysql' && db !== 'oracle') return { ok: false, text: String(sql == null ? '' : sql), vars: [], warnings: ['지원하지 않는 DB'] };
+    const src = String(sql == null ? '' : sql).replace(/\r\n?/g, '\n');
+    const vars = [];                  // { name, dynamic }
+    const varIdx = new Map();         // lower(name) -> index
+    const warnings = [];
+    const SAMPLE_TOP = '100';         // 건수가 런타임 값인 TOP/LIMIT 의 샘플 기본값
+    const warn = (m) => { if (warnings.indexOf(m) < 0) warnings.push(m); };
+    const noteVar = (name, dynamic) => {
+      const k = name.toLowerCase();
+      if (!varIdx.has(k)) { varIdx.set(k, vars.length); vars.push({ name, dynamic: !!dynamic }); }
+      else if (!dynamic) vars[varIdx.get(k)].dynamic = false;
+    };
+    const varRef = (name) => (db === 'oracle' ? ':' : '@') + name;
+    const RE_VAR = /:([A-Za-z_][A-Za-z0-9_]*)/y;
+    const isWord = (ch) => !!ch && /[A-Za-z0-9_]/.test(ch);
+    const safeCmt = (s) => String(s).replace(/\*\//g, '*\\/').replace(/\s+/g, ' ').trim();
+
+    // ${ … } 를 중괄호 균형으로 찾는다( ${s_top {`param.get("count")`}} 처럼 안에 { } 가 들어가는 경우 대응 ). 못 찾으면 -1.
+    function matchBrace(t, start) {      // t[start]==='$', t[start+1]==='{'
+      let depth = 0;
+      for (let j = start + 1; j < t.length; j++) {
+        if (t[j] === '{') depth++;
+        else if (t[j] === '}') { depth--; if (depth === 0) return j; }
+      }
+      return -1;
+    }
+
+    // 예약어 내용 → 치환문('' 이면 토큰 제거) / null(알 수 없음)
+    function reservedText(inner) {
+      const w = inner.trim();
+      if (/^nolock$/i.test(w)) return db === 'mssql' ? 'WITH (NOLOCK)' : '';
+      if (/^owner$/i.test(w)) return db === 'mssql' ? 'dbo.' : '';
+      if (/^dual$/i.test(w)) return db === 'oracle' ? 'FROM DUAL' : '';
+      const m = /^([se])_top\s+([\s\S]+)$/i.exec(w);
+      if (m) {
+        const isStart = m[1].toLowerCase() === 's';
+        let n = null, note = '';
+        if (/^\d+$/.test(m[2].trim())) n = m[2].trim();
+        else {
+          const dm = /^\{`([\s\S]*)`\}$/.exec(m[2].trim());
+          if (!dm) return null;
+          n = SAMPLE_TOP; note = ' /* 건수: ' + safeCmt(dm[1]) + ' */';
+          warn('건수가 런타임 값인 TOP/LIMIT/FETCH 은 샘플 값 ' + SAMPLE_TOP + ' 으로 바꿨습니다.');
+        }
+        if (isStart) return db === 'mssql' ? 'TOP ' + n + note : '';
+        if (db === 'mysql') return 'LIMIT ' + n + note;
+        if (db === 'oracle') { warn('FETCH FIRST … ROWS ONLY 는 Oracle 12c 이상 문법입니다.'); return 'FETCH FIRST ' + n + ' ROWS ONLY' + note; }
+        return '';
+      }
+      return null;
+    }
+
+    const unesc = (s) => s.replace(/\\(.)/g, (mm, ch) => ch === 'n' ? '\n' : ch === 't' ? '\t' : ch === 'r' ? '' : ch);
+
+    // 최상위 삼항식 cond ? a : b 분리( 문자열/괄호 안은 무시 )
+    function splitTernary(raw) {
+      let qq = null, depth = 0, qpos = -1, nest = 0;
+      for (let i = 0; i < raw.length; i++) {
+        const ch = raw[i];
+        if (qq) { if (ch === '\\') { i++; continue; } if (ch === qq) qq = null; continue; }
+        if (ch === '"' || ch === "'") { qq = ch; continue; }
+        if (ch === '(' || ch === '[' || ch === '{') depth++;
+        else if (ch === ')' || ch === ']' || ch === '}') depth--;
+        else if (depth === 0) {
+          if (ch === '?') { if (qpos < 0) qpos = i; else nest++; }
+          else if (ch === ':' && qpos >= 0) {
+            if (nest > 0) nest--;
+            else return { cond: raw.slice(0, qpos), a: raw.slice(qpos + 1, i), b: raw.slice(i + 1) };
+          }
+        }
+      }
+      return null;
+    }
+    // "문자열" + 식 + "문자열" 형태의 이어붙임 → [{lit,text}] / 해석 못 하면 null
+    function parseConcat(s) {
+      s = s.trim();
+      const parts = []; let i = 0; const n = s.length;
+      while (i < n) {
+        while (i < n && /\s/.test(s[i])) i++;
+        if (i >= n) break;
+        let part;
+        if (s[i] === '"' || s[i] === "'") {
+          const q = s[i]; let j = i + 1;
+          while (j < n && s[j] !== q) { if (s[j] === '\\') j++; j++; }
+          if (j >= n) return null;
+          part = { lit: true, text: unesc(s.slice(i + 1, j)) }; i = j + 1;
+        } else {
+          let j = i, depth = 0, qq = null;
+          while (j < n) {
+            const ch = s[j];
+            if (qq) { if (ch === '\\') { j += 2; continue; } if (ch === qq) qq = null; j++; continue; }
+            if (ch === '"' || ch === "'") { qq = ch; j++; continue; }
+            if (ch === '(' || ch === '[') depth++;
+            else if (ch === ')' || ch === ']') { depth--; if (depth < 0) return null; }
+            else if (ch === '+' && depth === 0) break;
+            j++;
+          }
+          if (depth !== 0 || qq) return null;
+          const tx = s.slice(i, j).trim();
+          if (!tx) return null;
+          part = { lit: false, text: tx }; i = j;
+        }
+        parts.push(part);
+        while (i < n && /\s/.test(s[i])) i++;
+        if (i < n) { if (s[i] !== '+') return null; i++; if (i >= n) return null; }
+      }
+      return parts;
+    }
+    const isEmptyParts = (parts) => parts.every(p => p.lit && !p.text.trim());
+
+    // 텍스트 하나를 훑어 변환한다. dynamic=true 면 여기서 발견한 변수는 "동적 조건용"으로 표시.
+    function scan(t, dynamic) {
+      let out = '';
+      let i = 0;
+      const n = t.length;
+      while (i < n) {
+        const c = t[i], c2 = t[i + 1];
+        // 동적 조건 블록 { `…` }
+        if (c === '{' && c2 === '`') {
+          const end = t.indexOf('`}', i + 2);
+          if (end > 0) {
+            const r = dynBlock(t.slice(i + 2, end), out, t.slice(end + 2));
+            if (r[0] === '\n') out = out.replace(/[ \t]+$/, '');
+            out += r;
+            i = end + 2;
+            continue;
+          }
+        }
+        // 문자열 리터럴 / 따옴표 식별자 — 그대로 복사
+        if (c === "'" || c === '"') {
+          let j = i + 1, closed = false;
+          while (j < n) {
+            if (t[j] === c) { if (t[j + 1] === c) { j += 2; continue; } closed = true; break; }
+            j++;
+          }
+          if (closed) { out += t.slice(i, j + 1); i = j + 1; continue; }
+        }
+        if (c === '`') {
+          const j = t.indexOf('`', i + 1);
+          if (j > 0) { out += t.slice(i, j + 1); i = j + 1; continue; }
+        }
+        // 주석 — 그대로 복사
+        if (c === '-' && c2 === '-') {
+          let j = t.indexOf('\n', i); if (j < 0) j = n;
+          out += t.slice(i, j); i = j; continue;
+        }
+        if (c === '/' && c2 === '*') {
+          const j = t.indexOf('*/', i + 2);
+          const e = j < 0 ? n : j + 2;
+          out += t.slice(i, e); i = e; continue;
+        }
+        // DaaF 예약어 ${…}
+        if (c === '$' && c2 === '{') {
+          const close = matchBrace(t, i);
+          if (close > 0) {
+            const whole = t.slice(i, close + 1);
+            const rep = reservedText(t.slice(i + 2, close));
+            const after = close + 1;
+            if (rep === null) { warn('변환하지 못한 예약어: ' + whole); out += whole; i = after; continue; }
+            if (rep === '') {
+              // 토큰만 제거 — 앞뒤 공백이 겹치거나 줄 끝에 공백이 남지 않게 정리
+              let k = after;
+              if (t[k] === '\n' || k >= n) out = out.replace(/[ \t]+$/, '');
+              else if (/[ \t]$/.test(out)) { while (t[k] === ' ' || t[k] === '\t') k++; }
+              i = k; continue;
+            }
+            out += rep; i = after; continue;
+          }
+        }
+        // 바인드 변수 :name  (::캐스트, 단어 중간의 콜론 제외)
+        if (c === ':' && c2 !== ':' && t[i - 1] !== ':' && !isWord(t[i - 1])) {
+          RE_VAR.lastIndex = i;
+          const m = RE_VAR.exec(t);
+          if (m) { noteVar(m[1], dynamic); out += varRef(m[1]); i += m[0].length; continue; }
+        }
+        out += c; i++;
+      }
+      return out;
+    }
+
+    // { `cond ? "AND …" : ""` } 동적 블록
+    function dynBlock(raw, outSoFar, rest) {
+      const lastNl = outSoFar.lastIndexOf('\n');
+      const linePre = outSoFar.slice(lastNl + 1);
+      const indent = (/^[ \t]*/.exec(linePre) || [''])[0];
+      const lineAlone = /^[ \t]*$/.test(linePre) && /^[ \t]*(\n|$)/.test(rest);
+      let A = null, B = null, tern = null;
+      if (lineAlone) {
+        tern = splitTernary(raw);
+        if (tern) { A = parseConcat(tern.a); B = parseConcat(tern.b); }
+      }
+      if (!lineAlone || !tern || !A || !B || (isEmptyParts(A) && isEmptyParts(B))) {
+        // 줄 중간에 끼어 있거나 해석 못 하는 표현식 — 원문을 인라인 주석으로 남기고 그 안의 변수만 선언
+        warn('줄 중간에 있거나 해석하지 못한 동적 표현식은 /* … */ 주석으로 남겼습니다. 직접 확인하세요.');
+        const re = /(^|[^:A-Za-z0-9_]):([A-Za-z_][A-Za-z0-9_]*)/g; let vm;
+        while ((vm = re.exec(raw))) noteVar(vm[2], true);
+        return '/* 동적 표현식(수동 확인 필요): ' + safeCmt(raw) + ' */';
+      }
+      const cond = tern.cond.trim();
+      const sm = /^(!?)\s*[\w.$]*\.get\(\s*["']([^"']+)["']\s*\)$/.exec(cond);
+      const label = sm ? sm[2] : (cond.length > 70 ? cond.slice(0, 67) + '…' : cond);
+      const neg = sm ? sm[1] === '!' : false;
+      const phrase = (truthy) => sm ? ((truthy !== neg) ? '값이 있을 때' : '값이 없을 때') : (truthy ? '조건이 참일 때' : '조건이 거짓일 때');
+      const render = (parts) => parts.map(p => p.lit ? scan(p.text, true) : '{' + p.text + '}').join('').replace(/^\s+|\s+$/g, '')
+        .split('\n').map(s => s.replace(/\s+$/, ''));
+      const emptyA = isEmptyParts(A), emptyB = isEmptyParts(B);
+      const cmt = (lines) => lines.map(ln => '\n' + indent + '-- ' + ln).join('');
+      let res;
+      if (emptyB) res = '-- [동적조건: ' + label + '] ' + phrase(true) + '만 적용 — 사용하려면 아래 줄의 주석을 해제하세요' + cmt(render(A));
+      else if (emptyA) res = '-- [동적조건: ' + label + '] ' + phrase(false) + '만 적용 — 사용하려면 아래 줄의 주석을 해제하세요' + cmt(render(B));
+      else {
+        res = '-- [동적조건: ' + label + '] ' + phrase(true) + ' / ' + phrase(false) + ' 중 하나를 골라 주석을 해제하세요'
+          + '\n' + indent + '-- ▶ ' + phrase(true) + cmt(render(A))
+          + '\n' + indent + '-- ▶ ' + phrase(false) + cmt(render(B));
+      }
+      return res;
+    }
+
+    const body = scan(src, false).replace(/\s+$/, '');
+    // 선언부
+    const head = [];
+    warnings.forEach(w => head.push('-- ※ ' + w));
+    const normal = vars.filter(v => !v.dynamic), dyn = vars.filter(v => v.dynamic);
+    const decl = (v) => {
+      if (db === 'mssql') return ['declare @' + v.name + " nvarchar(100) = ''"];
+      if (db === 'mysql') return ['SET @' + v.name + " = '';"];
+      return ['VAR ' + v.name + ' VARCHAR2(100)', 'EXEC :' + v.name + " := '';"];
+    };
+    normal.forEach(v => decl(v).forEach(l => head.push(l)));
+    if (dyn.length) {
+      head.push('-- 동적 조건용 변수 (해당 조건의 주석을 해제할 때 사용)');
+      dyn.forEach(v => decl(v).forEach(l => head.push(l)));
+    }
+    const text = head.length ? head.join('\n') + '\n\n' + body : body;
+    return { ok: true, text, vars: vars.map(v => v.name), warnings };
+  }
+
   function ynToBool(v) { return v === 'Y' || v === true || v === '1' || v === 1; }
   // snapshotColumns(선택): 같은 그리드의 배포 스냅샷 컬럼(RESOURCE_JSON gridOptions.columns). 실제 운영 화면에서
   // 콤보 바인딩(serviceId/serviceUid/beforeComboCall …)은 컴파일된 화면 스크립트(RESOURCE_JS)에 들어 있어
@@ -2676,5 +2925,5 @@
     return { cases };
   }
 
-  return { collectWidgets, buildWidgetPreviewHtml, computeComponentInfoMap, gridColumnInfo, gridColumnInfoKey, computeSearchModalMap, searchModalInfo, searchModalKey, extractEntityFieldMap, extractServiceRefs, extractTables, extractScriptPopupTriggers, extractStructuralButtonTriggers, resolveScriptPopupTargets, resolveScriptWfTargets, indexScriptFunctions, extractQueries, extractTriggers, extractGridButtonTriggers, extractGridToolbarButtonTriggers, computeGridToolbarLinks, computeGridToolbarButtonList, extractCodes, extractReportRefs, looksLikeReportId, buildDesignHtml, buildReportPreviewHtml, collectAllWfSteps, extractLangMap, computeLinkMap, computeInlineReportMap, computeInitValueMap, computeGridServiceMap, collectGridIds, collectGridOptionsMap, computeGridColumnDefs, computeGridColumnPopups, mapLiveGridColumns, renderGridColumnsTableFromDefs, buildGridColumnsTableHtml, parseUi, parseRp, parseWf, textOf };
+  return { collectWidgets, buildWidgetPreviewHtml, computeComponentInfoMap, gridColumnInfo, gridColumnInfoKey, computeSearchModalMap, searchModalInfo, searchModalKey, extractEntityFieldMap, extractServiceRefs, extractTables, extractScriptPopupTriggers, extractStructuralButtonTriggers, resolveScriptPopupTargets, resolveScriptWfTargets, indexScriptFunctions, extractQueries, extractTriggers, extractGridButtonTriggers, extractGridToolbarButtonTriggers, computeGridToolbarLinks, computeGridToolbarButtonList, extractCodes, extractReportRefs, looksLikeReportId, buildDesignHtml, buildReportPreviewHtml, collectAllWfSteps, extractLangMap, computeLinkMap, computeInlineReportMap, computeInitValueMap, computeGridServiceMap, collectGridIds, collectGridOptionsMap, computeGridColumnDefs, computeGridColumnPopups, convertSqlSample, mapLiveGridColumns, renderGridColumnsTableFromDefs, buildGridColumnsTableHtml, parseUi, parseRp, parseWf, textOf };
 });

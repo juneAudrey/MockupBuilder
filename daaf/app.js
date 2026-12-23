@@ -6144,7 +6144,8 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
     html += '<div class="sqlvar-bar" title="보유 쿼리: ' + esc(owned) + '">' + tabs + '</div>';
     html += '<div class="sql-head" style="border-radius:8px 8px 0 0">SQL '
       + '<span class="sqlvar-cur">' + esc(active.label) + '</span>'
-      + ' <button type="button" class="btn ghost xs sqlvar-copy">복사</button>'
+      + ' <span class="sqlvar-actions"><button type="button" class="btn ghost xs sqlvar-copy">복사</button>'
+      + '<button type="button" class="btn ghost xs sqlvar-sample" title="변수 선언 + 예약어 치환을 적용한 샘플 SQL 로 복사 (DB 툴에 붙여 바로 실행)">샘플복사 ▾</button></span>'
       + (extraHeadHtml || '') + '</div>';
     html += variants.map(v => {
       const show = (v.key === active.key) ? '' : 'display:none;';
@@ -6157,19 +6158,129 @@ AI(Claude 등)에게 이 파일을 첨부하며 아래처럼 요청하세요:
     return html;
   }
 
+  // ---- 샘플복사: ANSI 탭은 DB 선택 메뉴(MSSQL/MySQL/Oracle), MSSQL/MySQL/Oracle 탭은 메뉴 없이 해당 DB 로 바로 복사 ----
+  const SAMPLE_NATIVE_DB = { mssqlQuery: 'mssql', mysqlQuery: 'mysql', oracleQuery: 'oracle' };
+  let _sampleMenu = null;   // { el, owner, off }
+  function ensureSampleStyle() {
+    if (document.getElementById('sqlSampleStyle')) return;
+    const st = document.createElement('style');
+    st.id = 'sqlSampleStyle';
+    st.textContent = [
+      '.sqlvar-actions{display:inline-flex;align-items:center;gap:4px}',
+      '.sqlvar-sample{white-space:nowrap}',
+      '#sqlSampleMenu{position:fixed;z-index:2147483000;min-width:200px;background:#fff;color:#1e293b;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 8px 24px rgba(15,23,42,.28);padding:4px;font-size:12px}',
+      '#sqlSampleMenu .ssm-title{padding:4px 8px 3px;font-size:10.5px;color:#64748b;font-weight:700}',
+      '#sqlSampleMenu button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;text-align:left;background:transparent;border:0;border-radius:6px;padding:6px 8px;cursor:pointer;color:inherit;font:inherit}',
+      '#sqlSampleMenu button:hover,#sqlSampleMenu button:focus{background:#eef2ff;outline:none}',
+      '#sqlSampleMenu button b{font-size:12px}',
+      '#sqlSampleMenu button span{font-size:10.5px;color:#64748b;font-weight:400}'
+    ].join('');
+    document.head.appendChild(st);
+  }
+  function hideSampleMenu() {
+    if (!_sampleMenu) return;
+    try { _sampleMenu.off(); } catch (e) { /* 무시 */ }
+    if (_sampleMenu.el && _sampleMenu.el.parentNode) _sampleMenu.el.parentNode.removeChild(_sampleMenu.el);
+    _sampleMenu = null;
+  }
+  function showSampleMenu(owner, onPick) {
+    if (_sampleMenu && _sampleMenu.owner === owner) { hideSampleMenu(); return; }   // 같은 버튼을 다시 누르면 닫기
+    hideSampleMenu();
+    ensureSampleStyle();
+    const menu = document.createElement('div');
+    menu.id = 'sqlSampleMenu';
+    menu.setAttribute('role', 'menu');
+    menu.innerHTML = '<div class="ssm-title">샘플복사 — 복사할 DB 선택</div>'
+      + '<button type="button" data-db="mssql"><b>MSSQL</b><span>declare @변수 · WITH (NOLOCK) · dbo.</span></button>'
+      + '<button type="button" data-db="mysql"><b>MySQL</b><span>SET @변수 · NOLOCK/owner 제거 · LIMIT</span></button>'
+      + '<button type="button" data-db="oracle"><b>Oracle</b><span>VAR/EXEC :변수 · FETCH FIRST · FROM DUAL</span></button>';
+    document.body.appendChild(menu);
+    const r = owner.getBoundingClientRect();
+    const mw = menu.offsetWidth, mh = menu.offsetHeight;
+    let left = Math.min(r.left, window.innerWidth - mw - 8); if (left < 8) left = 8;
+    let top = r.bottom + 4; if (top + mh > window.innerHeight - 8) top = Math.max(8, r.top - mh - 4);
+    menu.style.left = left + 'px'; menu.style.top = top + 'px';
+    const onDown = (e) => { if (!menu.contains(e.target) && e.target !== owner) hideSampleMenu(); };
+    const onKey = (e) => { if (e.key === 'Escape') hideSampleMenu(); };
+    const onAway = () => hideSampleMenu();
+    document.addEventListener('mousedown', onDown, true);
+    document.addEventListener('keydown', onKey, true);
+    window.addEventListener('resize', onAway);
+    window.addEventListener('scroll', onAway, true);
+    menu.querySelectorAll('button[data-db]').forEach(b => b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const db = b.getAttribute('data-db');
+      hideSampleMenu();
+      onPick(db);
+    }));
+    _sampleMenu = { el: menu, owner, off: () => {
+      document.removeEventListener('mousedown', onDown, true);
+      document.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('resize', onAway);
+      window.removeEventListener('scroll', onAway, true);
+    } };
+  }
+  function flashBtn(btn, msg) {
+    const o = btn.getAttribute('data-orig') || btn.textContent;
+    btn.setAttribute('data-orig', o);
+    btn.textContent = msg;
+    setTimeout(() => { btn.textContent = o; }, 1200);
+  }
+  // 샘플 변환 + 복사. 변환/복사 실패 시 버튼에 이유를 잠깐 표시(예외로 팝업이 멈추지 않게).
+  function copySampleSql(sql, db, btn) {
+    let res = null;
+    try { res = P.convertSqlSample ? P.convertSqlSample(sql, db) : null; } catch (e) { res = null; }
+    if (!res || !res.ok) { flashBtn(btn, '변환 불가'); return; }
+    const o = btn.getAttribute('data-orig') || btn.textContent;
+    btn.setAttribute('data-orig', o);
+    try {
+      navigator.clipboard.writeText(res.text).then(() => {
+        btn.textContent = '복사됨!'; setTimeout(() => { btn.textContent = o; }, 1200);
+      }, () => flashBtn(btn, '복사 실패'));
+    } catch (e) { flashBtn(btn, '복사 실패'); }
+  }
+
   // sqlvar-group 들의 탭 전환/복사 이벤트를 건다(스코프: root 하위 모든 그룹).
   function bindSqlVariants(root) {
     if (!root) return;
+    ensureSampleStyle();
     root.querySelectorAll('.sqlvar-group').forEach(group => {
       const tabs = group.querySelectorAll('.sqlvar-tab');
       const pres = group.querySelectorAll('.sqlvar-pre');
       const cur = group.querySelector('.sqlvar-cur');
+      const sample = group.querySelector('.sqlvar-sample');
+      const visiblePre = () => { let v = null; pres.forEach(pre => { if (pre.style.display !== 'none') v = pre; }); return v; };
+      // ANSI/MSSQL/MySQL/Oracle 탭에서만 보인다(PostgreSQL 등 그 밖의 탭은 변환 대상이 아님).
+      const refreshSample = () => {
+        if (!sample) return;
+        const v = visiblePre(); const key = v ? v.getAttribute('data-var') : '';
+        const ok = key === 'query' || !!SAMPLE_NATIVE_DB[key];
+        sample.style.display = ok ? '' : 'none';
+        sample.setAttribute('data-orig', key === 'query' ? '샘플복사 ▾' : '샘플복사');
+        sample.textContent = key === 'query' ? '샘플복사 ▾' : '샘플복사';
+        sample.title = key === 'query' ? '복사할 DB(MSSQL/MySQL/Oracle)를 골라 샘플 SQL 로 복사'
+          : '변수 선언 + 예약어 치환을 적용한 샘플 SQL 로 복사 (DB 툴에 붙여 바로 실행)';
+      };
       tabs.forEach(tab => tab.addEventListener('click', () => {
         const key = tab.getAttribute('data-var');
         tabs.forEach(t => t.classList.toggle('active', t === tab));
         pres.forEach(pre => { pre.style.display = (pre.getAttribute('data-var') === key) ? '' : 'none'; });
         if (cur) cur.textContent = tab.getAttribute('data-label') || '';
+        hideSampleMenu();
+        refreshSample();
       }));
+      if (sample) {
+        refreshSample();
+        sample.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const v = visiblePre();
+          if (!v || v.classList.contains('sqlvar-empty')) { hideSampleMenu(); flashBtn(sample, '쿼리 없음'); return; }
+          const key = v.getAttribute('data-var');
+          const sql = v.textContent;
+          if (key === 'query') showSampleMenu(sample, (db) => copySampleSql(sql, db, sample));
+          else if (SAMPLE_NATIVE_DB[key]) copySampleSql(sql, SAMPLE_NATIVE_DB[key], sample);
+        });
+      }
       const copy = group.querySelector('.sqlvar-copy');
       if (copy) copy.addEventListener('click', () => {
         let visible = null;
